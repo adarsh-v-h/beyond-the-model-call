@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
@@ -24,3 +25,33 @@ class Embedder(Protocol):
 
 class AnswerModel(Protocol):
     def stream(self, system: str, user: str, calls: list[str]) -> Iterator[str]: ...
+
+
+@dataclass(frozen=True)
+class Page:
+    number: int
+    text: str
+    image: np.ndarray
+
+
+@dataclass(frozen=True)
+class TextBox:
+    text: str
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+
+
+class PdfReader(Protocol):
+    def pages(self, data: bytes) -> list[Page]: ...
+
+
+class ScanReader(Protocol):
+    def read(self, image: np.ndarray) -> list[TextBox]: ...
+
+
+class FileStore(Protocol):
+    def save(self, key: str, data: bytes) -> None: ...
+
+    def load(self, key: str) -> bytes: ...
