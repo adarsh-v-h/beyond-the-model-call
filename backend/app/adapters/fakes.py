@@ -5,6 +5,9 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
+from app.adapters.file_store import check_key
+from app.adapters.ports import TextBox
+
 
 class FakeClock:
     def __init__(self, start: datetime) -> None:
@@ -50,3 +53,24 @@ class FakeAnswerModel:
             raise reply
         for start in range(0, len(reply), 8):
             yield reply[start : start + 8]
+
+
+class FakeScanReader:
+    def __init__(self, pages: list[list[TextBox]]) -> None:
+        self._pages = list(pages)
+
+    def read(self, image: np.ndarray) -> list[TextBox]:
+        if not self._pages:
+            raise AssertionError("no fake scan page left")
+        return self._pages.pop(0)
+
+
+class InMemoryFileStore:
+    def __init__(self) -> None:
+        self.files: dict[str, bytes] = {}
+
+    def save(self, key: str, data: bytes) -> None:
+        self.files[check_key(key)] = data
+
+    def load(self, key: str) -> bytes:
+        return self.files[check_key(key)]
