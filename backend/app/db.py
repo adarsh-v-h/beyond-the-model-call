@@ -2,6 +2,7 @@ from pathlib import Path
 
 from pgvector.psycopg import register_vector
 from psycopg import Connection
+from psycopg.conninfo import make_conninfo
 from psycopg_pool import ConnectionPool
 
 from app.settings import Settings
@@ -10,9 +11,12 @@ MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "migrations"
 
 
 def open_pool(settings: Settings, dbname: str) -> ConnectionPool:
-    conninfo = (
-        f"host={settings.db_host} port={settings.db_port} user={settings.db_user} "
-        f"password={settings.db_password.get_secret_value()} dbname={dbname}"
+    conninfo = make_conninfo(
+        host=settings.db_host,
+        port=settings.db_port,
+        user=settings.db_user,
+        password=settings.db_password.get_secret_value(),
+        dbname=dbname,
     )
     return ConnectionPool(
         conninfo,

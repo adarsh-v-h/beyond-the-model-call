@@ -1,7 +1,6 @@
 from collections.abc import Iterator
 
 import httpx
-import httpx2
 import openai
 
 from app.adapters.ports import ModelError
@@ -16,13 +15,12 @@ class NvidiaAnswerModel:
         fallback_model: str,
         http_client: httpx.Client | None = None,
     ) -> None:
-        timeout = (httpx if http_client else httpx2).Timeout(20.0, connect=5.0)
         self._client = openai.OpenAI(
             api_key=api_key,
             base_url=base_url,
             http_client=http_client,
             max_retries=0,
-            timeout=timeout,
+            timeout=20.0,
         )
         self._models = [model, fallback_model]
 
