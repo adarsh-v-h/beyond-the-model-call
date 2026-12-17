@@ -19,10 +19,10 @@ It is a prototype for a college project, with clean, swappable parts.
 | Look | Light and warm, black text, one red accent, dot font for a few headings. No dark mode, no gradients |
 | Admin page | No login. The backend listens on this laptop only |
 | Demo documents | Pages 1 to 6 of the VTU timetable, plus made-up ones close to real life, marked "Sample" in the file and in answers, with no official letterhead |
-| Nemotron calls | As few as possible: never more than one for a question, none for a repeat |
+| Nemotron calls | As few as possible: one for a new question, none for a repeat |
 | Student profile | Scheme, semester and branch, from dropdowns. No USN |
 | Embedding model | `bge-small-en-v1.5`, runs locally |
-| Answer model | Nemotron through the NVIDIA API |
+| Answer model | Nemotron 3 Ultra through the NVIDIA API, reasoning off; Nemotron 3.5 Super VL if it fails |
 
 ## 2. Words used here
 
@@ -50,14 +50,11 @@ It is a prototype for a college project, with clean, swappable parts.
 ## 4. When a student asks
 
 1. Clean the text: lowercase, single spaces, short forms expanded (`reval` to `revaluation`).
-2. Look for the same wording in the cache. Found: answer at once. **No Nemotron call.**
-3. Otherwise `bge-small` makes the vector. With it, find up to 3 similar saved questions, the category, and the best 5 pieces this student may see.
-4. If no piece is good enough and no saved question is similar, show the fallback: "Please ask the exam section". **No Nemotron call.**
-5. Otherwise make **one** Nemotron call that holds the question, the similar saved questions and the pieces. Nemotron replies with one of:
-   - `SAME 2`: it is the same question as number 2. The saved answer is shown.
-   - an answer with its source. It is shown as it arrives, then saved.
-   - `NOT_FOUND`. The fallback is shown and nothing is saved.
-6. After `SAME`, the new wording is saved with that answer, so it costs nothing the next time.
+2. Look for the same cleaned wording in the cache. Found: answer at once. **No Nemotron call.**
+3. Otherwise `bge-small` makes the vector. With it, find the category and the best 10 pieces this student may see.
+4. If no piece is good enough, show the fallback: "Please ask the exam section". **No Nemotron call.**
+5. Otherwise make **one** Nemotron call with the question and the pieces. It replies with an answer and its source, or with `NOT_FOUND`.
+6. An answer is shown as it arrives, then saved. `NOT_FOUND` shows the fallback and saves nothing.
 
 The first characters are held back until it is clear that the reply is an answer.
 
@@ -68,12 +65,18 @@ The first characters are held back until it is clear that the reply is an answer
 | Same wording again, also after a restart | 0 |
 | Nothing relevant in the documents | 0 |
 | Many students ask the same new question at once | 1 for all |
-| New wording of a saved question | 1, with a reply of a few words |
-| New question | 1 |
+| New wording or new question | 1 |
+| Nemotron 3 Ultra fails or is too slow | 1 more, to Super VL |
 | Document approved, answers become invalid | 0. Each is rewritten only when a student asks again |
 | Labelling an uploaded document | 0 |
 
-Similarity alone never decides that two questions are the same: in tests "2 backlogs" and "3 backlogs" scored higher than most true matches. Saved questions with different numbers or subject codes are dropped before the call.
+### Why different wordings are not matched
+
+Nothing decides that two different wordings mean the same:
+- In tests, "2 backlogs" and "3 backlogs" scored higher than most true matches with every embedding model tried.
+- On 18 December, Nemotron was asked in the answer call whether a question matched a saved one. With one prompt it never said yes; with a stricter prompt it called "3 backlogs" the same as "2 backlogs".
+
+A new wording costs one call either way, so matching would only have saved answer length, and it risked wrong answers.
 
 Tests use a fake answer model. Real calls are made only for the final check, with a fixed limit.
 
@@ -185,7 +188,6 @@ An unneeded block costs one extra Nemotron call. A missed block is the real risk
 ## 10. Other cache rules
 
 - The category is stored on the answer but is never part of the key. It is not known when the cache is checked.
-- A wording that Nemotron called the same is saved as `confirmed`. It is matched only when typed the same way again. It is not used to find similar questions until a reviewer approves it, so one wrong `SAME` cannot spread. `match_count` shows the reviewer the common ones first.
 - `expires_at` is the earliest `valid_until` of the source pieces. Questions with words such as "today", "next" or "upcoming" expire at midnight IST. Expired means miss.
 - Today's date goes into every Nemotron request.
 - `NOT_FOUND`, errors and cut-off answers are never saved.
@@ -200,7 +202,7 @@ An unneeded block costs one extra Nemotron call. A missed block is the real risk
 | `documents` | Uploaded files | id, title, file_path, uploaded_by, uploaded_at, issued_on, status |
 | `chunks` | Pieces of a file | id, document_id, scheme, semester, branch, category, text, page_no, embedding, embedding_model, valid_until, status (pending / approved / replaced / withdrawn) |
 | `answers` | One row per answer | id, scheme, semester, branch, category, answer_text, is_valid, expires_at, hit_count, is_manual |
-| `question_variants` | Ways to ask | id, answer_id, scheme, semester, branch, question_text, cleaned_text, embedding, embedding_model, match_count, status (original / reviewed / confirmed) |
+| `question_variants` | Ways to ask | id, answer_id, scheme, semester, branch, question_text, cleaned_text, embedding, embedding_model, status (original / reviewed) |
 | `answer_sources` | Pieces behind an answer | answer_id, chunk_id |
 | `answer_blocks` | Who must not get an answer | answer_id, chunk_id |
 | `chunk_overrides` | A narrower piece that hides a wider one | old_chunk_id, new_chunk_id |
@@ -218,9 +220,8 @@ Each sits behind one small interface and is chosen in one place: embedder, answe
 
 | Part | Rough tokens |
 |---|---|
-| Instructions: answer only from the data, name the source, admit if unknown, or say `SAME` | 400 |
-| Up to 3 similar saved questions | 100 |
-| Top 5 pieces with scheme, semester, branch, source and date | 2,000 |
+| Instructions: answer only from the data, name the source, admit if unknown | 300 |
+| Top 10 pieces with scheme, semester, branch, source and date | 4,000 |
 | Question | 50 |
 | Room for the answer | 500 |
 
@@ -238,7 +239,6 @@ All thresholds live in `config.yaml` and come from tests, not guesses: `similar_
 
 | File | Holds | Sets |
 |---|---|---|
-| `eval/cache_pairs.csv` | 50+ question pairs, about half that must not match | Checks Nemotron's `SAME` reply. One wrong `SAME` fails the check; then only same wordings are reused |
 | `eval/retrieval.csv` | 50 questions with the piece that should be found | `retrieve_min` |
 | `eval/router.csv` | 30 questions with the right category | `router_min`, `router_margin` |
 | `eval/branch_labels.csv` | About 30 real pieces with the right branch | Which branch labeller to use |
@@ -267,9 +267,9 @@ One script prints the results at each threshold. Run it again after any model ch
 
 | Edge case | Fix |
 |---|---|
-| Similar but different: fee / late fee, revaluation / retotalling / photocopy, regular / supplementary, internal / external, theory / practical | Nemotron decides with the `SAME` reply (section 4). Similarity only picks the 3 candidates. |
+| Similar but different: fee / late fee, revaluation / retotalling / photocopy, regular / supplementary, internal / external, theory / practical | Only the same cleaned wording reuses an answer (section 4). Similarity is never used for this. |
 | Negation: eligible / not eligible, can / cannot, with / without | Same as above. Never remove words like "not" when cleaning text. |
-| Numbers and dates: 2 vs 3 backlogs, 5 June vs 15 June, Rs 500 vs Rs 5000 | Saved questions with different numbers or subject codes are dropped before the call. |
+| Numbers and dates: 2 vs 3 backlogs, 5 June vs 15 June, Rs 500 vs Rs 5000 | Same as above. The answer prompt sends numbers and codes unchanged. |
 | Question says "3rd sem", dropdown says 5 | Detect with a regex: `3rd sem`, `sem 3`, `third semester`, `III sem`, `1st year`. Ask which one; do not search and do not cache. |
 | Vague: "last date?", "fee?" | Fewer than 3 words, or no clear category: reply with topic buttons. The button builds a full question ("last date for revaluation"), so no chat history is needed. Vague text is never cached. |
 | Two questions in one | Two or more question marks, or two question sentences: reply "please ask one at a time". No search, no cache. Do not trigger on one question with "and" ("exam fee and last date"). |
@@ -333,5 +333,4 @@ One script prints the results at each threshold. Run it again after any model ch
 
 ## 17. Open
 
-1. The `SAME` reply is not tested yet. It needs the NVIDIA key.
-2. Whether fees and timetables really differ by branch or scheme. Not needed for the demo.
+1. Whether fees and timetables really differ by branch or scheme. Not needed for the demo.
