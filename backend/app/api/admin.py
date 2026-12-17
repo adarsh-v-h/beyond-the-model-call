@@ -15,6 +15,23 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 END_OF_DAY_INDIA = time(23, 59, 59, tzinfo=timezone(timedelta(hours=5, minutes=30)))
 PIECE_KEYS = ("id", "page_no", "text", "scheme", "semester", "branch", "category", "status")
 MATCH_KEYS = ("id", "document_title", "text", "scheme", "semester", "branch", "similarity")
+ANSWER_KEYS = (
+    "id",
+    "question_text",
+    "answer_text",
+    "scheme",
+    "semester",
+    "branch",
+    "reports",
+    "is_valid",
+    "is_manual",
+)
+ANSWERS = (
+    "select a.id, (select q.question_text from question_variants q where q.answer_id = a.id "
+    "order by q.id limit 1), a.answer_text, a.scheme, a.semester, a.branch, "
+    "(select count(*) from answer_reports r where r.answer_id = a.id) as reports, "
+    "a.is_valid, a.is_manual from answers a"
+)
 
 router = APIRouter(prefix="/api/admin")
 
@@ -45,6 +62,13 @@ class ActionIn(BaseModel):
 
 class Approval(BaseModel):
     actions: list[ActionIn]
+
+
+class AnswerEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answer_text: str | None = Field(default=None, min_length=1, max_length=4000)
+    is_valid: bool | None = None
 
 
 def _invalid(field: str, message: str, value: object) -> RequestValidationError:
@@ -215,6 +239,7 @@ def approve_document(request: Request, document_id: int, approval: Approval) -> 
         except ApprovalError as error:
             raise HTTPException(error.status, error.detail) from error
         conn.commit()
+    request.app.state.cache.forget(result.invalidated | result.blocked)
     return _result(result)
 
 
@@ -226,4 +251,51 @@ def withdraw_document(request: Request, document_id: int) -> dict:
         except ApprovalError as error:
             raise HTTPException(error.status, error.detail) from error
         conn.commit()
+    request.app.state.cache.forget(result.invalidated | result.blocked)
     return _result(result)
+
+
+@router.get("/unanswered")
+def list_unanswered(request: Request) -> list[dict]:
+    with request.app.state.pool.connection() as conn:
+        rows = conn.execute(
+            "select id, question_text, scheme, semester, branch, asked_count from unanswered "
+            "order by asked_count desc, id"
+        ).fetchall()
+    keys = ("id", "question_text", "scheme", "semester", "branch", "asked_count")
+    return [dict(zip(keys, row, strict=True)) for row in rows]
+
+
+@router.get("/answers")
+def list_answers(request: Request, reported: bool = False) -> list[dict]:
+    query = (
+        f"select * from ({ANSWERS}) x where reports > 0 order by reports desc, id"
+        if reported
+        else f"{ANSWERS} order by a.created_at desc, a.id desc"
+    )
+    with request.app.state.pool.connection() as conn:
+        rows = conn.execute(query).fetchall()
+    return [dict(zip(ANSWER_KEYS, row, strict=True)) for row in rows]
+
+
+@router.patch("/answers/{answer_id}")
+def edit_answer(request: Request, answer_id: int, edit: AnswerEdit) -> dict:
+    with request.app.state.pool.connection() as conn:
+        if conn.execute("select 1 from answers where id = %s", (answer_id,)).fetchone() is None:
+            raise HTTPException(404, "answer not found")
+        if edit.answer_text is not None:
+            conn.execute(
+                "update answers set answer_text = %s, is_manual = true, is_valid = true "
+                "where id = %s",
+                (edit.answer_text, answer_id),
+            )
+        elif edit.is_valid is not None:
+            conn.execute(
+                "update answers set is_valid = %s where id = %s", (edit.is_valid, answer_id)
+            )
+        if edit.answer_text is not None or edit.is_valid:
+            conn.execute("delete from answer_reports where answer_id = %s", (answer_id,))
+        conn.commit()
+        row = conn.execute(f"{ANSWERS} where a.id = %s", (answer_id,)).fetchone()
+    request.app.state.cache.forget([answer_id])
+    return dict(zip(ANSWER_KEYS, row, strict=True))

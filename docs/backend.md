@@ -3,13 +3,13 @@
 All code is in `backend/app/`. It is sync Python.
 
 - `settings.py`: every value from `.env`, all required.
-- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, and the two similarity thresholds `similar_question_min` and `match_min` (both 0.75). The thresholds are placeholders until the test sets of pull request 7 set them.
+- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` and `match_min` (both 0.75) and `retrieve_min` (0.55), and the asking limits: `top_k` (10 pieces per search), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). The thresholds are placeholders until the test sets of pull request 7 set them.
 - `db.py`: `open_pool` opens the connection pool and registers the vector type. `migrate` applies the numbered files in `backend/migrations/` once each and records them in `schema_migrations`. Table changes are new numbered files.
 - `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Page` and `TextBox` shapes, and `ModelError`.
 - `adapters/clock.py`, `embedder.py`, `answer_model.py`, `pdf_reader.py`, `scan_reader.py`, `file_store.py`: the real parts. The embedder and the scan reader load their models on first use. The answer model tries the fallback model once if the main one fails before any text came out. The PDF reader is local and fast, so tests use the real one; it also takes a PNG or JPEG upload as one page.
 - `adapters/fakes.py`: the fake parts for tests. Fakes live only here.
 - `parts.py`: `build_parts(settings, fake)` is the one place that picks real or fake parts.
-- `main.py` and `api/`: `create_app` wires parts, pool and config into the web app. `build()` is the real start-up used by uvicorn. Routes so far: `GET /api/health`, `GET /api/options` and the admin document routes in `api/admin.py`. `build()` also fills the vectors of the category sample questions once, after the migrations.
+- `main.py` and `api/`: `create_app` wires parts, pool and config into the web app. `build()` is the real start-up used by uvicorn. Routes so far: `GET /api/health`, `GET /api/options`, `POST /api/ask`, `POST /api/answers/{id}/report` and the admin routes in `api/admin.py`. `build()` also fills the vectors of the category sample questions once, after the migrations.
 
 ## Reading documents
 
@@ -94,6 +94,59 @@ The call returns the ids of the answers made invalid and the answers that got a 
 `POST /api/admin/documents/{id}/withdraw` takes back an approved document. The document and its approved pieces become withdrawn, every answer built from them becomes invalid, and their `chunk_overrides` rows are deleted, so the wider piece they hid reaches everyone again. Blocks stay, but a block counts only while its piece is approved.
 
 Both functions work inside one transaction and never commit; the route commits. A refusal raises `ApprovalError` with its HTTP status before anything changes.
+
+## Asking
+
+The code is in `backend/app/asking/` and the routes in `backend/app/api/ask.py` and `answers.py`. Design sections 4, 7, 8, 10 and 16 give the why. The owner's rule: keep the number of Nemotron calls to a minimum.
+
+### The steps of `Asker.ask`
+
+1. **Screen** (`screen.py`). Empty text, text over 500 characters, a greeting, two or more question marks, a semester other than the profile's (`3rd sem`, `sem 3`, `third semester`, `III sem`, `2nd year`) or fewer than 3 words gets a short message with path `clarify`. Nothing is embedded, searched or cached.
+2. **Clean** (`clean.py`). NFKC, lowercase, single spaces, no trailing `?`, `.` or `!`, and the short forms in `backend/glossary.json` expanded as whole words, longest first. Words such as "not" are never dropped.
+3. **Memory** (`cache.py`). The answers saved for the same cleaned wording are taken from memory, or loaded from the database and kept in memory when there are any. `pick` keeps the answers whose audience fits the student, that are not expired and not blocked for the student, and takes the narrowest; two different answers equally narrow is a miss. A hit adds 1 to `hit_count` and answers at once with path `exact`.
+4. **Reported**. If the same wording for this student belongs to an answer with `report_limit` reports or more, the student gets the not-found message. The answer stays hidden until an admin edits it or sets it valid.
+5. **Search** (`retrieve.py`). The question is embedded and the best `top_k` approved pieces the student may see are found by cosine similarity. A piece is skipped when a `chunk_overrides` row hides it behind an approved piece that fits the student. No piece at `retrieve_min` or above: the not-found message, or the no-documents message when the student's scheme and semester have no approved piece at all, and the question goes into `unanswered`.
+6. **One model call** (`prompt.py`). The pieces at `retrieve_min` or above go to Nemotron with today's India date and the student's profile. The reply is streamed, but the first 12 characters are held back until it is clear the reply is not `NOT_FOUND`. The reply must end with `Source: <piece numbers>`. `NOT_FOUND` gives the not-found message and an `unanswered` row. A reply without a valid source line is shown but never saved. A model error gives the busy message with path `error`.
+7. **Save**. In one transaction the cited pieces are locked `for share`; if one is no longer approved, nothing is saved. The answer's audience takes the student's value for each of scheme, semester and branch where any sent piece, or any piece that blocked a cached answer for this student, is not `all`. An answer already saved for that audience and wording is rewritten in place, unless an admin wrote it (`is_manual`). The category is the most common one of the cited pieces. `expires_at` is the earliest `valid_until` of the cited pieces, or the coming midnight India time if the wording holds today, tomorrow, tonight, next, upcoming or this week and that is earlier. Each approved piece narrower than the answer and at least `similar_question_min` similar to the question adds a block. After the commit the wording's answers are loaded into memory again.
+
+Every question writes one `query_log` row: the text as typed, the profile, the path, the number of model calls, the best score, the answer id and the time taken.
+
+### Single flight
+
+Only one model call runs at a time for the same student audience and cleaned wording. Another student asking the same while it runs waits up to `flight_wait_seconds` and gets the same result: one `token` with the whole answer and the same `done`, or the same message. Its `query_log` row has 0 model calls. A student who arrives just after the call ended finds the saved answer in memory instead of calling again. If the call fails or the wait runs out, the waiting students get the busy message.
+
+### Events
+
+`POST /api/ask` takes `{"question", "scheme", "semester", "branch"}`. Scheme, semester and branch are checked before the stream starts, so a bad value is a 422 and never a broken stream. The response is server-sent events; each event's name is its kind and its data is JSON:
+
+| Event | Data |
+|---|---|
+| `token` | `{"text"}`: the next part of the answer |
+| `done` | `{"answer_id", "answer", "sources", "path"}`; `answer_id` is null when nothing was saved; each source is `{"title", "issued_on", "page_no"}` with `issued_on` as `YYYY-MM-DD` or null; path `exact` or `new` |
+| `fallback` | `{"kind", "message", "path"}`; kind is one of the screen kinds, `not_found`, `no_documents` or `error`; path `clarify`, `fallback` or `error` |
+
+### Calls (design section 4)
+
+| Case | Calls |
+|---|---|
+| Same wording again, also after a restart | 0 |
+| Nothing relevant in the documents | 0 |
+| Many students ask the same new question at once | 1 for all |
+| New wording or new question | 1 |
+| Nemotron 3 Ultra fails or is too slow | 1 more, to Super VL |
+| Document approved, answers become invalid | 0. Each is rewritten only when a student asks again |
+| Labelling an uploaded document | 0 |
+
+### Memory
+
+`AnswerCache` keeps up to `cache_size` answers grouped by cleaned wording, under one lock. When it is full, the groups with the lowest total `hit_count` leave first; they stay in the database. Approve and withdraw call `forget` with the answers they made invalid or blocked, after the commit. Memory is never cleared as a whole.
+
+### Reports and the admin answer routes
+
+- `POST /api/answers/{id}/report` with `{"session_id"}` counts one report per session. At `report_limit` reports the answer becomes invalid and leaves memory.
+- `GET /api/admin/unanswered` lists the questions with no answer, most asked first.
+- `GET /api/admin/answers` lists all answers, newest first; with `?reported=true` only reported ones, most reported first.
+- `PATCH /api/admin/answers/{id}` takes `answer_text` or `is_valid`. New text makes the answer manual and valid. New text or `is_valid` true deletes its reports. The answer leaves memory.
 
 ## How to swap a part
 
