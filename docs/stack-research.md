@@ -1,0 +1,141 @@
+# Stack research
+
+18 December 2026. Why each part of the stack was picked, what else was looked at, and what is still unproven. Nothing here is built yet. "Measured" means run on the project laptop (Apple M5, 16 GB).
+
+## Summary
+
+| Part | Pick | Changed by the research? | Confidence |
+|---|---|---|---|
+| Embedding model | bge-small-en-v1.5, run with fastembed | No | Good |
+| Similar-question cache | Similarity finds candidates, Nemotron confirms with yes or no | **Yes** | Medium: needs the API key to test |
+| Answer model | Nemotron 3 Nano Omni, reasoning off | No | Medium: not called yet |
+| PDF reader | pypdfium2 | **Yes**, was PyMuPDF | High |
+| Scan reader | RapidOCR | **Yes**, was PaddleOCR | High |
+| Table cells | Find the ruled lines with OpenCV | New | Good for pages 3 and 6; pages 2, 4 and 5 not tried |
+| Database | PostgreSQL 17 + pgvector 1.0.0, no vector index | No | High |
+| Backend | Python 3.13, FastAPI, psycopg 3, plain SQL | No | High |
+| Streaming | Server-sent events built into FastAPI | New | High |
+| RAG framework | None | No | Good |
+| Frontend | React 19, Vite 8, TypeScript 7, React Router | No | Good |
+| Lint | oxlint | **Yes**, ESLint is blocked | Medium |
+| Styling | Plain CSS, system font, Doto for a few headings | No | Good |
+| Locking | `uv pip compile` with hashes, `npm ci` | No | High |
+
+## 1. Embedding model
+
+Measured on 22 exam questions against 22 short documents written for this test.
+
+| Model | Download | Right document first | In the top 5 | Time per question |
+|---|---|---|---|---|
+| **bge-small-en-v1.5** | 0.07 GB | 18 | 21 | 2 ms |
+| bge-base-en-v1.5 | 0.21 GB | 19 | 20 | 6 ms |
+| EmbeddingGemma 300M | 1.24 GB | 20 | 22 | 8 ms |
+| Granite small r2 | 0.18 GB | 17 | 21 | 2 ms |
+| Qwen3 0.6B, quantised | 1.12 GB | 17 | 21 | 150 ms |
+| gte-base | 0.44 GB | 18 | 21 | 6 ms |
+| nomic v1.5, quantised | 0.13 GB | 17 | 21 | 3 ms |
+| all-MiniLM-L6-v2 | 0.09 GB | 17 | 21 | 1 ms |
+| Arctic embed s | 0.13 GB | 14 | 18 | 2 ms |
+
+The answer model gets the top 5, so that column matters most. EmbeddingGemma was best by one question, at about 18 times the size and under Google's Gemma licence. One question is too small a gap to decide on. Keep bge-small; EmbeddingGemma is the first one to try if real documents show misses.
+
+fastembed runs on ONNX Runtime (16 MB). sentence-transformers would bring PyTorch (125 MB on this Mac).
+
+## 2. Similar-question cache
+
+This is the most important finding. Similarity alone is not safe, with any of the nine models.
+
+| Question pair, different answers | bge-small score |
+|---|---|
+| 2 backlogs / 3 backlogs | 0.954 |
+| BCS501 exam / BCS502 exam | 0.936 |
+| Pairs that do mean the same, middle value | 0.869 |
+
+Measured on two sets of 15 same and 15 different pairs. The word guard from the design was written with set A in mind; set B was new to it.
+
+| Method | Set A: right hits with no wrong one | Set B |
+|---|---|---|
+| bge-small alone | 0 of 15 | 2 of 15 |
+| bge-small + word guard | 15 of 15 | 2 of 15 |
+
+The guard looked perfect on its own examples and failed on new ones: 13 of 15 wrong pairs got past it, such as "registration opens" / "registration closes". A word list cannot cover this. Two small local checkers (`quora-distilroberta-base`, `quora-roberta-base`) found at most 8 of 15 right pairs, and the stronger one still let through "odd semester" / "even semester".
+
+A published test found the same: strict thresholds gave no wrong answers but only 5 to 27 hits in 100; a loose threshold plus a cheap yes/no model check served 340 answers with none wrong [1]. It is a vendor's test and a small one.
+
+**Pick:** the same wording is answered at once. For a new wording, bge-small finds up to 3 similar saved questions, and Nemotron says whether one of them is the same. This is asked in the same call that would write the answer, so a new question never costs more than one call. See `design.md`, section 4.
+
+If tests with the key show a wrong "same", this step is switched off and only the same wording is reused.
+
+## 3. Answer model
+
+- NVIDIA's model list contains `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` (checked without a key).
+- Model card [2]: 256k context, English only, reasoning is on by default and is turned off with `chat_template_kwargs: {"enable_thinking": false}`. The card's own examples then use temperature 0.2 and top_k 1.
+- NVIDIA says access is "for prototyping, research, development and testing purposes only", and real end users need a paid licence [3]. A college demo fits; opening it to students does not.
+- The limit of 40 requests a minute is not official. NVIDIA does not publish limits; the number comes from user posts. The account page shows the real one.
+- The first draft said NVIDIA records prompts. That is not confirmed: the trial terms were only seen quoted on a forum.
+- Newer models are listed, such as `nemotron-3.5-lightning-30b-a3b`. Not compared. The model name is one setting.
+
+## 4. PDFs and scans
+
+**PDF reader.** PyMuPDF is under AGPL or a paid licence [4]. AGPL terms would reach the whole public project. pypdfium2 is BSD/Apache, 4 MB against 67 MB, and rendered the timetable correctly.
+
+**Scan reader.** The timetable has 14 pages and no text layer. Pages 3 and 6 were read by eye and compared.
+
+| Reader | Page 3 | Page 6 | Time per page | Note |
+|---|---|---|---|---|
+| **RapidOCR** | 55 of 55 | 49 of 49 | 1 to 2 s | Any system, Apache 2.0 |
+| Apple Vision | 55 of 55 | 48 of 49 | under 1 s | Mac only |
+
+Counted: dates and codes on page 3, codes on page 6. PaddleOCR, Docling and Tesseract were not measured: RapidOCR already reads these pages without an error, with a smaller install.
+
+**Table cells.** The tables have printed lines. OpenCV finds them and each text goes into the cell that holds its centre. Every code on pages 3 and 6 landed under the right semester. Stray dashes are read as noise and must be dropped. Pages 2, 4 and 5 have merged cells and still need a test. The reviewer sees the scan beside the text.
+
+## 5. Database
+
+- pgvector 1.0.0 supports PostgreSQL 15 and later [5]. Homebrew's package covers only 18 and 19. The source compiled against this laptop's PostgreSQL 17.12 without errors. It is installed and turned on only in this project's two databases.
+- No vector index. pgvector is exact by default, with "perfect recall" [5]. Neon reports about 36 ms for 10,000 rows without an index [6]; this project has far fewer.
+- Separate vector databases were not considered further: one more server for a few hundred rows.
+
+## 6. Backend
+
+- **FastAPI** has server-sent events since 0.135.0, works with POST and sends a keep-alive every 15 seconds [7]. No extra package is needed.
+- **psycopg 3 or asyncpg.** asyncpg is usually faster in published tests, but Nemotron's answer time is far larger than either. psycopg is simpler and works the same in scripts and in the server.
+- **No ORM.** About 12 tables and vector queries are clearer in SQL. Table changes are numbered SQL files.
+- **No LangChain or LlamaIndex.** The flow is embed, search, build a prompt, call. Articles on this mostly agree that direct calls are enough at this size; they are blogs, not studies.
+
+## 7. Frontend
+
+- React's own advice is to start with a framework such as Next.js, and to build from scratch when needs are simple and the features will not be missed [8]. This app has three pages, a separate Python backend and no search-engine needs, so Vite is enough.
+- **TypeScript 7** is out, but typescript-eslint did not accept it in the last report found [9], which blocks ESLint. oxlint avoids that.
+- **Plain CSS** rather than Tailwind: three pages and one small set of colours and sizes. Taste more than fact.
+- **Fonts.** The system font is Apple's own on a Mac. Doto is a dot font under the Open Font License and needs about 24 px or more to read well [10]. Nothing's and Apple's own fonts, logos and images are not used.
+
+## 8. Versions
+
+- `uv pip compile --universal --generate-hashes` writes an exact `requirements.txt`; `npm ci` installs exactly `package-lock.json`.
+- Several packages had releases in the last two days (FastAPI 0.168.2 on 17 December). Use versions at least 7 days old, so a broken release does not stop the build. `uv` has `--exclude-newer` for this.
+
+## 9. Subject names
+
+No VTU page came up in the search. College copies of the VTU 2022 scheme agree for CS 5th semester: BCS501 Software Engineering and Project Management, BCS502 Computer Networks, BCS503 Theory of Computation. Names should come from these copies, with the source noted.
+
+## Limits of this research
+
+- The question sets are small and written by the same author as the design. They show clear failures well and small differences badly.
+- No call was made to Nemotron.
+- Several sources are vendor posts.
+
+## Sources
+
+1. https://openrouter.ai/blog/tutorials/semantic-caching/
+2. https://huggingface.co/nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-BF16
+3. https://forums.developer.nvidia.com/t/nvidia-nim-faq/300317
+4. https://pymupdf.readthedocs.io/en/latest/about.html
+5. https://github.com/pgvector/pgvector/tree/v1.0.0
+6. https://neon.com/docs/ai/ai-vector-search-optimization
+7. https://fastapi.tiangolo.com/tutorial/server-sent-events/
+8. https://react.dev/learn/build-a-react-app-from-scratch
+9. https://github.com/typescript-eslint/typescript-eslint/issues/12518
+10. https://fonts.google.com/specimen/Doto/about
+
+Versions, sizes and licences come from the PyPI and npm registries on 18 December 2026.
