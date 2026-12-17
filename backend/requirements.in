@@ -1,0 +1,15 @@
+fastapi
+uvicorn
+python-multipart
+pydantic-settings
+pyyaml
+psycopg[binary,pool]
+pgvector
+openai
+fastembed
+rapidocr
+onnxruntime
+opencv-python-headless
+pypdfium2
+pillow
+numpy
