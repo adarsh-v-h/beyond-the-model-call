@@ -5,11 +5,54 @@ All code is in `backend/app/`. It is sync Python.
 - `settings.py`: every value from `.env`, all required.
 - `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick.
 - `db.py`: `open_pool` opens the connection pool and registers the vector type. `migrate` applies the numbered files in `backend/migrations/` once each and records them in `schema_migrations`. Table changes are new numbered files.
-- `adapters/ports.py`: the three small interfaces: `Clock`, `Embedder`, `AnswerModel`, and `ModelError`.
-- `adapters/clock.py`, `embedder.py`, `answer_model.py`: the real parts. The embedder loads its model on first use. The answer model tries the fallback model once if the main one fails before any text came out.
+- `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Page` and `TextBox` shapes, and `ModelError`.
+- `adapters/clock.py`, `embedder.py`, `answer_model.py`, `pdf_reader.py`, `scan_reader.py`, `file_store.py`: the real parts. The embedder and the scan reader load their models on first use. The answer model tries the fallback model once if the main one fails before any text came out. The PDF reader is local and fast, so tests use the real one; it also takes a PNG or JPEG upload as one page.
 - `adapters/fakes.py`: the fake parts for tests. Fakes live only here.
 - `parts.py`: `build_parts(settings, fake)` is the one place that picks real or fake parts.
-- `main.py` and `api/`: `create_app` wires parts, pool and config into the web app. `build()` is the real start-up used by uvicorn. Routes so far: `GET /api/health` and `GET /api/options`.
+- `main.py` and `api/`: `create_app` wires parts, pool and config into the web app. `build()` is the real start-up used by uvicorn. Routes so far: `GET /api/health`, `GET /api/options` and the admin document routes in `api/admin.py`. `build()` also fills the vectors of the category sample questions once, after the migrations.
+
+## Reading documents
+
+The code is in `backend/app/documents/`. An admin uploads a file with `POST /api/admin/documents`; `ingest` turns it into pending pieces for the reviewer.
+
+### The flow of `ingest`
+
+1. The PDF reader turns the file into pages: the text layer and a picture at 200 dpi. A file that is neither a PDF nor a PNG or JPEG is refused (415), and nothing is saved.
+2. In one database transaction, the document row is written as pending, and the original file and a PNG of each page go to the file store under `documents/<id>/`.
+3. A page with at least 30 characters of text is digital: its text is split into pieces.
+4. Any other page is a scan. The scan reader finds the words and their boxes. If the table finder sees a ruled table (at least 3 rows and 2 columns), the words are placed in its cells and turned into timetable pieces. Otherwise the words are joined in reading order and split like digital text.
+5. All pieces are embedded in one call and saved as pending chunks with their labels. Digital pieces get scheme and semester from the upload form, a branch from word matching and a category from the closest sample question. Timetable pieces get their labels from the table itself.
+
+The endpoint commits; `ingest` never does, so an error leaves nothing in the database.
+
+### The table method
+
+`find_grid` looks for printed table lines in the page picture with OpenCV. It turns the picture black and white, keeps only long vertical strokes (at least 1/25 of the page height) and long horizontal strokes (at least 1/20 of the width), and counts a position as a line when the strokes there cover more than 35% of the height (vertical) or 50% of the width (horizontal). Lines closer than 12 pixels are merged. For each row it checks every inner vertical line; where the line is missing, the two cells are joined, as in a merged header such as "B.E. (2022 Scheme)" over four columns.
+
+`place` puts each word box in the cell that holds its centre. A run of joined cells shares one text, so the scheme header reaches every column under it.
+
+### Splitting text: `split_text`
+
+- Lines are trimmed and blank lines end a paragraph.
+- A short single line (8 words or fewer, not ending in `.`, `:` or `,`) is a heading. It starts a new piece and is repeated at the top of each of its pieces.
+- Paragraphs are packed into pieces of at most 300 words. A longer paragraph is cut at sentence ends, and a very long sentence at 300 words.
+- Each piece starts with the document title and the current heading, then a blank line, then the text.
+
+### Timetable pieces: `table_pieces`
+
+- Rows whose first cell holds a date are exam rows. The row just above the first exam row holds the exam times; the rows above that describe each column.
+- A column's scheme is the first 2021, 2022 or 2025 in its header. Its semester is the one Roman numeral (I to VIII) in its header; none or several gives no semester.
+- Each cell is split on `/` into subject codes; spaces and a lone `*` are removed. A code needs a letter (or `**`) and at least two digits; dashes and stray marks are dropped.
+- Codes such as `B**502` hold the branch as `**`. Such a column gives one piece per branch, with `**` replaced by the branch code (`BCS502`). Other columns give one piece for all branches.
+- Each piece lists the scheme, semester, branch and exam time, then one line per exam date with the codes and subject names from `data/subjects.csv`.
+
+### Branch suggestion: `suggest_branch`
+
+Each branch has spellings in the `branches` table. A spelling of 3 letters or fewer must appear as a whole word in capitals ("CSE", "IS"), so the word "is" does not count. Longer spellings match as whole words in any case. If exactly one branch is found, it is suggested; if none or several, the reviewer must choose. It never suggests `all`.
+
+### Category suggestion
+
+Migration 003 holds the sample questions of each category. `fill_sample_vectors` embeds the ones that have no vector or a vector from another model. `suggest_category` returns the category of the sample closest to a piece.
 
 ## How to swap a part
 
