@@ -243,8 +243,9 @@ def test_deleting_an_answer_removes_its_links(conn):
     conn.execute("insert into answer_blocks (answer_id, chunk_id) values (%s, %s)", (answer, chunk))
     conn.execute("delete from answers where id = %s", (answer,))
     left = conn.execute(
-        "select (select count(*) from answer_sources) + (select count(*) from answer_blocks) "
-        "where true"
+        "select (select count(*) from answer_sources where answer_id = %s) "
+        "+ (select count(*) from answer_blocks where answer_id = %s)",
+        (answer, answer),
     ).fetchone()[0]
     assert left == 0
 
