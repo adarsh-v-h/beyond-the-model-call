@@ -1,0 +1,40 @@
+from datetime import date
+
+from app.asking.prompt import Reply, build_prompt, parse_reply
+from app.asking.retrieve import Hit
+from app.audience import Audience
+
+CS5 = Audience("2022", "5", "CS")
+HITS = [
+    Hit(1, "BCS501 on 12-01-2027.", 0.9, CS5, "Time table", date(2026, 11, 30), 3),
+    Hit(2, "Late fee is Rs 500.", 0.8, Audience("all", "all", "all"), "Fees", None, 1),
+]
+
+
+def test_prompt_holds_the_rules_the_date_and_the_profile():
+    system, user = build_prompt("When is BCS501?", HITS, CS5, date(2026, 12, 18))
+    assert "2026-12-18" in system
+    assert "NOT_FOUND" in system
+    assert "Source:" in system
+    assert "2022" in system and "CS" in system
+    assert user.index('<piece n="1"') < user.index('<piece n="2"') < user.index("Question:")
+    assert (
+        '<piece n="1" scheme="2022" semester="5" branch="CS" title="Time table" '
+        'issued="2026-11-30">BCS501 on 12-01-2027.</piece>'
+    ) in user
+    assert user.rstrip().endswith("Question: When is BCS501?")
+
+
+def test_parse_an_answer_with_its_sources():
+    reply = parse_reply("The exam is on 12-01-2027.\n\nSource: 1, 2, 1", 2)
+    assert reply == Reply("answer", "The exam is on 12-01-2027.", [1, 2])
+
+
+def test_parse_drops_source_numbers_out_of_range():
+    assert parse_reply("Rs 500.\nsource: [2], [7]", 2) == Reply("answer", "Rs 500.", [2])
+    assert parse_reply("Rs 500.\nSource: 9", 2).kind == "bad"
+
+
+def test_parse_not_found_and_missing_sources():
+    assert parse_reply("  NOT_FOUND\n", 3).kind == "not_found"
+    assert parse_reply("The fee is Rs 500.", 3) == Reply("bad", "The fee is Rs 500.", [])
