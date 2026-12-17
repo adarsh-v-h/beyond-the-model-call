@@ -40,6 +40,7 @@ def test_upload_then_read_it_back(client):
         "branch",
         "category",
         "status",
+        "matches",
     }
     assert "Phones are not allowed" in piece["text"]
     assert (piece["scheme"], piece["semester"], piece["status"]) == ("all", "all", "pending")
