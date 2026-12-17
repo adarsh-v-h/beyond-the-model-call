@@ -23,8 +23,17 @@
 | 5 | Landing and chat pages | 4's API (below) | Sonnet | Profile saved; answer streams in; source shown; send without a profile points to the empty field |
 | 6 | Admin page: upload, page beside text, approve, unanswered list, reports | 3's API | Sonnet | Upload to approval works end to end with the fake model |
 | 7 | Demo data and checks: made-up documents, loading through the upload flow, test question sets, final real check | 4, 6 | Sonnet | All demo documents approved; scores printed; fixed call limit kept |
+| 8 | Look and feel, in rounds | 5 and 6 | Fable | Each round: screenshots before and after, tests still pass, nothing outside the frontend's styles and components changes |
 
 Pull requests 5 and 6 can be built while 3 and 4 are built, because the API below is fixed first.
+
+## The UI loop
+
+The owner, 18 December: people mostly judge a college project by its UI, so an agent keeps improving it, with ideas from Nothing and Apple.
+
+1. First, while the backend is built: a Fable worker turns the look sample into design tokens and a short component guide. Pages 5 and 6 are built from them.
+2. Then, once the pages exist, rounds run one after another, each on the same branch: take screenshots, pick at most 5 improvements, make them, check the tests and the screenshots again, commit.
+3. The rounds stop when a round finds nothing worth changing, or at the usage limit. Ideas are taken as patterns, never as copied logos, fonts or images.
 
 ## API
 
@@ -54,7 +63,6 @@ Pull requests 5 and 6 can be built while 3 and 4 are built, because the API belo
 - Every test uses a fake answer model.
 - Real calls only in the final check: at most 150 overnight.
 
-## Needs the owner before it starts
+## Approval
 
-1. "Go" on this plan.
-2. The look sample, or changes to it.
+The owner said go on 18 December, with the UI loop added.
