@@ -23,9 +23,9 @@ from app.parts import Parts
 INDIA = timezone(timedelta(hours=5, minutes=30))
 HOLD_CHARACTERS = 12
 SOON = re.compile(r"\b(today|tomorrow|tonight|next|upcoming|this week)\b")
-NO_DOCUMENTS = "There are no documents for your semester yet. Please ask the exam section."
-NOT_FOUND_MESSAGE = "I could not find this in the exam documents. Please ask the exam section."
-BUSY = "The answer service is busy. Please try again in a minute."
+NO_DOCUMENTS = "There are no documents for your semester yet. Ask the exam section."
+NOT_FOUND_MESSAGE = "I could not find this in the exam documents. Ask the exam section."
+BUSY = "The answer service is busy. Try again in a minute."
 
 
 @dataclass(frozen=True)

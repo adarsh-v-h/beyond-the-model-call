@@ -57,9 +57,9 @@ def _named_semester(question: str, semester: int) -> str | None:
 
 def screen(question: str, semester: int) -> Screen | None:
     if not any(char.isalnum() for char in question):
-        return Screen("empty", "Please type a question.")
+        return Screen("empty", "Type a question.")
     if len(question) > MAX_LENGTH:
-        return Screen("too_long", "Please shorten your question to under 500 characters.")
+        return Screen("too_long", "Shorten your question to under 500 characters.")
     cleaned = clean(question)
     if cleaned in GREETINGS:
         return Screen(
@@ -67,17 +67,17 @@ def screen(question: str, semester: int) -> Screen | None:
             "Hello. Ask me anything about your exams, for example: When is my first exam?",
         )
     if question.count("?") >= 2:
-        return Screen("two_questions", "Please ask one question at a time.")
+        return Screen("two_questions", "Ask one question at a time.")
     named = _named_semester(question, semester)
     if named is not None:
         return Screen(
             "semester_mismatch",
             f"Your profile says semester {semester}, but the question is about semester "
-            f"{named}. Please change the profile or the question.",
+            f"{named}. Change the profile or the question.",
         )
     if len(cleaned.split()) < 3:
         return Screen(
             "vague",
-            "Please ask a full question, for example: What is the last date for revaluation?",
+            "Ask a full question, for example: What is the last date for revaluation?",
         )
     return None
