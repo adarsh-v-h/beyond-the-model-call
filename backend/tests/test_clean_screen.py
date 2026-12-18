@@ -52,16 +52,25 @@ def test_screen_kinds(question, expected):
 
 
 def test_screen_messages():
-    assert screen("", 5) == Screen("empty", "Please type a question.")
+    assert screen("", 5) == Screen("empty", "Type a question.")
     assert screen("When is the 3rd sem exam", 5).message == (
         "Your profile says semester 5, but the question is about semester 3. "
-        "Please change the profile or the question."
+        "Change the profile or the question."
     )
     assert screen("1st year exam dates", 5).message == (
         "Your profile says semester 5, but the question is about semester 1 or 2. "
-        "Please change the profile or the question."
+        "Change the profile or the question."
     )
     assert screen("ok", 5).message.startswith("Hello.")
+    assert screen("x" * 501, 5).message == "Shorten your question to under 500 characters."
+    assert screen("When is the exam? Where is the hall?", 5).message == (
+        "Ask one question at a time."
+    )
+    assert screen("fee", 5).message == (
+        "Ask a full question, for example: What is the last date for revaluation?"
+    )
+    for question in ["", "x" * 501, "When is the exam? Where is the hall?", "fee", "3rd sem exam"]:
+        assert "please" not in screen(question, 5).message.lower()
 
 
 def test_a_long_greeting_is_checked_for_length_first():

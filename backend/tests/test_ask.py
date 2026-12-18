@@ -154,7 +154,7 @@ def test_nothing_relevant_gives_the_fallback_without_a_call(pool, settings, conf
     assert [e.kind for e in events] == ["fallback"]
     assert events[0].data == {
         "kind": "not_found",
-        "message": "I could not find this in the exam documents. Please ask the exam section.",
+        "message": "I could not find this in the exam documents. Ask the exam section.",
         "path": "fallback",
     }
     run(asker, question, CS5)
@@ -172,6 +172,9 @@ def test_a_semester_with_no_documents_says_so(pool, settings, config):
     (event,) = run(asker, "When is the first exam?", Audience("2025", "8", "CS"))
     assert event.kind == "fallback"
     assert event.data["kind"] == "no_documents"
+    assert event.data["message"] == (
+        "There are no documents for your semester yet. Ask the exam section."
+    )
     assert event.data["path"] == "fallback"
 
 
@@ -202,6 +205,7 @@ def test_a_model_failure_gives_the_busy_message(pool, settings, config):
     assert events[-1].kind == "fallback"
     assert events[-1].data["kind"] == "error"
     assert events[-1].data["path"] == "error"
+    assert events[-1].data["message"] == "The answer service is busy. Try again in a minute."
     assert log_rows(pool, "frabjous calculator rules") == [("error", 1, None)]
 
 
