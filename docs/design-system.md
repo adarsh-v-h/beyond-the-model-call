@@ -1,20 +1,24 @@
 # Design system
 
-18 December 2026. The look of the exam help app, taken from the approved sample in `mockup/`. Every page is built from the three files in `frontend/src/styles/`. Light theme only. No gradients. No dark mode.
+18 December 2026. The look of the exam help app, taken from the approved sample in `mockup/`. Every page is built from the five files in `frontend/src/styles/`. Light theme only. No gradients. No dark mode.
 
 ## How to use it
 
-Import the files once, in this order, in the app's entry file:
+Import the files once, in this order, in the app's entry file, after the Doto font (`import "@fontsource-variable/doto/full.css";`):
 
 ```ts
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/components.css";
+import "./styles/pages.css";
+import "./styles/admin.css";
 ```
 
 - `tokens.css` holds every colour, size, radius and timing. No other file may name a colour.
-- `base.css` holds the reset, the Doto font, and the rules for body, headings, links, focus and reduced motion.
+- `base.css` holds the reset and the rules for body, headings, links, focus and reduced motion.
 - `components.css` holds the classes below.
+- `pages.css` holds page layout that has no class below. It uses tokens only and sits outside the layers.
+- `admin.css` holds the admin page layout and the admin classes below. It uses tokens only and sits outside the layers.
 - The styles sit in cascade layers (`reset`, `base`, `components`). Page CSS written outside a layer always wins over them, so a page can adjust a class without a specificity fight.
 - Icons come from `lucide-react`. An icon inside a pill, an icon button, a source line or the file drop sizes itself to the text.
 
@@ -37,23 +41,24 @@ Ideas are taken as patterns. No logo, font, image or product name of Apple or No
 |---|---|
 | Dot-matrix accents | The Doto dot font (`.dots`, with `ROND` at 100) is used only for the brand. The streaming caret and the badge mark are dots too. |
 | Monochrome with one red | All surfaces and text are warm black, grey and off-white. `--red` is the only colour. It marks one thing at a time: the accent dot, the focus ring, an error, the fallback, a withdrawn document. |
-| Precise grids | `.tiles` is a strict six-column grid with one gap (`--space-4`). The table head uses a hard ink rule line. `.table .num` uses tabular figures so numbers line up. |
+| Precise grids | `.tiles` is a strict two-column grid with one gap (`--space-4`). The table head uses a hard ink rule line. `.table .num` uses tabular figures so numbers line up. |
 
 ## Tokens
 
 | Group | Tokens |
 |---|---|
 | Colour | `--bg` page, `--card` surface, `--ink` text and primary buttons, `--ink-hover` primary button on hover, `--soft` secondary text, `--line` hairlines and quiet fills, `--field` field borders, `--red` the one accent |
-| Font | `--font-text`, `--font-dots` |
+| Font | `--font-text`, `--font-dots` (Doto Variable) |
 | Text size | `--text-xs` 13px, `--text-s` 14px, `--text-m` 16px, `--text-body` 17px, `--text-l` answer and lead text, `--text-xl` section heading, `--text-2xl` page heading, `--text-3xl` landing hero, 40px on a phone up to 64px from 1280px wide. The last four grow with the screen through `clamp()`. Each step is about 1.3 to 1.45 times the one below it (44px page heading, 64px hero), so the hero is the largest text on the page without filling the first screen. |
 | Dot size | `--text-dots-m`, for the brand and for labels. At 36px and weight 900 the dots of the font are large enough to read at a glance; at 24px they rendered thin and grey. |
-| Line and tracking | `--leading-body`, `--leading-heading`, `--tracking-heading` |
+| Line and tracking | `--leading-body`, `--leading-heading`, `--tracking-heading`, `--leading-subheading` and `--tracking-subheading` for `h3`, `--tracking-dots` for `.dots`, `--tracking-label` for the table head |
 | Space | `--space-1` 4px, `--space-2` 8px, `--space-3` 12px, `--space-4` 16px, `--space-5` 24px, `--space-6` 32px, `--space-7` 48px, `--space-8` 72px, `--space-card` |
 | Radius | `--radius-s` 8px, `--radius-m` 14px fields, `--radius-l` 20px bubbles and small cards, `--radius-xl` 28px cards, `--radius-pill` |
 | Control size | `--target` 44px smallest target, `--control` 48px, `--control-l` 56px, `--bar` 72px the smallest height of the approve bar |
 | Layout | `--page-wide` 70rem, `--page-narrow` 52rem, `--page-gutter`, `--measure` |
 | Shadow | `--shadow-raised` |
 | Motion | `--dur-fast` 120ms press, `--dur` 180ms hover, `--dur-enter` 320ms a new message fading in, `--dur-slow` 900ms caret blink and one round of the waiting dots, `--ease-out` |
+| Disabled | `--disabled-opacity` 0.45, used by every dimmed control: disabled pill, quiet button, field and segment |
 | Focus | `--focus-ring` 3px red outline, `--focus-offset`; `--focus-ring-field` 2px ink outline for text fields and dropdowns, `--focus-offset-field` (0, so the outline joins the border) |
 
 ## Components
@@ -68,7 +73,7 @@ Ideas are taken as patterns. No logo, font, image or product name of Apple or No
 | `.stack` | Even vertical gaps between children. Set `--stack-gap` to change the gap. |
 | `.nav`, `.nav-inner` | The sticky top bar. Put `.page` and `.nav-inner` on the inner element. |
 | `.nav-links`, `.nav-link` | Links in the bar (admin sections). Mark the open one with `aria-current="page"`. |
-| `.tiles` | The six-column grid of the landing page. A child takes half; `.tile-third` takes a third. One column under 44rem. |
+| `.tiles` | The two-column grid of the landing page. A child takes one column. One column under 44rem. |
 | `.split` | Two equal columns that fall to one when narrow. Use for the scanned page beside its text pieces. Add `.split-sticky` to the side that should stay in view. |
 | `.frame` | A hairline frame around the scanned page image. |
 
@@ -129,12 +134,16 @@ A control turns red after a wrong entry (`:user-invalid`) or when it has `aria-i
 
 | Class | Use |
 |---|---|
-| `.card` | A surface for one group of content. `.card-outline` is a hairline version with no fill. `.card-tight` has less padding, for one text piece. |
-| `.segmented` | Pick one of two to five choices, such as add, replace or update. It is a `<fieldset>` of labels, each holding a `.visually-hidden` radio input and its text. |
+| `.card` | A surface for one group of content. `.card-tight` has less padding, for one text piece. |
+| `.segmented` | Pick one of two to five choices, such as add, replace or update. It is a `<fieldset>` of labels, each holding a `.visually-hidden` radio input and its text. A label whose input is disabled is dimmed and shows the not-allowed cursor. |
 | `.table-wrap`, `.table` | Data tables: documents, unanswered questions, reported answers. Give the wrapper `tabindex="0"`, `role="region"` and a name. Cells stay on one line and the wrapper scrolls sideways; put `.wrap` on a cell with long text and `.num` on a number cell. Add `.table-cards` to the wrapper to stack the rows on a narrow screen: see "Documents, phone" under Page rules. |
-| `.badge` | A document status. Add `.badge-pending` (black, the loud one, because a pending document needs work), `.badge-approved` (soft text, no fill, because most rows are approved and a black pill on every row said nothing), `.badge-replaced` (grey) or `.badge-withdrawn` (red outline). The word is always shown. |
+| `.badge` | A document or piece status. Add `.badge-pending` (black, the loud one, because a pending document needs work), `.badge-approved` (soft text, no fill, because most rows are approved and a black pill on every row said nothing), `.badge-replaced` (grey) or `.badge-withdrawn` (red outline). `badge-withdrawn` also marks a hidden answer. The word is always shown. |
 | `.page-picker` | The page numbers above the scanned page. A `<fieldset>` whose visible `<legend class="label">` says "Page", followed by a `.segmented` holding the numbers. The legend floats, so it sits on the same line as the numbers. |
 | `.approve-bar` | The bar at the bottom of the review page. It holds one line of text on the left (`.approve-bar-text`: the "fix" hint, the withdraw warning, the result or a failure) and the action on the right (Approve, or Withdraw and its confirm buttons). It is `position: sticky` at the bottom edge, so the action is on screen at every scroll position. See "Review" under Page rules. |
+| `.piece` | One reviewed text piece or reported answer, on a `.card-tight`. `.piece-meta` is its top row (page, status, notes) and `.piece-actions` its row of buttons. |
+| `.match-list`, `.match`, `.match-head`, `.match-pick`, `.match-title`, `.match-text` | The similar approved pieces under a piece. `.match-head` is the title row with the similarity at its end. `.match-pick` wraps the radio that chooses the target of Replace or Update. |
+| `.file-name` | The chosen file's name inside `.file-drop`. |
+| `.admin-page`, `.admin-head`, `.admin-upload-fields` | Admin page spacing: the page, the title block and the upload fields grid. |
 
 ### Page rules
 
@@ -203,7 +212,6 @@ Measured with the WCAG 2 formula. Text needs 4.5 to 1. Borders and the focus rin
 
 ## Limits
 
-- The Doto font is loaded from `node_modules` by a relative path in `base.css`. If the styles folder moves, that path must change.
 - A table scrolls sideways on a narrow screen unless its wrapper has `.table-cards`. Only the documents table has it. Stacked rows are laid out with `display: block` and `flex`; Chrome keeps the table roles for them, and other browsers were not checked.
 - The styled list of a dropdown needs `appearance: base-select` (Chrome and Edge 135, Safari 27). Firefox shows its own list.
 - The dropdown arrow sits on the right edge. A right-to-left layout would need it mirrored.

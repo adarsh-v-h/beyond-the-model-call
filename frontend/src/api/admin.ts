@@ -1,3 +1,5 @@
+import { jsonInit, request } from "./client";
+
 export type DocumentRow = {
   id: number;
   title: string;
@@ -61,37 +63,7 @@ export type SavedAnswer = {
   is_manual: boolean;
 };
 
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly fromServer: boolean,
-  ) {
-    super(message);
-  }
-}
-
-async function failure(response: Response): Promise<ApiError> {
-  const body = await response.json().catch(() => null);
-  const detail = body?.detail;
-  const sent = Array.isArray(detail) ? detail[0]?.msg : detail;
-  const fromServer = typeof sent === "string" && sent !== "";
-  return new ApiError(fromServer ? sent : "Request failed", response.status, fromServer);
-}
-
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, init);
-  if (!response.ok) throw await failure(response);
-  return response.json();
-}
-
-const send = (method: string, body?: unknown): RequestInit => ({
-  method,
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body),
-});
-
-export const listDocuments = () => call<DocumentRow[]>("/api/admin/documents");
+export const listDocuments = () => request<DocumentRow[]>("/api/admin/documents");
 
 export function uploadDocument(form: {
   file: File;
@@ -106,25 +78,25 @@ export function uploadDocument(form: {
   body.append("issued_on", form.issued_on);
   body.append("scheme", form.scheme);
   body.append("semester", form.semester);
-  return call("/api/admin/documents", { method: "POST", body });
+  return request("/api/admin/documents", { method: "POST", body });
 }
 
-export const getDocument = (id: number) => call<DocumentDetail>(`/api/admin/documents/${id}`);
+export const getDocument = (id: number) => request<DocumentDetail>(`/api/admin/documents/${id}`);
 
 export const pageUrl = (id: number, page: number) => `/api/admin/documents/${id}/pages/${page}`;
 
 export const editPiece = (id: number, changes: PieceChanges) =>
-  call<Piece>(`/api/admin/chunks/${id}`, send("PATCH", changes));
+  request<Piece>(`/api/admin/chunks/${id}`, jsonInit("PATCH", changes));
 
 export const approveDocument = (id: number, actions: Action[]) =>
-  call<ApproveResult>(`/api/admin/documents/${id}/approve`, send("POST", { actions }));
+  request<ApproveResult>(`/api/admin/documents/${id}/approve`, jsonInit("POST", { actions }));
 
 export const withdrawDocument = (id: number) =>
-  call<ApproveResult>(`/api/admin/documents/${id}/withdraw`, { method: "POST" });
+  request<ApproveResult>(`/api/admin/documents/${id}/withdraw`, { method: "POST" });
 
-export const listUnanswered = () => call<Unanswered[]>("/api/admin/unanswered");
+export const listUnanswered = () => request<Unanswered[]>("/api/admin/unanswered");
 
-export const listReported = () => call<SavedAnswer[]>("/api/admin/answers?reported=true");
+export const listReported = () => request<SavedAnswer[]>("/api/admin/answers?reported=true");
 
 export const editAnswer = (id: number, changes: { answer_text?: string; is_valid?: boolean }) =>
-  call<SavedAnswer>(`/api/admin/answers/${id}`, send("PATCH", changes));
+  request<SavedAnswer>(`/api/admin/answers/${id}`, jsonInit("PATCH", changes));

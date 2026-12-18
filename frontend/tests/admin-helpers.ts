@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 import { OPTIONS, json } from "./helpers";
 
-type Reply = Response | (() => Response);
+type Reply = Response | (() => Response | Promise<Response>);
 type Routes = Record<string, Reply | Reply[]>;
 
 export function routeFetch(routes: Routes) {
@@ -18,6 +18,14 @@ export function routeFetch(routes: Routes) {
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
+}
+
+export function held(reply: Response) {
+  let release!: () => void;
+  const waiting = new Promise<Response>((resolve) => {
+    release = () => resolve(reply);
+  });
+  return { reply: () => waiting, release };
 }
 
 export function callsTo(fetchMock: ReturnType<typeof routeFetch>, method: string, url: string) {

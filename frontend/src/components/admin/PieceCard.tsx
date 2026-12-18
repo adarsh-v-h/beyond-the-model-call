@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { editPiece, type Action, type Match, type Piece, type PieceChanges } from "../../api/admin";
 import type { Options } from "../../api/client";
+import { SelectField, type Choice } from "../fields";
 import {
-  SelectField,
   StatusBadge,
   audienceLine,
   branchChoices,
@@ -11,7 +11,7 @@ import {
   semesterChoices,
 } from "./shared";
 
-export type ActionName = Action["action"];
+type ActionName = Action["action"];
 export type ActionChoice = { action: ActionName; targetId: number | null };
 
 const ACTIONS: { value: ActionName; label: string; help: string }[] = [
@@ -35,8 +35,10 @@ export const isDirty = (draft: PieceChanges) => Object.keys(draft).length > 0;
 
 export const hasNullLabel = (piece: Piece) => KEYS.some((key) => piece[key] === null);
 
+export const takesTarget = (action: ActionName) => action === "replace" || action === "update";
+
 export const needsTarget = (choice: ActionChoice) =>
-  (choice.action === "replace" || choice.action === "update") && choice.targetId === null;
+  takesTarget(choice.action) && choice.targetId === null;
 
 function Matches({
   piece,
@@ -116,6 +118,12 @@ export function PieceCard({
     onDraft(rest);
   };
   const id = `piece-${piece.id}`;
+  const fields: { key: (typeof KEYS)[number]; label: string; choices: Choice[] }[] = [
+    { key: "scheme", label: "Scheme", choices: schemeChoices(options) },
+    { key: "semester", label: "Semester", choices: semesterChoices(options) },
+    { key: "branch", label: "Branch", choices: branchChoices(options) },
+    { key: "category", label: "Category", choices: categoryChoices(options) },
+  ];
   const help = ACTIONS.find((item) => item.value === choice.action)?.help;
 
   const save = async () => {
@@ -133,10 +141,7 @@ export function PieceCard({
   const choose = (action: ActionName) =>
     onChoice({
       action,
-      targetId:
-        action === "replace" || action === "update"
-          ? (choice.targetId ?? piece.matches[0]?.id ?? null)
-          : null,
+      targetId: takesTarget(action) ? (choice.targetId ?? piece.matches[0]?.id ?? null) : null,
     });
 
   return (
@@ -162,38 +167,18 @@ export function PieceCard({
         />
       </div>
       <div className="field-row">
-        <SelectField
-          id={`${id}-scheme`}
-          label="Scheme"
-          value={value("scheme")}
-          choices={schemeChoices(options)}
-          check={piece.scheme === null}
-          onChange={(next) => set("scheme", next)}
-        />
-        <SelectField
-          id={`${id}-semester`}
-          label="Semester"
-          value={value("semester")}
-          choices={semesterChoices(options)}
-          check={piece.semester === null}
-          onChange={(next) => set("semester", next)}
-        />
-        <SelectField
-          id={`${id}-branch`}
-          label="Branch"
-          value={value("branch")}
-          choices={branchChoices(options)}
-          check={piece.branch === null}
-          onChange={(next) => set("branch", next)}
-        />
-        <SelectField
-          id={`${id}-category`}
-          label="Category"
-          value={value("category")}
-          choices={categoryChoices(options)}
-          check={piece.category === null}
-          onChange={(next) => set("category", next)}
-        />
+        {fields.map(({ key, label, choices }) => (
+          <SelectField
+            key={key}
+            id={`${id}-${key}`}
+            label={label}
+            value={value(key)}
+            choices={choices}
+            placeholder={piece[key] === null ? "Check" : undefined}
+            error={piece[key] === null ? `Check the ${label.toLowerCase()}` : undefined}
+            onChange={(next) => set(key, next)}
+          />
+        ))}
       </div>
       <div className="piece-actions">
         <button
@@ -220,9 +205,7 @@ export function PieceCard({
               name={`${id}-action`}
               value={item.value}
               checked={choice.action === item.value}
-              disabled={
-                (item.value === "replace" || item.value === "update") && piece.matches.length === 0
-              }
+              disabled={takesTarget(item.value) && piece.matches.length === 0}
               onChange={() => choose(item.value)}
             />
             {item.label}
@@ -235,7 +218,7 @@ export function PieceCard({
       {piece.matches.length > 0 && (
         <Matches
           piece={piece}
-          pickable={choice.action === "replace" || choice.action === "update"}
+          pickable={takesTarget(choice.action)}
           targetId={choice.targetId}
           onPick={(targetId) => onChoice({ ...choice, targetId })}
         />
@@ -260,13 +243,11 @@ export function ReadOnlyPiece({
         {piece.status !== documentStatus && <StatusBadge status={piece.status} />}
       </div>
       <p>{piece.text}</p>
-      <p className="soft">
-        {audienceLine({
-          scheme: piece.scheme ?? "",
-          semester: piece.semester ?? "",
-          branch: piece.branch ?? "",
-        })}
-      </p>
+      {piece.scheme !== null && piece.semester !== null && piece.branch !== null && (
+        <p className="soft">
+          {audienceLine({ scheme: piece.scheme, semester: piece.semester, branch: piece.branch })}
+        </p>
+      )}
       {piece.category && <p className="soft">{piece.category}</p>}
     </article>
   );

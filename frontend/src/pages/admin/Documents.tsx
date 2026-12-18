@@ -1,19 +1,19 @@
 import { UploadCloud } from "lucide-react";
 import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
-import { ApiError, listDocuments, uploadDocument, type DocumentRow } from "../../api/admin";
+import { listDocuments, uploadDocument, type DocumentRow } from "../../api/admin";
+import { ApiError } from "../../api/client";
 import {
   AdminPage,
-  FieldError,
-  SelectField,
   StatusBadge,
   Waiting,
   dateInWords,
   schemeChoices,
   semesterChoices,
-  useOptions,
-  type Choice,
 } from "../../components/admin/shared";
+import { ChoicesError } from "../../components/ChoicesError";
+import { FieldError, SelectField } from "../../components/fields";
+import { useOptions } from "../../components/options";
 
 const FIELDS = [
   { id: "upload-file", message: "Pick a file" },
@@ -24,8 +24,6 @@ const FIELDS = [
 ] as const;
 
 type FieldId = (typeof FIELDS)[number]["id"];
-
-const PICK: Choice = { value: "", text: "Pick" };
 
 const pendingFirst = (documents: DocumentRow[]) => [
   ...documents.filter((document) => document.status === "pending"),
@@ -39,7 +37,7 @@ const failureText = (error: unknown) =>
 
 export function Documents() {
   const navigate = useNavigate();
-  const options = useOptions();
+  const { options, failed } = useOptions();
   const [documents, setDocuments] = useState<DocumentRow[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -113,6 +111,7 @@ export function Documents() {
   return (
     <AdminPage title="Documents">
       <h1>Documents</h1>
+      {failed && <ChoicesError />}
       <form className="card card-tight stack" aria-label="Upload a document" noValidate onSubmit={submit}>
         <div className="field">
           <label
@@ -190,7 +189,8 @@ export function Documents() {
             id="upload-scheme"
             label="Scheme"
             value={scheme}
-            choices={[PICK, ...schemeChoices(options)]}
+            choices={schemeChoices(options)}
+            placeholder="Pick"
             error={messageFor("upload-scheme")}
             onChange={(value) => {
               setScheme(value);
@@ -201,7 +201,8 @@ export function Documents() {
             id="upload-semester"
             label="Semester"
             value={semester}
-            choices={[PICK, ...semesterChoices(options)]}
+            choices={semesterChoices(options)}
+            placeholder="Pick"
             error={messageFor("upload-semester")}
             onChange={(value) => {
               setSemester(value);

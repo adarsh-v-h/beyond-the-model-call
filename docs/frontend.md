@@ -15,21 +15,25 @@ The app is React, Vite and TypeScript in `frontend/`. The look comes from `docs/
 
 Routes are set in `src/App.tsx`. The admin pages share the `Nav` with a Documents and a Questions link (`AdminPage` in `src/components/admin/shared.tsx`). Their extra styles are in `src/styles/admin.css`, with tokens only.
 
-Shared pieces in `src/components/`: `Nav` (brand and the links a page gives it), `ProfileFields` (the three selects and their errors), `ProfileLine` (the folded profile and its "Change" button, shown after the first question), `Turn` (one question, its answer, the source line and the report button). Admin pieces are in `src/components/admin/`: `PieceCard` (one piece to review, with its draft changes and its action) and `AnswerCard` (one reported answer).
+Shared pieces in `src/components/`: `Nav` (brand and the links a page gives it), `fields.tsx` (`Choice`, `FieldError` and `SelectField`, the one labelled select with an optional first option and error), `options.ts` (`useOptions`, which returns the options, whether they arrived and whether loading failed, plus the scheme and semester choice builders), `ChoicesError` (the one load error, shown once per page on the chat, Documents and Review), `ProfileFields` (the three selects, built on `SelectField`), `ProfileLine` (the folded profile and its "Change" button, shown after the first question), `Turn` (one question, its answer, the source line and the report button). Admin pieces are in `src/components/admin/`: `PieceCard` (one piece to review, with its draft changes and its action) and `AnswerCard` (one reported answer).
 
 ## Admin review rules
 
-Unsaved edits and the chosen action of each piece live in the review page, so the Approve button can see them. A piece set to Skip never blocks Approve. After Approve or Withdraw the page reloads the document first and only then shows its notice.
+Unsaved edits and the chosen action of each piece live in the review page, so the Approve button can see them. A piece set to Skip never blocks Approve. `takesTarget(action)` in `PieceCard.tsx` says that Replace and Update need a target. Approve or Withdraw is a call and then a reload. The notice shows as soon as the call works, and Approve, Withdraw, Confirm withdraw and Cancel stay disabled until the reload ends. If only the reload fails, the old document stays with its notice and "Could not load the new state. Reload the page.", and those four buttons are removed so the action cannot be sent twice. A refused call shows its message and leaves the buttons in place. The audience line of a read-only piece is left out when its scheme, semester or branch is empty.
 
 ## Profile
 
-`src/profile.ts` keeps scheme, semester and branch in `localStorage` (`exam.scheme`, `exam.semester`, `exam.branch`). The chat page loads it on start and saves it on every change. A question is not sent until all three are picked. The first empty select gets focus and shows its error.
+`src/storage.ts` is the only file that touches `localStorage`. It keeps scheme, semester and branch (`exam.scheme`, `exam.semester`, `exam.branch`) and the session id (`exam.session`), all under one `STORAGE_PREFIX = "exam."`. The chat page loads the profile on start and saves it on every change. A question is not sent until all three are picked. The first empty select gets focus and shows its error.
+
+When the options arrive, a saved scheme, semester or branch that they do not offer is set to the empty string, on the page and in storage; the others stay. When the options cannot be loaded, the page shows "Could not load the choices. Reload the page." (`ChoicesError`) and keeps the saved profile, so a question can still be sent with it.
 
 ## API client
 
-`src/api/client.ts` holds every request: `getOptions`, `ask`, `reportAnswer` and `getSessionId` (a random id kept in `localStorage["exam.session"]`). A response that is not ok becomes an `Error` with the `detail` of the JSON body, or "Request failed".
+`src/api/client.ts` holds every request: `getOptions`, `ask` and `reportAnswer`, built on `request<T>(path, init?)` and `jsonInit(method, body)`, which the admin client reuses. A response that is not ok becomes an `ApiError` with `message`, `status` and `fromServer`. The message is the `detail` when it is a non-empty string, or the `msg` of the first item when `detail` is a list. With neither, the message is "Request failed" and `fromServer` is false. When `fetch` itself fails (network down), that error passes on as it is.
 
-`src/api/admin.ts` holds the admin requests with the same error rule, and also reads the first message of a 422 list. A reply that is not ok becomes an `ApiError`: an `Error` with the same message as before, plus `status` and `fromServer` (true when the server sent a message, false for the "Request failed" fallback). It adds `listDocuments`, `uploadDocument` (form data), `getDocument`, `pageUrl`, `editPiece`, `approveDocument`, `withdrawDocument`, `listUnanswered`, `listReported` and `editAnswer`.
+A question refused with a status from 400 to 499 and a message from the server shows that message in the fallback box. Every other failure shows "Something went wrong. Try again."
+
+`src/api/admin.ts` holds the admin requests, built on the same `request` and `jsonInit`, so the same error rule applies. It adds `listDocuments`, `uploadDocument` (form data), `getDocument`, `pageUrl`, `editPiece`, `approveDocument`, `withdrawDocument`, `listUnanswered`, `listReported` and `editAnswer`.
 
 The Documents and Questions pages never show "Request failed"; they set their own texts. An upload failure is picked by `status` alone: 415 gives "Use a PDF, PNG or JPG.", anything else "Upload failed. Try again.". The lists give "Documents did not load. Reload the page." and "Could not load. Reload the page.". An answer card shows the message when `fromServer` is true and "Not saved. Try again." otherwise, which also covers a network failure.
 
@@ -47,7 +51,7 @@ Start the backend on port 8000, then:
 cd frontend && npm run dev
 ```
 
-The page is at `http://127.0.0.1:5173`. Requests to `/api` go to the backend through the Vite proxy.
+The page is at `http://127.0.0.1:5173`. Requests to `/api` go to the backend through the Vite proxy. The dev port comes from `FRONTEND_PORT` and the proxy target from `BACKEND_HOST` and `BACKEND_PORT` in the project's `.env`. Vite reads only variables with the prefixes `BACKEND_` and `FRONTEND_`, so no secret is loaded. Without a `.env` the defaults are 127.0.0.1, 8000 and 5173.
 
 ## Checks
 

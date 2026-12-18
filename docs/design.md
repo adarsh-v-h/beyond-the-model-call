@@ -2,7 +2,7 @@
 
 Updated 18 December 2026. This file is the one place for the design. The reasons for each tool are in `stack-research.md`.
 
-The chatbot is not built yet. `mockup/` shows the look of the landing page and the chat page, with made-up answers.
+The chatbot is being built in stacked pull requests. `mockup/` shows the look of the landing page and the chat page, with made-up answers.
 
 ## 1. What it is
 
@@ -290,7 +290,7 @@ One script prints the results at each threshold. Run it again after any model ch
 | "Add" upload makes an old answer incomplete | Compare the new chunk with saved question vectors (`similar_question_min`) and show the matches to the reviewer. Matched answers for the same audience become invalid. Matched wider answers get a block (section 8). |
 | A document is withdrawn with no replacement | Document `status = withdrawn`; its chunks become `withdrawn`; all linked answers are invalidated. Those questions now get the fallback. There is no undo: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. Never delete chunks. |
 | A wrong approval has to be undone | There is no undo. The admin withdraws the wrong document and uploads the right one again. A replaced chunk stays `replaced`: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. |
-| Nemotron gives a wrong answer | "Wrong answer?" button writes to `answer_reports`. Three reports from different sessions hide the answer until an admin looks. Admin page: edit, mark invalid or delete. An edited answer has `is_manual = true` and is never rewritten automatically; the admin is told when its source changes. |
+| Nemotron gives a wrong answer | "Wrong answer?" button writes to `answer_reports`. Three reports from different sessions hide the answer until an admin looks. Admin page: edit, mark correct or hide. Deleting an answer is not built. An edited answer has `is_manual = true` and is never rewritten automatically. Telling the admin when its source changes is not built. |
 | API fails or the stream stops halfway | Cache only when the stream ends with `finish_reason = stop`, the text is not empty, is not `NOT_FOUND` and contains a source. `length` (hit max_tokens), errors and fallback text are never cached. |
 | NOT_FOUND flashes on screen while streaming | Tell the model to output only `NOT_FOUND` in that case. Hold the first 12 characters before showing anything. |
 | Many students ask the same new question at once | Single flight per (scheme, semester, branch, cleaned text): one LLM call, the others wait for it. If it fails, all get the fallback and nothing is cached. |
@@ -319,11 +319,11 @@ One script prints the results at each threshold. Run it again after any model ch
 |---|---|
 | A hard category filter hides the right chunk | Pass 1 filters by category. If router confidence is low or the best chunk is below `retrieve_min`, run pass 2 without the category filter, once. |
 | A narrower chunk and a wider chunk both match | `chunk_overrides(old_chunk_id, new_chunk_id)`. Retrieval skips the wider chunk for students in the audience of the new chunk. Other students still see it. |
-| An old circular is uploaded after a newer one | Priority uses `documents.issued_on` (entered by the reviewer), not `uploaded_at`. Warn the reviewer when the new document is older than a matching approved chunk. |
+| An old circular is uploaded after a newer one | Priority uses `documents.issued_on` (entered by the reviewer), not `uploaded_at`. The warning to the reviewer when the new document is older than a matching approved chunk is not built. |
 | Unapproved text is searched | Every query, including the similar-question check, has `status = 'approved'`. Pending, replaced and withdrawn are never searched. |
 | Nothing relevant exists | Best score below `retrieve_min`: skip Nemotron, show the fallback, log in `unanswered`. This saves an API call and about a second. |
 | Borderline match | Send to Nemotron, which may return `NOT_FOUND`. Do not cache it. |
-| No documents yet | If no approved chunk fits the student's scheme, semester and branch, say "no documents for your semester yet" instead of a generic fallback. The admin page shows coverage by semester, branch and category. |
+| No documents yet | If no approved chunk fits the student's scheme, semester and branch, say "no documents for your semester yet" instead of a generic fallback. The admin coverage view by semester, branch and category is not built. |
 | The vector index drops rows when a filter is added | With a few thousand chunks, skip the ANN index; an exact scan takes milliseconds and misses nothing. If an HNSW index is added later, enable `hnsw.iterative_scan` (pgvector 0.8 or newer), raise `ef_search`, and test recall. |
 | Exact words: circular numbers, subject codes, form numbers, rupee amounts | Embeddings are weak here. If the test questions with such words fail, add a `tsvector` full-text search next to the vector search and merge by rank. Do not add it before the test shows the need. |
 | Near-duplicate or adjacent chunks fill the top 5 | Drop a chunk whose similarity to a higher ranked chunk from the same document is above `dedupe_max`; merge neighbouring chunks of the same page. |

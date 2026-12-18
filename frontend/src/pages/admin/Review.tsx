@@ -17,9 +17,12 @@ import {
   hasNullLabel,
   isDirty,
   needsTarget,
+  takesTarget,
   type ActionChoice,
 } from "../../components/admin/PieceCard";
-import { AdminPage, StatusBadge, Waiting, dateInWords, useOptions } from "../../components/admin/shared";
+import { AdminPage, StatusBadge, Waiting, dateInWords } from "../../components/admin/shared";
+import { ChoicesError } from "../../components/ChoicesError";
+import { useOptions } from "../../components/options";
 
 const DEFAULT_CHOICE: ActionChoice = { action: "add", targetId: null };
 
@@ -30,7 +33,7 @@ const updatedCount = (result: ApproveResult) =>
 
 export function Review() {
   const id = Number(useParams().id);
-  const options = useOptions();
+  const { options, failed } = useOptions();
   const [doc, setDoc] = useState<DocumentDetail | null>(null);
   const [loadError, setLoadError] = useState("");
   const [page, setPage] = useState<number | null>(null);
@@ -40,6 +43,7 @@ export function Review() {
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState("");
   const [failure, setFailure] = useState("");
+  const [reloadFailed, setReloadFailed] = useState(false);
 
   useEffect(() => {
     getDocument(id).then(setDoc, (error: Error) => setLoadError(error.message));
@@ -82,22 +86,27 @@ export function Review() {
     setFailure("");
     setNotice("");
     try {
-      const message = await work();
-      setDoc(await getDocument(id));
-      setNotice(message);
+      setNotice(await work());
     } catch (error) {
       setFailure((error as Error).message);
-    } finally {
       setBusy(false);
       setConfirming(false);
+      return;
     }
+    try {
+      setDoc(await getDocument(id));
+    } catch {
+      setReloadFailed(true);
+    }
+    setBusy(false);
+    setConfirming(false);
   };
 
   const approve = () =>
     run(async () => {
       const actions: Action[] = doc.pieces.filter(isPending).map((piece) => {
         const { action, targetId } = choiceOf(piece);
-        return targetId !== null && (action === "replace" || action === "update")
+        return targetId !== null && takesTarget(action)
           ? { chunk_id: piece.id, action, target_id: targetId }
           : { chunk_id: piece.id, action };
       });
@@ -111,8 +120,8 @@ export function Review() {
       return "Withdrawn.";
     });
 
-  const pending = doc.status === "pending";
-  const approved = doc.status === "approved";
+  const pending = doc.status === "pending" && !reloadFailed;
+  const approved = doc.status === "approved" && !reloadFailed;
 
   return (
     <AdminPage title={doc.title}>
@@ -152,6 +161,7 @@ export function Review() {
           )}
         </div>
         <div className="stack">
+          {failed && <ChoicesError />}
           {doc.pieces.map((piece, i) =>
             pending && isPending(piece) ? (
               <PieceCard
@@ -177,7 +187,7 @@ export function Review() {
           )}
         </div>
       </div>
-      {(pending || approved || notice || failure) && (
+      {(pending || approved || notice || reloadFailed || failure) && (
         <div className="approve-bar">
           <div className="approve-bar-text">
             {pending && blocked && <p className="hint">Fix the marked pieces before approving.</p>}
@@ -185,6 +195,11 @@ export function Review() {
               <p>Students will stop getting answers from this document.</p>
             )}
             {notice && <p role="status">{notice}</p>}
+            {reloadFailed && (
+              <p className="error" role="alert">
+                Could not load the new state. Reload the page.
+              </p>
+            )}
             {failure && (
               <p className="error" role="alert">
                 {failure}
@@ -215,6 +230,7 @@ export function Review() {
                 <button
                   type="button"
                   className="pill pill-quiet"
+                  disabled={busy}
                   onClick={() => setConfirming(false)}
                 >
                   Cancel
@@ -225,6 +241,7 @@ export function Review() {
               <button
                 type="button"
                 className="pill pill-secondary"
+                disabled={busy}
                 onClick={() => setConfirming(true)}
               >
                 Withdraw
