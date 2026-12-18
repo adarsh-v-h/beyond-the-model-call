@@ -50,7 +50,7 @@
   place-content: center;
   justify-items: center;
   text-align: center;
-  padding-block-end: var(--bar);
+  padding-block-end: var(--space-8);
 }
 
 .not-found .stack {

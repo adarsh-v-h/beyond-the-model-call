@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { editAnswer, type SavedAnswer } from "../../api/admin";
 import { ApiError } from "../../api/client";
-import { audienceInShort } from "./shared";
+import { audienceInShort } from "../audience";
 
 const NO_QUESTION = "No question saved";
 

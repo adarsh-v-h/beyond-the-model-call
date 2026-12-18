@@ -6,11 +6,11 @@ import { ApiError } from "../../api/client";
 import {
   AdminPage,
   StatusBadge,
-  Waiting,
   dateInWords,
   schemeChoices,
   semesterChoices,
 } from "../../components/admin/shared";
+import { Waiting } from "../../components/Waiting";
 import { ChoicesError } from "../../components/ChoicesError";
 import { FieldError, SelectField } from "../../components/fields";
 import { useOptions } from "../../components/options";

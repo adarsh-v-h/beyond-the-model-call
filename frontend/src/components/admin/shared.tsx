@@ -4,11 +4,8 @@ import type { Options } from "../../api/client";
 import type { Choice } from "../fields";
 import { schemeChoice, semesterChoice } from "../options";
 import { Nav } from "../Nav";
-import { MAIN_ID, PageStart } from "../PageStart";
-
-type Audience = { scheme: string; semester: string; branch: string };
-
-const ALL: Choice = { value: "all", text: "All" };
+import { Main, PageStart } from "../PageStart";
+import { ALL } from "../audience";
 
 export const schemeChoices = (options: Options): Choice[] => [
   ALL,
@@ -25,34 +22,12 @@ export const branchChoices = (options: Options): Choice[] => [
 export const categoryChoices = (options: Options): Choice[] =>
   options.categories.map((name) => ({ value: name, text: name }));
 
-export const audienceLine = ({ scheme, semester, branch }: Audience) =>
-  `Scheme ${scheme}, semester ${semester}, ${branch}`;
-
-export const audienceInShort = ({ scheme, semester, branch }: Audience) =>
-  scheme === "all" && semester === "all" && branch === "all"
-    ? "All students"
-    : [
-        scheme === "all" ? "All schemes" : scheme,
-        semester === "all" ? "All semesters" : `Sem ${semester}`,
-        branch === "all" ? "All branches" : branch,
-      ].join(" \u00b7 ");
-
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export const dateInWords = (isoDate: string) => {
   const [year, month, day] = isoDate.split("-").map(Number);
   return `${day} ${MONTHS[month - 1]} ${year}`;
 };
-
-export function Waiting() {
-  return (
-    <span className="waiting" aria-hidden="true">
-      <span />
-      <span />
-      <span />
-    </span>
-  );
-}
 
 export function StatusBadge({ status }: { status: string }) {
   return (
@@ -74,7 +49,7 @@ export function AdminPage({ title, children }: { title?: string; children: React
           </NavLink>
         </nav>
       </Nav>
-      <main id={MAIN_ID} tabIndex={-1} className="shell-main page admin-page stack">{children}</main>
+      <Main className="shell-main page admin-page stack">{children}</Main>
     </div>
   );
 }

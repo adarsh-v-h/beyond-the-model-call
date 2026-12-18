@@ -6,11 +6,11 @@ import {
   type Unanswered,
 } from "../../api/admin";
 import { AnswerCard } from "../../components/admin/AnswerCard";
-import { AdminPage, Waiting } from "../../components/admin/shared";
+import { AdminPage } from "../../components/admin/shared";
+import { Waiting } from "../../components/Waiting";
+import { valueInWords } from "../../components/audience";
 
 const UNANSWERED_HEADING = "unanswered-heading";
-
-const valueInWords = (value: string) => (value === "all" ? "All" : value);
 
 function Section({
   title,

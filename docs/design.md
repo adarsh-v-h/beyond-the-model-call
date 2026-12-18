@@ -272,7 +272,7 @@ One script prints the results at each threshold. Run it again after any model ch
 | Numbers and dates: 2 vs 3 backlogs, 5 June vs 15 June, Rs 500 vs Rs 5000 | Same as above. The answer prompt sends numbers and codes unchanged. |
 | Question says "3rd sem", dropdown says 5 | Detect with a regex: `3rd sem`, `sem 3`, `third semester`, `III sem`, `1st year`. Ask which one; do not search and do not cache. |
 | Vague: "last date?", "fee?" | Fewer than 3 words, or no clear category: reply with topic buttons. The button builds a full question ("last date for revaluation"), so no chat history is needed. Vague text is never cached. |
-| Two questions in one | Two groups of question marks with a letter or digit between them: reply "please ask one at a time". No search, no cache. Do not trigger on one question with "and" ("exam fee and last date"). |
+| Two questions in one | Two groups of question marks with a letter or digit between them: reply "Ask one question at a time.". No search, no cache. Do not trigger on one question with "and" ("exam fee and last date"). |
 | Very long, empty, emoji only, "hi", "thanks" | Over 500 characters: ask to shorten (do not cut; bge-small reads 512 tokens and may drop the second question). Empty or emoji only: ignore. Greetings and thanks: canned reply, no embedding, no search, no LLM. |
 | Fee tables and timetables lose their headings when split | Repeat the document title, section heading and table header row at the top of every chunk. Count tokens with the model's tokenizer, not words, and keep under 512. |
 | Model changes later | Add `embedding_model` to `chunks` and `question_variants`. The app refuses to start if the model in the database differs from the config. Re-embed everything in one job, then switch. |

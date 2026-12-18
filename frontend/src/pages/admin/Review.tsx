@@ -20,7 +20,8 @@ import {
   takesTarget,
   type ActionChoice,
 } from "../../components/admin/PieceCard";
-import { AdminPage, StatusBadge, Waiting, dateInWords } from "../../components/admin/shared";
+import { Waiting } from "../../components/Waiting";
+import { AdminPage, StatusBadge, dateInWords } from "../../components/admin/shared";
 import { ChoicesError } from "../../components/ChoicesError";
 import { useOptions } from "../../components/options";
 
