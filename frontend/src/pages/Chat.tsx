@@ -1,16 +1,18 @@
 import { ArrowUp } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { ask, getOptions, type AskEvent, type Options, type Profile } from "../api/client";
+import { ask, type AskEvent, type Options, type Profile } from "../api/client";
+import { ChoicesError } from "../components/ChoicesError";
 import { Nav } from "../components/Nav";
+import { useOptions } from "../components/options";
 import {
   ProfileFields,
   type ProfileErrors,
   type ProfileKey,
   type SelectRefs,
 } from "../components/ProfileFields";
-import { FAILED, Turn, type Answer, type TurnData } from "../components/Turn";
-import { loadProfile, saveProfile } from "../profile";
+import { FAILED, Turn, failedAnswer, type Answer, type TurnData } from "../components/Turn";
+import { loadProfile, saveProfile } from "../storage";
 
 const SAMPLES = [
   "When is the BCS501 exam?",
@@ -24,7 +26,15 @@ const MISSING: Record<ProfileKey, string> = {
   branch: "Pick a branch",
 };
 
-const EMPTY_OPTIONS: Options = { schemes: [], semesters: [], branches: [], categories: [] };
+function keepOffered(profile: Profile, options: Options): Profile {
+  const offered: Record<ProfileKey, string[]> = {
+    scheme: options.schemes,
+    semester: options.semesters.map(String),
+    branch: options.branches.map((branch) => branch.code),
+  };
+  const kept = (key: ProfileKey) => (offered[key].includes(profile[key]) ? profile[key] : "");
+  return { scheme: kept("scheme"), semester: kept("semester"), branch: kept("branch") };
+}
 
 function applyEvent(answer: Answer, event: AskEvent): Answer {
   if (event.type === "token") {
@@ -37,7 +47,7 @@ function applyEvent(answer: Answer, event: AskEvent): Answer {
 }
 
 export function Chat() {
-  const [options, setOptions] = useState<Options>(EMPTY_OPTIONS);
+  const { options, loaded, failed } = useOptions();
   const [profile, setProfile] = useState<Profile>(loadProfile);
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [turns, setTurns] = useState<TurnData[]>([]);
@@ -48,13 +58,14 @@ export function Chat() {
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    getOptions().then(setOptions, () => undefined);
-  }, []);
+    if (!loaded) return;
+    const kept = keepOffered(loadProfile(), options);
+    saveProfile(kept);
+    setProfile(kept);
+  }, [loaded, options]);
 
   useEffect(() => {
-    if (typeof end.current?.scrollIntoView === "function") {
-      end.current.scrollIntoView({ block: "end" });
-    }
+    end.current?.scrollIntoView({ block: "end" });
   }, [turns]);
 
   const changeProfile = (key: ProfileKey, value: string) => {
@@ -90,8 +101,8 @@ export function Chat() {
     try {
       await ask(trimmed, profile, (event) => update(id, (answer) => applyEvent(answer, event)));
       update(id, failed);
-    } catch {
-      update(id, () => ({ status: "fallback", message: FAILED }));
+    } catch (error) {
+      update(id, () => failedAnswer(error));
     } finally {
       setBusy(false);
     }
@@ -117,6 +128,7 @@ export function Chat() {
           selectRefs={selectRefs}
           onChange={changeProfile}
         />
+        {failed && <ChoicesError />}
       </div>
       <main className="shell-main">
         <div className="page page-narrow">
@@ -162,7 +174,6 @@ export function Chat() {
               id="question"
               name="question"
               className="input input-pill"
-              maxLength={500}
               autoComplete="off"
               enterKeyHint="send"
               value={question}

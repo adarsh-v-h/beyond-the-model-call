@@ -1,31 +1,21 @@
-import { AlertCircle } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { NavLink } from "react-router";
-import { getOptions, type Options } from "../../api/client";
+import type { Options } from "../../api/client";
+import type { Choice } from "../fields";
+import { schemeChoice, semesterChoice } from "../options";
 import { Nav } from "../Nav";
 
-export type Choice = { value: string; text: string };
-export type Audience = { scheme: string; semester: string; branch: string };
-
-const NO_OPTIONS: Options = { schemes: [], semesters: [], branches: [], categories: [] };
-
-export function useOptions(): Options {
-  const [options, setOptions] = useState(NO_OPTIONS);
-  useEffect(() => {
-    getOptions().then(setOptions, () => undefined);
-  }, []);
-  return options;
-}
+type Audience = { scheme: string; semester: string; branch: string };
 
 const ALL: Choice = { value: "all", text: "All" };
 
 export const schemeChoices = (options: Options): Choice[] => [
   ALL,
-  ...options.schemes.map((scheme) => ({ value: scheme, text: scheme })),
+  ...options.schemes.map(schemeChoice),
 ];
 export const semesterChoices = (options: Options): Choice[] => [
   ALL,
-  ...options.semesters.map((n) => ({ value: String(n), text: `Semester ${n}` })),
+  ...options.semesters.map(semesterChoice),
 ];
 export const branchChoices = (options: Options): Choice[] => [
   ALL,
@@ -40,56 +30,6 @@ export const audienceLine = ({ scheme, semester, branch }: Audience) =>
 export function StatusBadge({ status }: { status: string }) {
   return (
     <span className={`badge badge-${status}`}>{status.charAt(0).toUpperCase() + status.slice(1)}</span>
-  );
-}
-
-export function FieldError({ id, children }: { id: string; children: ReactNode }) {
-  return (
-    <p className="error" id={id}>
-      <AlertCircle aria-hidden="true" />
-      {children}
-    </p>
-  );
-}
-
-export function SelectField({
-  id,
-  label,
-  value,
-  choices,
-  check = false,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  choices: Choice[];
-  check?: boolean;
-  onChange: (value: string) => void;
-}) {
-  const messageId = `${id}-message`;
-  return (
-    <div className="field">
-      <label className="label" htmlFor={id}>
-        {label}
-      </label>
-      <select
-        id={id}
-        className="select"
-        value={value}
-        aria-invalid={check ? true : undefined}
-        aria-describedby={check ? messageId : undefined}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {check && <option value="">Check</option>}
-        {choices.map((choice) => (
-          <option key={choice.value} value={choice.value}>
-            {choice.text}
-          </option>
-        ))}
-      </select>
-      {check && <FieldError id={messageId}>Check the {label.toLowerCase()}</FieldError>}
-    </div>
   );
 }
 
