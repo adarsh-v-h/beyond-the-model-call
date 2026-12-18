@@ -8,9 +8,9 @@ The app is React, Vite and TypeScript in `frontend/`. The look comes from `docs/
 |---|---|---|
 | `/` | `src/pages/Landing.tsx` | A two-column hero (text and the sample answer), two tiles, and a footer with the "Admin" link. Matches `mockup/landing.html`. |
 | `/demo` | `src/pages/Chat.tsx` | Profile selects, sample questions, the conversation and the question form. |
-| `/admin` | `src/pages/admin/Documents.tsx` | Upload form with its own field checks, and the table of uploaded documents. |
+| `/admin` | `src/pages/admin/Documents.tsx` | Upload form with its own field checks (file, title, date, scheme and semester must all be given; scheme and semester start on "Pick"), and the table of uploaded documents, pending ones first. |
 | `/admin/documents/:id` | `src/pages/admin/Review.tsx` | The scanned page beside one card per piece. Edit labels, pick an action, approve; or withdraw an approved document after a confirm step. |
-| `/admin/questions` | `src/pages/admin/Questions.tsx` | Reported answers (edit, mark correct, hide) and the table of unanswered questions. |
+| `/admin/questions` | `src/pages/admin/Questions.tsx` | Two sections, each with its count in the heading: reported answers (edit, mark correct, hide) and the table of unanswered questions. |
 | anything else | `src/pages/NotFound.tsx` | The shared nav, "Page not found" and a link home. |
 
 Routes are set in `src/App.tsx`. The admin pages share the `Nav` with a Documents and a Questions link (`AdminPage` in `src/components/admin/shared.tsx`). Their extra styles are in `src/styles/admin.css`, with tokens only.
@@ -29,7 +29,11 @@ Unsaved edits and the chosen action of each piece live in the review page, so th
 
 `src/api/client.ts` holds every request: `getOptions`, `ask`, `reportAnswer` and `getSessionId` (a random id kept in `localStorage["exam.session"]`). A response that is not ok becomes an `Error` with the `detail` of the JSON body, or "Request failed".
 
-`src/api/admin.ts` holds the admin requests with the same error rule, and also reads the first message of a 422 list. It adds `listDocuments`, `uploadDocument` (form data), `getDocument`, `pageUrl`, `editPiece`, `approveDocument`, `withdrawDocument`, `listUnanswered`, `listReported` and `editAnswer`.
+`src/api/admin.ts` holds the admin requests with the same error rule, and also reads the first message of a 422 list. It adds `listDocuments`, `getDocument`, `pageUrl`, `editPiece`, `approveDocument`, `withdrawDocument`, `listUnanswered`, `listReported` and `editAnswer`.
+
+`src/api/upload.ts` holds `uploadDocument` (form data). A reply that is not ok becomes an `UploadFailure` that carries the status, because the Documents page picks its text by the status alone: 415 gives "Use a PDF, PNG or JPG.", anything else "Upload failed. Try again.".
+
+The admin pages never show "Request failed". They set their own texts: "Documents did not load. Reload the page.", "Could not load. Reload the page." on the Questions page, and in an answer card the server's message or "Not saved. Try again.".
 
 ## How the stream is read
 

@@ -94,7 +94,7 @@ Labels belong to each piece, not to the file. One timetable PDF can hold CS, EC 
 
 | Label | Suggested by | Final word |
 |---|---|---|
-| Scheme, semester | The uploader picks them | Reviewer |
+| Scheme, semester | The uploader picks them; the form has no default, so "All" is a choice and never an accident | Reviewer |
 | Category | `bge-small`, by similarity to sample questions | Reviewer |
 | Branch | Word matching against a branch list | Reviewer |
 
