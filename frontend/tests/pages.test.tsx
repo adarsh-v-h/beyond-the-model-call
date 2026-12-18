@@ -1,9 +1,11 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AppRoutes } from "../src/App";
 import { askCalls, block, json, liveStream, mockFetch, stream } from "./helpers";
+
+const NO_CHOICES = "Could not load the choices. Reload the page.";
 
 function renderAt(path: string) {
   return render(
@@ -75,6 +77,8 @@ describe("chat profile", () => {
     expect(select("Semester").value).toBe("5");
     expect(select("Branch").value).toBe("CS");
     expect(within(select("Semester")).getByRole("option", { name: "Semester 5" })).toBeTruthy();
+    expect(screen.queryByText(NO_CHOICES)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     await userEvent.selectOptions(select("Branch"), "EC");
     expect(localStorage.getItem("exam.branch")).toBe("EC");
   });
@@ -113,12 +117,27 @@ describe("chat profile", () => {
     expect(screen.getByText("Pick a scheme")).toBeTruthy();
   });
 
-  it("says so when the choices cannot be loaded and keeps the saved profile", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ detail: "down" }, 500)));
+  it.each([
+    ["the server fails", async () => json({ detail: "down" }, 500)],
+    ["the network is down", async () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("says so when %s and still asks with the saved profile", async (_, loadOptions) => {
+    const fetchMock = mockFetch([ANSWER]);
+    const answering = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) =>
+      String(input) === "/api/options" ? loadOptions() : answering(input, init),
+    );
     setProfile("2022", "5", "CS");
     renderAt("/demo");
-    expect(await screen.findByText("Could not load the choices. Reload the page.")).toBeTruthy();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(NO_CHOICES);
+    expect(alert.classList.contains("error")).toBe(true);
+    expect(alert.querySelector("svg")).toBeTruthy();
     expect(localStorage.getItem("exam.scheme")).toBe("2022");
+    expect(localStorage.getItem("exam.semester")).toBe("5");
+    expect(localStorage.getItem("exam.branch")).toBe("CS");
+    await userEvent.click(screen.getByRole("button", { name: "When is the BCS501 exam?" }));
+    await screen.findByText("Rs 500");
+    expect(askBody(fetchMock, 0)).toMatchObject({ scheme: "2022", semester: 5, branch: "CS" });
   });
 
   it("does nothing for a blank question", async () => {
@@ -261,7 +280,11 @@ describe("chat answers", () => {
   });
 
   it("shows the server's reason when the question itself is refused", async () => {
-    mockFetch([() => json({ detail: "unknown branch" }, 422), () => new Response("", { status: 422 })]);
+    mockFetch([
+      () => json({ detail: "unknown branch" }, 422),
+      () => new Response("", { status: 422 }),
+      () => json({ detail: "not now" }, 409),
+    ]);
     setProfile();
     renderAt("/demo");
     await screen.findByRole("option", { name: "Computer Science and Engineering" });
@@ -271,10 +294,19 @@ describe("chat answers", () => {
     await userEvent.type(screen.getByLabelText("Your question"), "Second question here");
     await userEvent.click(screen.getByRole("button", { name: /send/i }));
     await screen.findByText("Something went wrong. Please try again.");
+    await userEvent.type(screen.getByLabelText("Your question"), "Third question here");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByText("not now");
   });
 
   it("says something went wrong when the request fails or the stream stops", async () => {
-    mockFetch([() => json({ detail: "boom" }, 500), () => stream([block("token", { text: "Hal" })])]);
+    mockFetch([
+      () => json({ detail: "boom" }, 500),
+      () => stream([block("token", { text: "Hal" })]),
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ]);
     setProfile();
     renderAt("/demo");
     await screen.findByRole("option", { name: "Computer Science and Engineering" });
@@ -285,6 +317,11 @@ describe("chat answers", () => {
     await userEvent.click(screen.getByRole("button", { name: /send/i }));
     await waitFor(() =>
       expect(screen.getAllByText("Something went wrong. Please try again.").length).toBe(2),
+    );
+    await userEvent.type(screen.getByLabelText("Your question"), "Third question here");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await waitFor(() =>
+      expect(screen.getAllByText("Something went wrong. Please try again.").length).toBe(3),
     );
   });
 });
