@@ -86,17 +86,34 @@ Clash written down before starting: the UI rounds screenshot the demo database, 
 - Next, after the usage reset: round 9 (review page), unit 5 Restore and Done (pr-11), unit 6 browser test, design.md known limit (students who saw a wrong answer cannot be reached), PR #7 body update for rounds 7 and 8.
 - The backend on port 8000 runs from pr-10 (smaller pieces) on the demo database; it still sends the old "Please" texts until pr-8 and pr-10 meet.
 
-## Later (the owner, 18 Dec: "looks fine for now"; review and merge first, these wait)
-Nothing below is started. Each was approved by the owner on 18 Dec and is parked, not dropped.
-1. UI round 9, Review page: "Approved. N saved answers cleared." ("Approved." for zero) instead of "updated" (today's count is wrong: it adds invalidated and blocked answers); "All students" for all-all-all; "N pieces to fix" as a jump link; "Pick a branch" and "Pick" instead of "Check"; "Withdraw document" on the confirm; Save only when a piece changed; fix the withdraw confirm keeping the old approve notice; cap the text box height; a match of 90% or more must get an action picked.
-2. Restore button for a withdrawn document (new backend endpoint, TDD, then UI).
-3. Done button for an unanswered question (new backend endpoint, TDD, then UI).
-4. A committed Playwright browser test: landing to Take a demo; ask with a real or faked answer, check source and flag; upload, label and approve on the test database.
-5. docs/design.md known limit: students who saw a wrong answer before an admin corrected it cannot be reached (no undo of corrections, the owner's decision).
-6. Smaller pieces quirks (PR #10): a tiny piece holding only the "Sample document" line; a wrapped PDF title can become its own heading; a short signature line after a sentence reads as a heading.
-7. Phone layout: dropped for now by the owner; check before any phone demo.
+## Review fixes and the parked work, 18 Dec (afternoon)
+The owner: "ok get the remaining parts done." No PR is merged.
+
+### Review fixes
+All ten PRs have the fixes of the review, each on its own branch and merged upward, with no rebase and no force push. The fixes of PR #3 (pr-3) reached GitHub later than the others: the lead had reported them as pushed while they were only on the laptop, and found it in a trial merge. Each PR description has a "Review fixes" section with its current check results.
+
+Choices made alone:
+- The review asked that a replaced text comes back when its replacement is withdrawn. Refused, because the owner decided on 18 Dec that a correction has no undo.
+- A model reply that ends its last sentence with "Source: 1" is now read as a source line (PR #5). Before, such an answer showed the raw text and was not saved.
+- A list item is never a heading (PR #10). Neither the review nor the tests had seen it: the first reason in a list became a heading, so the sentence before it lost its list.
+- The Review page round went into the new PR and not into #7, so the second look at #7 sees only its review fixes.
+
+### Demo database
+Backed up, emptied and reloaded from pr-10, so the saved demo answers and the unanswered list are gone. A second load added nothing. Search on the 60 questions: top 1 0.86 (was 0.84), top 3 0.94 (same), top 10 1.00 (same). `retrieve_min` stays 0.55: no off-topic question gets through.
+
+Real model on the reloaded documents: 40 of 40 right, one model call for each question. The earlier counts (29 and 30 calls) left out the questions with no answer, which also cost one call each.
+
+### The parked work, PR #11 (pr-11, on #7)
+- Review page round 9, the Restore button, the Done button, and one browser test of the whole story with fake parts.
+- `docs/design.md` now names the known limit: a student who saw a wrong answer before a correction cannot be told.
+- Trial merge of all eleven branches in the merge order below, in a throwaway copy: no conflict; 299 backend tests, 109 frontend tests and the browser test pass.
+
+### Known limits found on the way
+- Text is split page by page. When a section runs over a page break, its last words (fewer than 20) can land under the next page's first heading. No demo document has this.
+- Phone layout: dropped for now by the owner. Check it before any phone demo.
+- A wrapped PDF title can become its own heading, and a short signature line after a sentence reads as a heading (PR #10).
 
 ## Merge notes for the reviewer
-- Order: #1, #2, #3, #5 (pr-4), #4 (pr-5, into main), #6, #8 (pr-7), #10 (pr-10), #7 (pr-8), #9.
-- #7 (pr-8) and #8 (pr-7) both sit on pr-6; #10 sits on pr-7. #7 and #10 both edit docs/design.md, so expect a small conflict there.
-- The running demo uses pr-8 on the demo database, which already holds the smaller pieces. Never commit data/uploads (untracked in the worktrees).
+- Order: #9, #1, #2, #3, #5 (pr-4), #4 (pr-5, into main), #6, #8 (pr-7), #10 (pr-10), #7 (pr-8), then the new PR (pr-11, on #7).
+- #7 (pr-8) and #8 (pr-7) both sit on pr-6; #10 sits on pr-7; #11 sits on #7.
+- The demo database holds the smaller pieces, loaded from pr-10. Never commit data/uploads (untracked in the worktrees).
