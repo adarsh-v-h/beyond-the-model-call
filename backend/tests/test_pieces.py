@@ -268,7 +268,17 @@ def test_a_long_section_under_a_line_heading_is_cut_and_repeats_the_heading():
     ]
 
 
-@pytest.mark.parametrize("line", ["Is this allowed?", "Done!", "Keep it short;", "for students"])
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Is this allowed?",
+        "Done!",
+        "Keep it short;",
+        "for students",
+        "For example,",
+        "This line has exactly nine words in it today",
+    ],
+)
 def test_a_line_alone_without_the_heading_shape_is_not_a_heading(line):
     text = f"Bring the hall ticket.\n\n{line}\n\nThe exam section checks it at the door."
     assert split_text("Notice", text) == [f"Notice\n\n{text}"]
@@ -305,9 +315,32 @@ def test_a_line_after_a_sentence_that_runs_on_is_not_a_heading():
 
 
 def test_a_line_in_lower_case_after_a_sentence_is_not_a_heading():
-    text = "Phones stay outside.\nhall ticket\nCarry it to every paper."
+    text = "Phones stay outside.\nthe ID card\nCarry it to every paper."
     assert split_text("Notice", text) == [
-        "Notice\n\nPhones stay outside. hall ticket Carry it to every paper."
+        "Notice\n\nPhones stay outside. the ID card Carry it to every paper."
+    ]
+
+
+def test_a_heading_and_the_line_after_it_may_start_with_a_digit():
+    text = "Pay the fee first.\n2022 scheme students\n5 January is the last date."
+    assert split_text("Notice", text) == [
+        "Notice\n2022 scheme students\n\nPay the fee first.\n\n5 January is the last date."
+    ]
+
+
+def test_long_text_is_also_cut_after_a_question_mark_and_an_exclamation():
+    text = "One two? Three four five! Six seven."
+    assert split_text("T", text, max_words=3) == [
+        "T\n\nOne two?",
+        "T\n\nThree four five!",
+        "T\n\nSix seven.",
+    ]
+
+
+def test_short_leading_paragraphs_each_stay_a_paragraph():
+    text = "First note.\n\nSecond note.\n\nLate fee\n\nPay Rs 500."
+    assert split_text("Notice", text) == [
+        "Notice\nLate fee\n\nFirst note.\n\nSecond note.\n\nPay Rs 500."
     ]
 
 
