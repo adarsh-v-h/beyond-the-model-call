@@ -28,7 +28,8 @@ function Report({ answerId }: { answerId: number }) {
     );
   };
   return (
-    <div className="msg-actions">
+    <>
+      {state === "reported" && <span>Reported. Thank you.</span>}
       <button
         type="button"
         className="icon-button"
@@ -38,8 +39,7 @@ function Report({ answerId }: { answerId: number }) {
       >
         <Flag aria-hidden="true" />
       </button>
-      {state === "reported" && <span className="msg-note">Reported. Thank you.</span>}
-    </div>
+    </>
   );
 }
 
@@ -56,16 +56,27 @@ function AnswerView({ answer }: { answer: Answer }) {
     <div className="msg msg-answer">
       <p>
         {answer.text}
-        {answer.status === "streaming" && <span className="caret" aria-hidden="true" />}
+        {answer.status === "streaming" &&
+          (answer.text ? (
+            <span className="caret" aria-hidden="true" />
+          ) : (
+            <span className="waiting" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+          ))}
       </p>
-      {answer.status === "done" && answer.sources.length > 0 && (
+      {answer.status === "done" && (answer.sources.length > 0 || answer.answerId !== null) && (
         <div className="msg-source">
-          <FileText aria-hidden="true" />
-          <span>{sourceLine(answer.sources)}</span>
+          {answer.sources.length > 0 && (
+            <>
+              <FileText aria-hidden="true" />
+              <span className="msg-source-text">{sourceLine(answer.sources)}</span>
+            </>
+          )}
+          {answer.answerId !== null && <Report answerId={answer.answerId} />}
         </div>
-      )}
-      {answer.status === "done" && answer.answerId !== null && (
-        <Report answerId={answer.answerId} />
       )}
     </div>
   );

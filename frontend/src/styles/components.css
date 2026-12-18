@@ -179,6 +179,12 @@
     min-block-size: var(--control-l);
   }
 
+  .pill-round {
+    flex: none;
+    inline-size: var(--control-l);
+    padding: 0;
+  }
+
   .pill svg,
   .icon-button svg,
   .msg-source svg,
@@ -286,6 +292,7 @@
 
   .input:focus-visible,
   .select:focus-visible {
+    border-color: var(--ink);
     outline: var(--focus-ring-field);
     outline-offset: var(--focus-offset-field);
   }
@@ -478,9 +485,19 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
+    min-block-size: var(--target);
     margin-block-start: var(--space-2);
-    padding-block-start: var(--space-2);
     border-block-start: 1px solid var(--line);
+  }
+
+  .msg-source-text {
+    flex: 1;
+    padding-block: var(--space-2);
+  }
+
+  .msg-source .icon-button {
+    flex: none;
+    margin-inline: auto calc((1.25em - var(--target)) / 2);
   }
 
   .msg-fallback {
@@ -511,6 +528,30 @@
   @keyframes caret-blink {
     to {
       opacity: 0.15;
+    }
+  }
+
+  .waiting {
+    display: inline-flex;
+    gap: 0.3em;
+  }
+
+  .waiting span {
+    inline-size: 0.5em;
+    block-size: 0.5em;
+    border-radius: 50%;
+    background: var(--soft);
+  }
+
+  @keyframes waiting-step {
+    0%,
+    33% {
+      background: var(--red);
+    }
+
+    34%,
+    100% {
+      background: var(--line);
     }
   }
 
@@ -682,6 +723,32 @@
       transition:
         border-color var(--dur) var(--ease-out),
         background var(--dur) var(--ease-out);
+    }
+
+    .msg {
+      transition:
+        opacity var(--dur-enter) var(--ease-out),
+        translate var(--dur-enter) var(--ease-out);
+    }
+
+    @starting-style {
+      .msg {
+        opacity: 0;
+        translate: 0 var(--space-2);
+      }
+    }
+
+    .waiting span {
+      background: var(--line);
+      animation: waiting-step var(--dur-slow) linear infinite;
+    }
+
+    .waiting span:nth-child(2) {
+      animation-delay: calc(var(--dur-slow) / 3);
+    }
+
+    .waiting span:nth-child(3) {
+      animation-delay: calc(var(--dur-slow) * 2 / 3);
     }
   }
 }

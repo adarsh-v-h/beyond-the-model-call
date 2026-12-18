@@ -58,11 +58,12 @@
 
   --dur-fast: 120ms;
   --dur: 180ms;
+  --dur-enter: 320ms;
   --dur-slow: 900ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   --focus-ring: 3px solid var(--red);
   --focus-offset: 3px;
   --focus-ring-field: 2px solid var(--ink);
-  --focus-offset-field: 2px;
+  --focus-offset-field: 0px;
 }

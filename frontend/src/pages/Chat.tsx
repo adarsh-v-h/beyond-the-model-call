@@ -1,6 +1,5 @@
 import { ArrowUp } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router";
 import { ask, getOptions, type AskEvent, type Options, type Profile } from "../api/client";
 import { Nav } from "../components/Nav";
 import {
@@ -104,29 +103,13 @@ export function Chat() {
 
   return (
     <div className="shell shell-chat">
-      <Nav>
-        <Link className="nav-link" to="/">
-          Home
-        </Link>
-      </Nav>
-      <div className="page page-narrow chat-profile">
-        <ProfileFields
-          options={options}
-          profile={profile}
-          errors={errors}
-          selectRefs={selectRefs}
-          onChange={changeProfile}
-        />
-      </div>
+      <Nav />
       <main className="shell-main">
         <div className="page page-narrow">
           {turns.length === 0 && (
             <div className="chat-intro stack">
               <h1>What do you need to know?</h1>
-              <p className="soft">
-                Pick your scheme, semester and branch, then ask. Answers come only from approved
-                exam documents.
-              </p>
+              <p className="soft">Pick your scheme, semester and branch, then ask.</p>
             </div>
           )}
           <div role="log" aria-live="polite" aria-label="Chat">
@@ -138,6 +121,34 @@ export function Chat() {
         </div>
       </main>
       <footer className="page page-narrow chat-footer stack">
+        <ProfileFields
+          options={options}
+          profile={profile}
+          errors={errors}
+          selectRefs={selectRefs}
+          onChange={changeProfile}
+        />
+        <form className="chat-form" onSubmit={submit}>
+          <div className="field">
+            <label className="visually-hidden" htmlFor="question">
+              Your question
+            </label>
+            <input
+              id="question"
+              name="question"
+              className="input input-pill"
+              placeholder="Ask about dates, fees or rules"
+              maxLength={500}
+              autoComplete="off"
+              enterKeyHint="send"
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+            />
+          </div>
+          <button type="submit" className="pill pill-large pill-round" aria-label="Send" disabled={busy}>
+            <ArrowUp aria-hidden="true" />
+          </button>
+        </form>
         {turns.length === 0 && (
           <div className="chips">
             {SAMPLES.map((sample) => (
@@ -153,27 +164,6 @@ export function Chat() {
             ))}
           </div>
         )}
-        <form className="chat-form" onSubmit={submit}>
-          <div className="field">
-            <label className="label" htmlFor="question">
-              Your question
-            </label>
-            <input
-              id="question"
-              name="question"
-              className="input input-pill"
-              maxLength={500}
-              autoComplete="off"
-              enterKeyHint="send"
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
-            />
-          </div>
-          <button type="submit" className="pill pill-large" disabled={busy}>
-            Send
-            <ArrowUp aria-hidden="true" />
-          </button>
-        </form>
       </footer>
     </div>
   );

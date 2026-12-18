@@ -53,8 +53,8 @@ Ideas are taken as patterns. No logo, font, image or product name of Apple or No
 | Control size | `--target` 44px smallest target, `--control` 48px, `--control-l` 56px |
 | Layout | `--page-wide` 70rem, `--page-narrow` 52rem, `--page-gutter`, `--measure` |
 | Shadow | `--shadow-raised` |
-| Motion | `--dur-fast` 120ms press, `--dur` 180ms hover, `--dur-slow` 900ms caret blink, `--ease-out` |
-| Focus | `--focus-ring` 3px red outline, `--focus-offset`; `--focus-ring-field` 2px ink outline for text fields and dropdowns, `--focus-offset-field` |
+| Motion | `--dur-fast` 120ms press, `--dur` 180ms hover, `--dur-enter` 320ms a new message fading in, `--dur-slow` 900ms caret blink and one round of the waiting dots, `--ease-out` |
+| Focus | `--focus-ring` 3px red outline, `--focus-offset`; `--focus-ring-field` 2px ink outline for text fields and dropdowns, `--focus-offset-field` (0, so the outline joins the border) |
 
 ## Components
 
@@ -94,6 +94,7 @@ Ideas are taken as patterns. No logo, font, image or product name of Apple or No
 | `.pill.pill-quiet` | A low-key action, such as Cancel. |
 | `.pill.pill-small` | 44px high, for table rows. |
 | `.pill.pill-large` | 56px high, beside `.input-pill`. |
+| `.pill.pill-large.pill-round` | A 56px circle with one icon and no word: the chat's send button. Always give it an `aria-label`. |
 | `.icon-button` | A round 44px button with one icon, such as "report this answer". Always give it an `aria-label`. `aria-pressed="true"` shows the on state. |
 | `.chip`, `.chips` | A sample question the student can tap. `.chips` is the wrapping row. |
 
@@ -108,7 +109,7 @@ Disabled buttons use the `disabled` attribute or `aria-disabled="true"`.
 | `.label` | The visible label above a control. |
 | `.input` | Text input. On a `<textarea>` it becomes a tall box that grows with its text (`field-sizing: content`) up to 20 lines, then scrolls. Browsers without `field-sizing` keep the fixed box, which the user can drag taller. |
 | `.select` | A native dropdown with our own arrow: five dots in a V, drawn with gradients in the text colour. A long value ends in an ellipsis. The list of options stays the browser's own. |
-| `.input-pill` | Add to `.input` for the question box. |
+| `.input-pill` | Add to `.input` for the question box. Its label is `.visually-hidden` and a placeholder says what to ask. |
 | `.hint`, `.error` | Help text and error text under a control. Link it with `aria-describedby`. An error also needs an icon or words, not only red. |
 | `.file-drop` | The upload area. It is a `<label>` around a `.visually-hidden` file input. Set `data-dragging="true"` while a file is dragged over it. |
 
@@ -122,9 +123,10 @@ A control turns red after a wrong entry (`:user-invalid`) or when it has `aria-i
 | `.msg.msg-student` | The student's question, in a card bubble on the right. |
 | `.msg.msg-answer` | The answer, as plain text on the left. Its first paragraph is larger. |
 | `.msg-note` | A small soft line inside a message, such as the profile under a question. |
-| `.msg-source` | The source line under an answer, with a document icon. |
+| `.msg-source` | The row under an answer, below a hairline: a document icon, the source text in `.msg-source-text`, and the report flag (an `.icon-button`) at the right end. "Reported. Thank you." appears beside the flag. An answer with no source keeps the row for the flag alone. |
 | `.msg.msg-fallback` | "Please ask the exam section". A hairline box with a red edge and an icon. |
-| `.caret` | The red dot at the end of an answer while it streams. An empty `<span aria-hidden="true">`. Remove it when the answer is done. |
+| `.waiting` | Three dots shown between Send and the first word of the answer. The red one steps from dot to dot. A `<span aria-hidden="true">` holding three empty spans: it has no text and screen readers skip it. |
+| `.caret` | The red dot at the end of an answer while it streams. An empty `<span aria-hidden="true">`. It takes the place of `.waiting` at the first word. Remove it when the answer is done. |
 
 ### Admin
 
@@ -137,8 +139,10 @@ A control turns red after a wrong entry (`:user-invalid`) or when it has `aria-i
 
 ### Page rules
 
-- Chat, before the first question: the heading and its line sit at the bottom of the log, directly above the sample questions and the question box, so the start of the page reads as one group.
-- Chat, under 30rem: scheme and semester share a row and branch takes a full row, so every chosen value can be read.
+- Chat, before the first question: one block in this order: heading, one line, the three profile dropdowns, the question box with the round send button, the sample questions. The free space of the screen is split two parts above the block and one part below, so the block sits in the lower middle and nothing but the brand is at the top. The bar has no links; the brand is the way home.
+- Chat, after the first question: the heading, its line and the sample questions go. The dropdowns and the question box stay at the bottom, and the log above them takes all the other space and scrolls.
+- The dropdowns sit directly above the question box because they decide what the question means. Sending with an empty profile moves focus to the first empty dropdown.
+- Chat, under 30rem: scheme and semester share a row and branch takes a full row, so every chosen value can be read. The question box is at least 270px wide at 390px.
 - Review: the category dropdown of a piece takes a full row, because category names are long.
 - The tab icon is a three by three dot grid on ink with one red dot, the same idea as the red full stop of the brand.
 
@@ -146,8 +150,9 @@ A control turns red after a wrong entry (`:user-invalid`) or when it has `aria-i
 
 - Hover: the surface or border gets darker.
 - Press: the control shrinks a little (`scale`).
-- Keyboard focus: a 3px red ring on buttons, links and choices. A text field or dropdown gets a 2px ink ring instead, because a field shows its ring on every click and a red ring there reads as an error. Red on a field always means "fix this".
-- With "reduce motion" on, nothing moves and the caret does not blink.
+- Keyboard focus: a 3px red ring on buttons, links and choices. A text field or dropdown gets a 2px ink ring instead, because a field shows its ring on every click and a red ring there reads as an error. The ring sits directly on the border and the border turns ink too, so it reads as one thick line; a gap between them looked like two rings. Red on a field always means "fix this".
+- Entry: a new message fades in and rises 8px over `--dur-enter`. The start values are set with `@starting-style`, so no script is involved. A browser without `@starting-style` shows the message at once.
+- Motion rule: every transition and every looping animation added from now on is written inside `@media (prefers-reduced-motion: no-preference)`. With "reduce motion" on, nothing moves: messages appear at once, the waiting dots are three still grey dots, and the caret does not blink.
 
 ## Contrast
 
@@ -160,7 +165,7 @@ Measured with the WCAG 2 formula. Text needs 4.5 to 1. Borders and the focus rin
 | `--ink` on `--line` | Segmented control, replaced badge, quiet button on hover | 12.73 |
 | `--card` on `--ink` | Primary button, approved badge | 17.94 |
 | `--card` on `--ink-hover` | Primary button on hover | 12.14 |
-| `--soft` on `--bg` | Secondary text | 5.90 |
+| `--soft` on `--bg` | Secondary text, placeholder, still waiting dots | 5.90 |
 | `--soft` on `--card` | Labels, table head, notes | 6.43 |
 | `--red` on `--bg` | Error text, withdrawn badge, focus ring | 4.85 |
 | `--red` on `--card` | Error text, withdrawn badge, focus ring | 5.29 |
