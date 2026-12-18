@@ -1,6 +1,7 @@
 import io
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from reportlab.lib.pagesizes import A4
@@ -9,6 +10,7 @@ from reportlab.pdfgen import canvas
 from app.adapters.fakes import FakeEmbedder
 from app.adapters.pdf_reader import PdfiumReader
 from app.documents.categories import fill_sample_vectors
+from scripts.client import default_url
 from scripts.demo.documents import SAMPLE_LINE, DemoDocument, read_all, read_document, to_pdf
 from scripts.demo.load import (
     TIMETABLE_ISSUED_ON,
@@ -18,7 +20,7 @@ from scripts.demo.load import (
     load,
 )
 from scripts.eval.answers import check, counts_as_call
-from scripts.eval.retrieval import Row, read_rows, score
+from scripts.eval.retrieval import Row, read_rows, report_ranks, score
 
 
 def write(folder: Path, name: str, front: str, body: str) -> Path:
@@ -171,7 +173,7 @@ def test_load_uploads_patches_and_approves(client, tmp_path, category_samples):
     timetable_detail = client.get(f"/api/admin/documents/{rows[titles[0]]['id']}").json()
     assert f"pages 1 to {TIMETABLE_PAGES}" in TIMETABLE_TITLE
     assert timetable_detail["pages"] == TIMETABLE_PAGES
-    assert timetable_detail["issued_on"] == TIMETABLE_ISSUED_ON.isoformat()
+    assert timetable_detail["issued_on"] == TIMETABLE_ISSUED_ON.isoformat() == "2026-11-20"
     timetable_text = " ".join(piece["text"] for piece in timetable_detail["pieces"])
     assert all(f"page {n}," in timetable_text for n in range(1, TIMETABLE_PAGES + 1))
     assert f"page {TIMETABLE_PAGES + 1}," not in timetable_text
@@ -308,6 +310,19 @@ def test_score_with_no_rows_of_a_kind():
     report = score([Row("q", "2022", "5", "CS", "")], [[]], (1, 7))
     assert report["hit_at"] == {1: 0.0, 7: 0.0}
     assert report["thresholds"][0.4] == {"kept": 0.0, "noise": 0.0}
+
+
+@pytest.mark.parametrize(
+    ("top_k", "ranks"),
+    [(12, (1, 3, 12)), (10, (1, 3, 10)), (3, (1, 3)), (2, (1, 2)), (1, (1,))],
+)
+def test_the_reported_ranks_follow_the_search_depth(top_k, ranks):
+    assert report_ranks(top_k) == ranks
+
+
+def test_the_default_url_comes_from_the_settings():
+    settings = SimpleNamespace(backend_host="127.0.0.2", backend_port=8123)
+    assert default_url(settings) == "http://127.0.0.2:8123"
 
 
 def test_check():
