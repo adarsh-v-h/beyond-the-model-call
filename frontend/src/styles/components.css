@@ -334,20 +334,41 @@
 
   .file-drop {
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: var(--space-2);
-    min-block-size: 11rem;
-    padding: var(--space-card);
+    gap: var(--space-1) var(--space-3);
+    min-block-size: var(--control-l);
+    padding: var(--space-2) var(--space-5);
     border: 1.5px dashed var(--field);
-    border-radius: var(--radius-xl);
-    text-align: center;
+    border-radius: var(--radius-l);
     cursor: pointer;
   }
 
   .file-drop svg {
-    font-size: var(--text-xl);
+    font-size: var(--text-l);
+  }
+
+  .file-drop:has(.file-name) {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    border-style: solid;
+    border-color: var(--ink);
+    background: var(--bg);
+  }
+
+  .file-drop:has(.file-name) .soft {
+    font-size: var(--text-s);
+  }
+
+  .file-name {
+    order: -1;
+    flex: 1 1 12rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .file-drop:has(.file-name) svg {
+    order: -2;
   }
 
   .file-drop:hover,

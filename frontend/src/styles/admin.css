@@ -11,9 +11,45 @@
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
 }
 
-.file-name {
-  font-weight: 600;
-  overflow-wrap: anywhere;
+.admin-upload-submit {
+  grid-column: 1 / -1;
+}
+
+@media (width >= 60rem) {
+  .admin-upload-fields {
+    grid-template-columns: 2fr repeat(3, 1fr) auto;
+    row-gap: 0;
+  }
+
+  .admin-upload-fields .field {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
+
+  .admin-upload-submit {
+    grid-area: 2 / 5;
+    align-self: center;
+  }
+}
+
+@media (width >= 44rem) {
+  .split-sticky {
+    display: flex;
+    flex-direction: column;
+    max-block-size: max(20rem, 100svh - var(--space-8) - var(--bar) - var(--space-4));
+  }
+
+  .split-sticky .frame {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+  }
+
+  .split-sticky .frame img {
+    min-block-size: 0;
+    object-fit: contain;
+  }
 }
 
 .piece {

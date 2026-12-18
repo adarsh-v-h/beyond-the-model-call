@@ -19,7 +19,7 @@ import {
   needsTarget,
   type ActionChoice,
 } from "../../components/admin/PieceCard";
-import { AdminPage, StatusBadge, useOptions } from "../../components/admin/shared";
+import { AdminPage, StatusBadge, Waiting, dateInWords, useOptions } from "../../components/admin/shared";
 
 const DEFAULT_CHOICE: ActionChoice = { action: "add", targetId: null };
 
@@ -57,11 +57,7 @@ export function Review() {
   if (!doc) {
     return (
       <AdminPage>
-        <span className="waiting" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </span>
+        <Waiting />
       </AdminPage>
     );
   }
@@ -123,7 +119,7 @@ export function Review() {
       <header className="stack admin-head">
         <h1>{doc.title}</h1>
         <div className="piece-meta">
-          <span className="soft">Issued {doc.issued_on}</span>
+          <span className="soft">Issued {dateInWords(doc.issued_on)}</span>
           <StatusBadge status={doc.status} />
         </div>
       </header>

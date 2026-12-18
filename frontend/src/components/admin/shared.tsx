@@ -37,6 +37,23 @@ export const categoryChoices = (options: Options): Choice[] =>
 export const audienceLine = ({ scheme, semester, branch }: Audience) =>
   `Scheme ${scheme}, semester ${semester}, ${branch}`;
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export const dateInWords = (isoDate: string) => {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+};
+
+export function Waiting() {
+  return (
+    <span className="waiting" aria-hidden="true">
+      <span />
+      <span />
+      <span />
+    </span>
+  );
+}
+
 export function StatusBadge({ status }: { status: string }) {
   return (
     <span className={`badge badge-${status}`}>{status.charAt(0).toUpperCase() + status.slice(1)}</span>

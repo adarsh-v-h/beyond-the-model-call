@@ -7,6 +7,8 @@ import {
   FieldError,
   SelectField,
   StatusBadge,
+  Waiting,
+  dateInWords,
   schemeChoices,
   semesterChoices,
   useOptions,
@@ -91,7 +93,7 @@ export function Documents() {
   return (
     <AdminPage>
       <h1>Documents</h1>
-      <form className="card stack" aria-label="Upload a document" noValidate onSubmit={submit}>
+      <form className="card card-tight stack" aria-label="Upload a document" noValidate onSubmit={submit}>
         <div className="field">
           <label
             className="file-drop"
@@ -181,23 +183,24 @@ export function Documents() {
             choices={semesterChoices(options)}
             onChange={setSemester}
           />
+          <div className="admin-upload-submit">
+            <button type="submit" className="pill" disabled={busy}>
+              {busy ? "Reading the document" : "Upload"}
+            </button>
+          </div>
         </div>
         {failure && (
           <p className="error" role="alert">
             {failure}
           </p>
         )}
-        <div>
-          <button type="submit" className="pill" disabled={busy}>
-            {busy ? "Reading the document" : "Upload"}
-          </button>
-        </div>
       </form>
       {loadError && (
         <p className="error" role="alert">
           {loadError}
         </p>
       )}
+      {!documents && !loadError && <Waiting />}
       {documents?.length === 0 && <p className="soft">No documents yet.</p>}
       {documents && documents.length > 0 && (
         <div className="table-wrap" role="region" tabIndex={0} aria-label="Uploaded documents">
@@ -218,7 +221,7 @@ export function Documents() {
                   <th scope="row">
                     <Link to={`/admin/documents/${document.id}`}>{document.title}</Link>
                   </th>
-                  <td>{document.issued_on}</td>
+                  <td>{dateInWords(document.issued_on)}</td>
                   <td>
                     <StatusBadge status={document.status} />
                   </td>

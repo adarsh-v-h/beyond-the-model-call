@@ -22,13 +22,24 @@ export function AnswerCard({ answer, onChanged }: { answer: SavedAnswer; onChang
     }
   };
 
+  const markCorrect = (
+    <button
+      type="button"
+      className={editing ? "pill pill-secondary pill-small" : "pill pill-small"}
+      disabled={busy}
+      onClick={() => void change({ is_valid: true })}
+    >
+      Mark correct
+    </button>
+  );
+
   return (
     <article
       className="card card-tight piece stack"
       aria-label={answer.question_text ?? `Answer ${answer.id}`}
     >
       <div className="piece-meta">
-        <span className="soft">
+        <span className="dots dots-label">
           {answer.reports} {answer.reports === 1 ? "report" : "reports"}
         </span>
         {!answer.is_valid && <span className="badge badge-withdrawn">Hidden</span>}
@@ -56,6 +67,7 @@ export function AnswerCard({ answer, onChanged }: { answer: SavedAnswer; onChang
         </p>
       )}
       <div className="piece-actions">
+        {!editing && markCorrect}
         {editing ? (
           <>
             <button
@@ -86,14 +98,7 @@ export function AnswerCard({ answer, onChanged }: { answer: SavedAnswer; onChang
             Edit
           </button>
         )}
-        <button
-          type="button"
-          className="pill pill-secondary pill-small"
-          disabled={busy}
-          onClick={() => void change({ is_valid: true })}
-        >
-          Mark correct
-        </button>
+        {editing && markCorrect}
         {answer.is_valid && (
           <button
             type="button"
