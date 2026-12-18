@@ -396,3 +396,19 @@ def test_a_new_version_of_a_narrower_piece_still_hides_the_wider_one(conn, confi
     withdraw(conn, second_doc)
     assert statuses(conn, [wide, first, second]) == ["approved", "approved", "withdrawn"]
     assert overrides(conn) == {(wide, first)}
+
+
+def test_a_piece_that_came_back_can_be_replaced_again(conn, config):
+    old = make_chunk(conn, make_doc(conn, "approved"), "Submit by 5 January.", SEM5, "approved")
+    doc = make_doc(conn)
+    new = make_chunk(conn, doc, "Submit by 10 January.", SEM5)
+    approve(conn, EMB, config, doc, [Action(new, "replace", old)])
+    withdraw(conn, doc)
+    link = conn.execute("select replaced_by from chunks where id = %s", (old,)).fetchone()
+    assert link == (None,)
+    again_doc = make_doc(conn)
+    again = make_chunk(conn, again_doc, "Submit by 12 January.", SEM5)
+    approve(conn, EMB, config, again_doc, [Action(again, "replace", old)])
+    assert statuses(conn, [old, new, again]) == ["replaced", "withdrawn", "approved"]
+    withdraw(conn, again_doc)
+    assert statuses(conn, [old, new, again]) == ["approved", "withdrawn", "withdrawn"]
