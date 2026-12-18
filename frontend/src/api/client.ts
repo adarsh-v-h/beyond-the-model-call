@@ -1,6 +1,6 @@
 import { getSessionId } from "../storage";
 
-export type Branch = { code: string; name: string };
+type Branch = { code: string; name: string };
 export type Options = {
   schemes: string[];
   semesters: number[];
