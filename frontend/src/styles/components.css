@@ -58,8 +58,8 @@
     position: sticky;
     inset-block-start: 0;
     z-index: 2;
-    background: color-mix(in srgb, var(--bg) 82%, transparent);
-    backdrop-filter: blur(16px);
+    background: var(--bar-fill);
+    backdrop-filter: var(--bar-blur);
   }
 
   .nav-inner {
@@ -119,7 +119,7 @@
     display: inline-flex;
     align-items: center;
     min-block-size: var(--target);
-    font-size: var(--text-dots-m);
+    font-size: var(--text-brand);
     font-weight: 900;
     text-decoration: none;
   }
@@ -136,7 +136,7 @@
     background: var(--ink);
     color: var(--card);
     font-size: var(--text-m);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     line-height: 1.2;
     text-decoration: none;
     white-space: nowrap;
@@ -260,7 +260,7 @@
     gap: var(--space-1);
     padding-inline-start: var(--space-1);
     font-size: var(--text-s);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     color: var(--red);
   }
 
@@ -289,11 +289,11 @@
     background-repeat: no-repeat;
     background-size: 4px 4px;
     background-position:
-      right calc(var(--space-3) + 12px) top calc(50% - 3px),
-      right calc(var(--space-3) + 9px) top 50%,
-      right calc(var(--space-3) + 6px) top calc(50% + 3px),
-      right calc(var(--space-3) + 3px) top 50%,
-      right var(--space-3) top calc(50% - 3px);
+      right calc(var(--space-3) + 4 * var(--arrow-step)) top calc(50% - var(--arrow-step)),
+      right calc(var(--space-3) + 3 * var(--arrow-step)) top 50%,
+      right calc(var(--space-3) + 2 * var(--arrow-step)) top calc(50% + var(--arrow-step)),
+      right calc(var(--space-3) + var(--arrow-step)) top 50%,
+      right var(--space-3) top calc(50% - var(--arrow-step));
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -684,7 +684,7 @@
     padding-inline: var(--space-4);
     border-radius: var(--radius-pill);
     font-size: var(--text-s);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     cursor: pointer;
   }
 
@@ -767,7 +767,7 @@
 
   .table tbody th {
     min-inline-size: 11rem;
-    font-weight: 500;
+    font-weight: var(--weight-medium);
   }
 
   .table tbody tr:hover :is(th, td) {

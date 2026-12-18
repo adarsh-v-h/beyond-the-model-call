@@ -33,7 +33,7 @@
   }
 
   .admin-upload-submit .pill {
-    min-inline-size: 7rem;
+    min-inline-size: var(--control-min);
   }
 }
 
@@ -50,7 +50,7 @@
   align-items: baseline;
   gap: var(--space-2);
   font-size: var(--text-l);
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tracking-subheading);
 }
 
 .admin-section .table .wrap {
@@ -59,7 +59,7 @@
 
 .saved-line {
   font-size: var(--text-s);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 .answer {
@@ -82,7 +82,7 @@
 .answer-question {
   font-size: var(--text-l);
   font-weight: 600;
-  line-height: 1.25;
+  line-height: var(--leading-subheading);
 }
 
 .answer-question[data-missing] {
@@ -229,8 +229,8 @@ html:has(.approve-bar) {
   min-block-size: var(--bar);
   padding-block: var(--space-2);
   border-block-start: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  backdrop-filter: blur(16px);
+  background: var(--bar-fill);
+  backdrop-filter: var(--bar-blur);
 }
 
 .approve-bar-text {
