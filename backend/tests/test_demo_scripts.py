@@ -10,7 +10,7 @@ from app.adapters.fakes import FakeEmbedder
 from app.adapters.pdf_reader import PdfiumReader
 from app.documents.categories import fill_sample_vectors
 from scripts.demo.documents import DemoDocument, read_all, read_document, to_pdf
-from scripts.demo.load import load
+from scripts.demo.load import label_fixes, load
 from scripts.eval.answers import check
 from scripts.eval.retrieval import Row, read_rows, score
 
@@ -269,3 +269,11 @@ def test_check():
     assert check("Rs 750", []) is False
     busy = [("fallback", {"kind": "error", "message": "Busy.", "path": "error"})]
     assert check("NOT_FOUND", busy) is False
+
+
+def test_label_fixes_fill_only_missing_labels_from_the_document():
+    piece = {"scheme": "2021", "semester": None, "branch": None, "category": "Results"}
+    assert label_fixes(piece, "all", "all", "all") == {"semester": "all", "branch": "all"}
+    full = {"scheme": "2022", "semester": "5", "branch": "CS", "category": "Results"}
+    assert label_fixes(full, "all", "all", "all") == {}
+    assert label_fixes({**full, "scheme": None}, "2022", "5", "CS") == {"scheme": "2022"}

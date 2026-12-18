@@ -42,6 +42,11 @@ def _actions(pieces: list[dict], replaces: str | None) -> list[dict]:
     return actions
 
 
+def label_fixes(piece: dict, scheme: str, semester: str, branch: str) -> dict:
+    document = {"scheme": scheme, "semester": semester, "branch": branch}
+    return {key: value for key, value in document.items() if piece[key] is None}
+
+
 def _load_one(
     client,
     name: str,
@@ -60,8 +65,9 @@ def _load_one(
     document = _json(client.get(f"/api/admin/documents/{document_id}"))
     pending = [piece for piece in document["pieces"] if piece["status"] == "pending"]
     for piece in pending:
-        if piece["branch"] is None:
-            _json(client.patch(f"/api/admin/chunks/{piece['id']}", json={"branch": branch}))
+        fixes = label_fixes(piece, scheme, semester, branch)
+        if fixes:
+            _json(client.patch(f"/api/admin/chunks/{piece['id']}", json=fixes))
     actions = _actions(pending, replaces)
     _json(client.post(f"/api/admin/documents/{document_id}/approve", json={"actions": actions}))
     replaced = sum(action["action"] == "replace" for action in actions)
