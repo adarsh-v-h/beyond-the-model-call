@@ -146,7 +146,6 @@ export function PieceCard({
     >
       <div className="piece-meta">
         {piece.page_no !== null && <span className="soft">Page {piece.page_no}</span>}
-        <StatusBadge status={piece.status} />
         {dirty && <span className="soft">Not saved</span>}
       </div>
       <div className="field">
@@ -243,12 +242,20 @@ export function PieceCard({
   );
 }
 
-export function ReadOnlyPiece({ index, piece }: { index: number; piece: Piece }) {
+export function ReadOnlyPiece({
+  index,
+  piece,
+  documentStatus,
+}: {
+  index: number;
+  piece: Piece;
+  documentStatus: string;
+}) {
   return (
     <article className="card card-tight piece stack" aria-label={`Piece ${index}`}>
       <div className="piece-meta">
         {piece.page_no !== null && <span className="soft">Page {piece.page_no}</span>}
-        <StatusBadge status={piece.status} />
+        {piece.status !== documentStatus && <StatusBadge status={piece.status} />}
       </div>
       <p>{piece.text}</p>
       <p className="soft">

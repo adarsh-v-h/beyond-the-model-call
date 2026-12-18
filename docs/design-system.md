@@ -50,7 +50,7 @@ Ideas are taken as patterns. No logo, font, image or product name of Apple or No
 | Line and tracking | `--leading-body`, `--leading-heading`, `--tracking-heading` |
 | Space | `--space-1` 4px, `--space-2` 8px, `--space-3` 12px, `--space-4` 16px, `--space-5` 24px, `--space-6` 32px, `--space-7` 48px, `--space-8` 72px, `--space-card` |
 | Radius | `--radius-s` 8px, `--radius-m` 14px fields, `--radius-l` 20px bubbles and small cards, `--radius-xl` 28px cards, `--radius-pill` |
-| Control size | `--target` 44px smallest target, `--control` 48px, `--control-l` 56px |
+| Control size | `--target` 44px smallest target, `--control` 48px, `--control-l` 56px, `--bar` 72px the smallest height of the approve bar |
 | Layout | `--page-wide` 70rem, `--page-narrow` 52rem, `--page-gutter`, `--measure` |
 | Shadow | `--shadow-raised` |
 | Motion | `--dur-fast` 120ms press, `--dur` 180ms hover, `--dur-enter` 320ms a new message fading in, `--dur-slow` 900ms caret blink and one round of the waiting dots, `--ease-out` |
@@ -136,6 +136,8 @@ A control turns red after a wrong entry (`:user-invalid`) or when it has `aria-i
 | `.segmented` | Pick one of two to five choices, such as add, replace or update. It is a `<fieldset>` of labels, each holding a `.visually-hidden` radio input and its text. |
 | `.table-wrap`, `.table` | Data tables: documents, unanswered questions, reported answers. Give the wrapper `tabindex="0"`, `role="region"` and a name. Cells stay on one line and the wrapper scrolls sideways; put `.wrap` on a cell with long text and `.num` on a number cell. |
 | `.badge` | A document status. Add `.badge-pending` (outline, hollow dot), `.badge-approved` (black), `.badge-replaced` (grey) or `.badge-withdrawn` (red outline). The word is always shown. |
+| `.page-picker` | The page numbers above the scanned page. A `<fieldset>` whose visible `<legend class="label">` says "Page", followed by a `.segmented` holding the numbers. The legend floats, so it sits on the same line as the numbers. |
+| `.approve-bar` | The bar at the bottom of the review page. It holds one line of text on the left (`.approve-bar-text`: the "fix" hint, the withdraw warning, the result or a failure) and the action on the right (Approve, or Withdraw and its confirm buttons). It is `position: sticky` at the bottom edge, so the action is on screen at every scroll position. See "Review" under Page rules. |
 
 ### Page rules
 
@@ -148,6 +150,11 @@ A control turns red after a wrong entry (`:user-invalid`) or when it has `aria-i
 - Chat, under 37.5rem: the three sample questions are one row that scrolls sideways, so the empty chat is shorter (the row is 60px high at 390px, where three wrapped rows took 148px).
 - Chat, under 30rem: scheme and semester share a row and branch takes a full row, so every chosen value can be read. The question box is at least 270px wide at 390px.
 - Review: the category dropdown of a piece takes a full row, because category names are long.
+- Review, approve bar: the bar looks the same stuck and not stuck. It has no stuck style, because a size change on a bar stuck to the bottom makes the page jump and scroll anchoring cannot correct it. Its smallest height is `--bar`; on a phone the withdraw warning wraps above its two buttons and the bar grows. The page sets `scroll-padding-block-end` to `--bar` plus `--space-4` while the bar is there, so a field that gets keyboard focus scrolls to above the bar, never under it. The bar is not shown for a replaced or withdrawn document unless there is a result or a failure to show.
+- Review, errors: a label that must be checked shows one red mark, the alert icon in front of its message ("Check the branch"). The dropdown keeps its normal border and the message is in ink. A red border, a red sentence and a red icon on every field gave six red marks for one bad piece and broke "one red at a time". The word "Check" in the dropdown, the icon and the message carry the error, so it never depends on colour; `aria-invalid` and `aria-describedby` stay on the dropdown. This look is scoped to `.piece`; other forms keep the red border.
+- Review, badges: a piece shows a status badge only when its status differs from the document's, for example a replaced piece in an approved document. The same badge on every piece only repeated the heading.
+- Review, loading: while the document loads, the page shows the `.waiting` dots in place of the content, with `aria-hidden="true"` and no text.
+- Review, under 44rem: the page image is at most 28svh high with `object-fit: contain` and does not stick, so the first piece's text starts in the first screen above the approve bar (at 740px on a 390 by 844 phone). A sticky image there would cover the text, because the bar and the top bar already take 190px.
 - The tab icon is a three by three dot grid on ink with one red dot, the same idea as the red full stop of the brand.
 
 ### States

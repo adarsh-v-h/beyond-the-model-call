@@ -54,7 +54,17 @@ export function Review() {
       </AdminPage>
     );
   }
-  if (!doc) return <AdminPage>{null}</AdminPage>;
+  if (!doc) {
+    return (
+      <AdminPage>
+        <span className="waiting" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </span>
+      </AdminPage>
+    );
+  }
 
   const shown = page ?? doc.pieces[0]?.page_no ?? 1;
   const choiceOf = (piece: Piece) => choices[piece.id] ?? DEFAULT_CHOICE;
@@ -106,6 +116,7 @@ export function Review() {
     });
 
   const pending = doc.status === "pending";
+  const approved = doc.status === "approved";
 
   return (
     <AdminPage>
@@ -120,21 +131,23 @@ export function Review() {
         <div className="split-sticky stack">
           {doc.pages > 0 && (
             <>
-              <fieldset className="segmented page-picker">
-                <legend className="visually-hidden">Page</legend>
-                {Array.from({ length: doc.pages }, (_, i) => i + 1).map((n) => (
-                  <label key={n}>
-                    <input
-                      type="radio"
-                      className="visually-hidden"
-                      name="page"
-                      value={n}
-                      checked={shown === n}
-                      onChange={() => setPage(n)}
-                    />
-                    {n}
-                  </label>
-                ))}
+              <fieldset className="page-picker">
+                <legend className="label">Page</legend>
+                <div className="segmented">
+                  {Array.from({ length: doc.pages }, (_, i) => i + 1).map((n) => (
+                    <label key={n}>
+                      <input
+                        type="radio"
+                        className="visually-hidden"
+                        name="page"
+                        value={n}
+                        checked={shown === n}
+                        onChange={() => setPage(n)}
+                      />
+                      {n}
+                    </label>
+                  ))}
+                </div>
               </fieldset>
               <div className="frame">
                 <img src={pageUrl(id, shown)} alt={`Page ${shown} of ${doc.title}`} />
@@ -158,68 +171,72 @@ export function Review() {
                 onActivate={() => piece.page_no !== null && setPage(piece.page_no)}
               />
             ) : (
-              <ReadOnlyPiece key={piece.id} index={i + 1} piece={piece} />
+              <ReadOnlyPiece
+                key={piece.id}
+                index={i + 1}
+                piece={piece}
+                documentStatus={doc.status}
+              />
             ),
-          )}
-          {pending && (
-            <div className="stack admin-footer">
-              {blocked && <p className="hint">Fix the marked pieces before approving.</p>}
-              <div>
-                <button
-                  type="button"
-                  className="pill"
-                  disabled={blocked || busy}
-                  onClick={() => void approve()}
-                >
-                  Approve
-                </button>
-              </div>
-            </div>
-          )}
-          {doc.status === "approved" && (
-            <div className="stack admin-footer">
-              {confirming ? (
-                <>
-                  <p>Students will stop getting answers from this document.</p>
-                  <div className="piece-actions">
-                    <button
-                      type="button"
-                      className="pill"
-                      disabled={busy}
-                      onClick={() => void withdraw()}
-                    >
-                      Confirm withdraw
-                    </button>
-                    <button
-                      type="button"
-                      className="pill pill-quiet"
-                      onClick={() => setConfirming(false)}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div>
-                  <button
-                    type="button"
-                    className="pill pill-secondary"
-                    onClick={() => setConfirming(true)}
-                  >
-                    Withdraw
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-          {notice && <p role="status">{notice}</p>}
-          {failure && (
-            <p className="error" role="alert">
-              {failure}
-            </p>
           )}
         </div>
       </div>
+      {(pending || approved || notice || failure) && (
+        <div className="approve-bar">
+          <div className="approve-bar-text">
+            {pending && blocked && <p className="hint">Fix the marked pieces before approving.</p>}
+            {approved && confirming && (
+              <p>Students will stop getting answers from this document.</p>
+            )}
+            {notice && <p role="status">{notice}</p>}
+            {failure && (
+              <p className="error" role="alert">
+                {failure}
+              </p>
+            )}
+          </div>
+          <div className="piece-actions">
+            {pending && (
+              <button
+                type="button"
+                className="pill"
+                disabled={blocked || busy}
+                onClick={() => void approve()}
+              >
+                Approve
+              </button>
+            )}
+            {approved && confirming && (
+              <>
+                <button
+                  type="button"
+                  className="pill"
+                  disabled={busy}
+                  onClick={() => void withdraw()}
+                >
+                  Confirm withdraw
+                </button>
+                <button
+                  type="button"
+                  className="pill pill-quiet"
+                  onClick={() => setConfirming(false)}
+                >
+                  Cancel
+                </button>
+              </>
+            )}
+            {approved && !confirming && (
+              <button
+                type="button"
+                className="pill pill-secondary"
+                onClick={() => setConfirming(true)}
+              >
+                Withdraw
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </AdminPage>
   );
 }
