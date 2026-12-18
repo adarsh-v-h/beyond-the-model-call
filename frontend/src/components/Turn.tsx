@@ -1,5 +1,7 @@
 import { AlertCircle, Check, FileText, Flag, Info } from "lucide-react";
 import { useState } from "react";
+import { Waiting } from "./Waiting";
+import { audienceLine } from "./audience";
 import { ApiError, reportAnswer, type Profile, type Source } from "../api/client";
 
 export type Answer =
@@ -74,11 +76,7 @@ function AnswerView({ answer }: { answer: Answer }) {
           (answer.text ? (
             <span className="caret" aria-hidden="true" />
           ) : (
-            <span className="waiting" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </span>
+            <Waiting />
           ))}
       </p>
       {answer.status === "done" && (answer.sources.length > 0 || answer.answerId !== null) && (
@@ -105,7 +103,7 @@ export function Turn({ turn, previous }: { turn: TurnData; previous?: Profile })
     <>
       <div className="msg msg-student">
         <p>{turn.question}</p>
-        {changed && <p className="msg-note">{`Scheme ${scheme}, semester ${semester}, ${branch}`}</p>}
+        {changed && <p className="msg-note">{audienceLine(turn.profile)}</p>}
       </div>
       <AnswerView answer={turn.answer} />
     </>

@@ -1,14 +1,14 @@
 import { FileText } from "lucide-react";
 import { Link } from "react-router";
 import { Nav } from "../components/Nav";
-import { MAIN_ID, PageStart } from "../components/PageStart";
+import { Main, PageStart } from "../components/PageStart";
 
 export function Landing() {
   return (
     <div className="shell">
       <PageStart />
       <Nav />
-      <main id={MAIN_ID} tabIndex={-1} className="shell-main page">
+      <Main className="shell-main page">
         <section className="hero">
           <div className="hero-text stack">
             <h1>Exam answers, straight from the circular.</h1>
@@ -47,7 +47,7 @@ export function Landing() {
             <p className="soft">No guessed dates or fees. It sends you to the exam section.</p>
           </article>
         </section>
-      </main>
+      </Main>
       <footer className="page site-footer soft">
         <p>College project. Not an official exam service.</p>
         <Link to="/admin">Admin</Link>

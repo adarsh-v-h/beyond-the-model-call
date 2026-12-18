@@ -4,7 +4,7 @@ import { ask, type AskEvent, type Options, type Profile } from "../api/client";
 import { ChoicesError } from "../components/ChoicesError";
 import { Nav } from "../components/Nav";
 import { useOptions } from "../components/options";
-import { MAIN_ID, PageStart } from "../components/PageStart";
+import { Main, PageStart } from "../components/PageStart";
 import { ProfileLine } from "../components/ProfileLine";
 import {
   ProfileFields,
@@ -128,7 +128,7 @@ export function Chat() {
     <div className="shell shell-chat">
       <PageStart title="Ask" />
       <Nav />
-      <main id={MAIN_ID} tabIndex={-1} className="shell-main">
+      <Main className="shell-main">
         <div className="page page-narrow">
           {turns.length === 0 && (
             <div className="chat-intro stack">
@@ -143,7 +143,7 @@ export function Chat() {
           </div>
           <div ref={end} />
         </div>
-      </main>
+      </Main>
       <footer className="page page-narrow chat-footer stack">
         {turns.length === 0 || changing || incomplete ? (
           <ProfileFields
