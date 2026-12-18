@@ -4,7 +4,6 @@ from datetime import datetime, time
 from psycopg import Connection
 
 from app.adapters.ports import Embedder
-from app.audience import ALL
 from app.config import INDIA, Config
 from app.documents.errors import DocumentError, Problem
 
@@ -56,12 +55,7 @@ def _check_editable(conn: Connection, piece_id: int) -> None:
         raise DocumentError(Problem.CONFLICT, "only pending pieces can be edited")
 
 
-def _check_labels(conn: Connection, branch: str | None, category: str | None) -> None:
-    if (
-        branch not in (None, ALL)
-        and not conn.execute("select 1 from branches where code = %s", (branch,)).fetchone()
-    ):
-        raise DocumentError(Problem.INVALID, "unknown branch")
+def _check_category(conn: Connection, category: str | None) -> None:
     if (
         category is not None
         and not conn.execute("select 1 from categories where name = %s", (category,)).fetchone()
@@ -73,7 +67,7 @@ def edit_piece(
     conn: Connection, embedder: Embedder, config: Config, piece_id: int, values: dict[str, object]
 ) -> dict:
     _check_editable(conn, piece_id)
-    _check_labels(conn, values.get("branch"), values.get("category"))
+    _check_category(conn, values.get("category"))
     changes = dict(values)
     if changes.get("valid_until") is not None:
         changes["valid_until"] = datetime.combine(changes["valid_until"], END_OF_DAY_INDIA)

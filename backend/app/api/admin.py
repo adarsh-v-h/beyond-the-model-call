@@ -9,8 +9,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.adapters.ports import UnsupportedFile
-from app.audience import ALL
-from app.config import Config
+from app.api.audience import check_audience
 from app.documents import review
 from app.documents.approve import Action, ApproveResult, approve, withdraw
 from app.documents.errors import DocumentError, Problem
@@ -83,23 +82,6 @@ def _problems_as_http() -> Iterator[None]:
         raise HTTPException(PROBLEM_STATUS[error.problem], error.detail) from error
 
 
-def _invalid(field: str, message: str, value: object) -> RequestValidationError:
-    return RequestValidationError(
-        [{"type": "value_error", "loc": ("body", field), "msg": message, "input": value}]
-    )
-
-
-def _check_audience(config: Config, scheme: str | None, semester: str | None) -> None:
-    if scheme is not None and scheme != ALL and scheme not in config.schemes:
-        raise _invalid("scheme", "unknown scheme", scheme)
-    if (
-        semester is not None
-        and semester != ALL
-        and not (semester.isdigit() and int(semester) in config.semesters)
-    ):
-        raise _invalid("semester", "unknown semester", semester)
-
-
 def _result(result: ApproveResult) -> dict:
     return {"invalidated": sorted(result.invalidated), "blocked": sorted(result.blocked)}
 
@@ -114,11 +96,18 @@ def upload(
     semester: Annotated[str, Form()],
 ) -> dict:
     config = request.app.state.config
-    _check_audience(config, scheme, semester)
+    check_audience(request, scheme, semester, None, allow_all=True)
     data = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
-        raise _invalid(
-            "file", f"file is larger than {MAX_UPLOAD_BYTES // BYTES_PER_MB} MB", file.filename
+        raise RequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("body", "file"),
+                    "msg": f"file is larger than {MAX_UPLOAD_BYTES // BYTES_PER_MB} MB",
+                    "input": file.filename,
+                }
+            ]
         )
     with request.app.state.pool.connection() as conn:
         try:
@@ -186,13 +175,12 @@ def get_page(request: Request, document_id: int, number: int) -> Response:
 @router.patch("/chunks/{chunk_id}")
 @_problems_as_http()
 def edit_piece(request: Request, chunk_id: int, edit: PieceEdit) -> dict:
-    config = request.app.state.config
-    _check_audience(config, edit.scheme, edit.semester)
+    check_audience(request, edit.scheme, edit.semester, edit.branch, allow_all=True)
     with request.app.state.pool.connection() as conn:
         piece = review.edit_piece(
             conn,
             request.app.state.parts.embedder,
-            config,
+            request.app.state.config,
             chunk_id,
             edit.model_dump(exclude_unset=True),
         )
@@ -247,6 +235,8 @@ def list_answers(request: Request, reported: bool = False) -> list[dict]:
 
 @router.patch("/answers/{answer_id}")
 def edit_answer(request: Request, answer_id: int, edit: AnswerEdit) -> dict:
+    if edit.answer_text is not None and edit.is_valid is not None:
+        raise HTTPException(422, "send answer_text or is_valid, not both")
     with request.app.state.pool.connection() as conn:
         if conn.execute("select 1 from answers where id = %s", (answer_id,)).fetchone() is None:
             raise HTTPException(404, "answer not found")
