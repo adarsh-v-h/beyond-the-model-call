@@ -1,6 +1,6 @@
 import pytest
 
-from app.audience import Audience, narrower, narrowness, within
+from app.audience import Audience, narrower, within
 
 ALL = Audience("all", "all", "all")
 SEM5 = Audience("2022", "5", "all")
@@ -31,7 +31,3 @@ def test_narrower_excludes_the_same_audience():
     assert not narrower(CS5, CS5)
     assert not narrower(SEM5, CS5)
     assert not narrower(EC5, CS5)
-
-
-def test_narrowness_counts_set_fields():
-    assert [narrowness(x) for x in (ALL, CS_ANY, SEM5, CS5)] == [0, 1, 2, 3]

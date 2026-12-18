@@ -143,6 +143,7 @@ def test_nvidia_model_sends_reasoning_off_and_streams_content_only():
     assert sent["model"] == "primary-model"
     assert sent["stream"] is True
     assert sent["temperature"] == 0.2
+    assert sent["max_tokens"] == 1024
     assert sent["chat_template_kwargs"] == {"enable_thinking": False}
     assert sent["messages"] == [
         {"role": "system", "content": "rules"},
