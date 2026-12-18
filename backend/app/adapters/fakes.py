@@ -5,6 +5,8 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
+from app.adapters.ports import EMBEDDING_DIM
+
 
 class FakeClock:
     def __init__(self, start: datetime) -> None:
@@ -18,7 +20,7 @@ class FakeClock:
 
 
 class FakeEmbedder:
-    dim = 384
+    dim = EMBEDDING_DIM
     model_name = "fake-embedder"
 
     def _embed(self, text: str) -> np.ndarray:

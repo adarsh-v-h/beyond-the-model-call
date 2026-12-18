@@ -3,11 +3,13 @@ from pathlib import Path
 import numpy as np
 from fastembed import TextEmbedding
 
+from app.adapters.ports import EMBEDDING_DIM
+
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
 
 class FastEmbedEmbedder:
-    dim = 384
+    dim = EMBEDDING_DIM
 
     def __init__(self, model_name: str, cache_dir: Path) -> None:
         self.model_name = model_name

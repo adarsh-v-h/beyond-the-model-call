@@ -4,6 +4,8 @@ from typing import Protocol
 
 import numpy as np
 
+EMBEDDING_DIM = 384
+
 
 class ModelError(Exception):
     pass
