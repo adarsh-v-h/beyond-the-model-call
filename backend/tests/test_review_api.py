@@ -121,3 +121,25 @@ def test_withdraw_through_the_api(client):
     r = client.post(f"/api/admin/documents/{doc_id}/withdraw")
     assert (r.status_code, r.json()) == (409, {"detail": "document is not approved"})
     assert client.get(f"/api/admin/documents/{doc_id}").json()["status"] == "withdrawn"
+
+
+def test_matches_are_the_closest_three_for_each_piece(client):
+    words = "phones and smart watches are banned in the examination hall during every paper"
+    ids = []
+    for extra in ("", " one", " one two", " one two three"):
+        doc_id, pieces = upload(client, lines=[words + extra], title="Ban")
+        label(client, pieces[0]["id"])
+        body = {"actions": [{"chunk_id": pieces[0]["id"], "action": "add", "target_id": None}]}
+        assert client.post(f"/api/admin/documents/{doc_id}/approve", json=body).status_code == 200
+        ids.append(pieces[0]["id"])
+    doc_id, _ = upload(client, lines=[words], title="Ban")
+    (piece,) = client.get(f"/api/admin/documents/{doc_id}").json()["pieces"]
+    found = piece["matches"]
+    assert [m["id"] for m in found] == ids[:3]
+    assert [m["similarity"] for m in found] == sorted(
+        (m["similarity"] for m in found), reverse=True
+    )
+    assert found[0]["similarity"] == 1.0
+
+    edited = label(client, piece["id"], text="The canteen opens at noon on weekdays only.").json()
+    assert all(m["id"] not in ids for m in edited["matches"])

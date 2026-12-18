@@ -4,7 +4,8 @@ import pytest
 from app.adapters.fakes import FakeEmbedder
 from app.audience import Audience
 from app.config import load_config
-from app.documents.approve import Action, ApprovalError, ApproveResult, approve, withdraw
+from app.documents.approve import Action, ApproveResult, approve, withdraw
+from app.documents.errors import DocumentError, Problem
 
 EMB = FakeEmbedder()
 SEM5 = Audience("2022", "5", "all")
@@ -182,23 +183,30 @@ def test_a_wider_piece_leaves_narrower_answers_alone(conn, config):
     assert is_valid(conn, narrow) is True
 
 
-def refused(conn, config, doc, actions, status, detail):
-    with pytest.raises(ApprovalError) as error:
+def refused(conn, config, doc, actions, problem, detail):
+    with pytest.raises(DocumentError) as error:
         approve(conn, EMB, config, doc, actions)
-    assert (error.value.status, error.value.detail) == (status, detail)
+    assert (error.value.problem, error.value.detail) == (problem, detail)
 
 
 def test_every_pending_piece_needs_one_action(conn, config):
     doc = make_doc(conn)
     a = make_chunk(conn, doc, "One.", SEM5)
     b = make_chunk(conn, doc, "Two.", SEM5)
-    refused(conn, config, doc, [Action(a, "add")], 422, "every pending piece needs one action")
+    refused(
+        conn,
+        config,
+        doc,
+        [Action(a, "add")],
+        Problem.INVALID,
+        "every pending piece needs one action",
+    )
     refused(
         conn,
         config,
         doc,
         [Action(a, "add"), Action(a, "skip"), Action(b, "add")],
-        422,
+        Problem.INVALID,
         "every pending piece needs one action",
     )
     other = make_chunk(conn, make_doc(conn), "Three.", SEM5)
@@ -207,7 +215,7 @@ def test_every_pending_piece_needs_one_action(conn, config):
         config,
         doc,
         [Action(a, "add"), Action(b, "add"), Action(other, "add")],
-        422,
+        Problem.INVALID,
         "every pending piece needs one action",
     )
     assert status_of(conn, "chunks", a) == "pending"
@@ -219,7 +227,14 @@ def test_missing_labels_are_refused_unless_skipped(conn, config, column):
     doc = make_doc(conn)
     piece = make_chunk(conn, doc, "Report at 9 am.", CS5)
     conn.execute(f"update chunks set {column} = null where id = %s", (piece,))
-    refused(conn, config, doc, [Action(piece, "add")], 422, f"piece {piece} has missing labels")
+    refused(
+        conn,
+        config,
+        doc,
+        [Action(piece, "add")],
+        Problem.INVALID,
+        f"piece {piece} has missing labels",
+    )
     approve(conn, EMB, config, doc, [Action(piece, "skip")])
     assert status_of(conn, "chunks", piece) == "withdrawn"
 
@@ -237,7 +252,7 @@ def test_replace_needs_an_approved_target_of_another_document(conn, config):
                 config,
                 doc,
                 [Action(piece, kind, target), Action(sibling, "skip")],
-                422,
+                Problem.INVALID,
                 f"piece {piece} needs an approved target",
             )
 
@@ -252,7 +267,7 @@ def test_add_or_skip_with_a_target_is_refused(conn, config):
             config,
             doc,
             [Action(piece, kind, target)],
-            422,
+            Problem.INVALID,
             f"piece {piece} must not have a target",
         )
 
@@ -266,7 +281,7 @@ def test_a_piece_wider_than_its_target_is_refused(conn, config):
         config,
         doc,
         [Action(piece, "replace", target)],
-        422,
+        Problem.INVALID,
         f"piece {piece} is wider than its target",
     )
     ec_target = make_chunk(conn, make_doc(conn, "approved"), "EC rule.", EC5, "approved")
@@ -277,15 +292,15 @@ def test_a_piece_wider_than_its_target_is_refused(conn, config):
         config,
         cs_doc,
         [Action(cs_piece, "replace", ec_target)],
-        422,
+        Problem.INVALID,
         f"piece {cs_piece} is wider than its target",
     )
 
 
 def test_only_pending_documents_and_known_ones(conn, config):
     done = make_doc(conn, "approved")
-    refused(conn, config, done, [], 409, "document is not pending")
-    refused(conn, config, 999999, [], 404, "document not found")
+    refused(conn, config, done, [], Problem.CONFLICT, "document is not pending")
+    refused(conn, config, 999999, [], Problem.NOT_FOUND, "document not found")
 
 
 def test_withdraw_reopens_the_wider_piece_and_invalidates_answers(conn, config):
@@ -304,9 +319,80 @@ def test_withdraw_reopens_the_wider_piece_and_invalidates_answers(conn, config):
 
 
 def test_withdraw_only_an_approved_document(conn):
-    with pytest.raises(ApprovalError) as error:
+    with pytest.raises(DocumentError) as error:
         withdraw(conn, make_doc(conn, "pending"))
-    assert (error.value.status, error.value.detail) == (409, "document is not approved")
-    with pytest.raises(ApprovalError) as error:
+    assert (error.value.problem, error.value.detail) == (
+        Problem.CONFLICT,
+        "document is not approved",
+    )
+    with pytest.raises(DocumentError) as error:
         withdraw(conn, 999999)
-    assert error.value.status == 404
+    assert error.value.problem == Problem.NOT_FOUND
+
+
+def replaced_chain(conn, config, *texts, audience=SEM5):
+    docs, pieces = [], []
+    for text in texts:
+        doc = make_doc(conn)
+        piece = make_chunk(conn, doc, text, audience)
+        action = Action(piece, "replace", pieces[-1]) if pieces else Action(piece, "add")
+        approve(conn, EMB, config, doc, [action])
+        docs.append(doc)
+        pieces.append(piece)
+    return docs, pieces
+
+
+def statuses(conn, pieces):
+    return [status_of(conn, "chunks", piece) for piece in pieces]
+
+
+@pytest.mark.parametrize("kind", ["replace", "update"])
+def test_withdraw_brings_back_the_piece_it_replaced(conn, config, kind):
+    old = make_chunk(conn, make_doc(conn, "approved"), "Submit by 5 January.", SEM5, "approved")
+    doc = make_doc(conn)
+    new = make_chunk(conn, doc, "Submit by 10 January.", SEM5)
+    approve(conn, EMB, config, doc, [Action(new, kind, old)])
+    assert statuses(conn, [old, new]) == ["replaced", "approved"]
+    withdraw(conn, doc)
+    assert statuses(conn, [old, new]) == ["approved", "withdrawn"]
+
+
+def test_withdraw_brings_back_only_the_last_version(conn, config):
+    docs, pieces = replaced_chain(conn, config, "Fee Rs 100.", "Fee Rs 200.", "Fee Rs 300.")
+    withdraw(conn, docs[2])
+    assert statuses(conn, pieces) == ["replaced", "approved", "withdrawn"]
+    withdraw(conn, docs[1])
+    assert statuses(conn, pieces) == ["approved", "withdrawn", "withdrawn"]
+
+
+def test_a_withdrawn_middle_version_never_comes_back(conn, config):
+    docs, pieces = replaced_chain(conn, config, "Fee Rs 100.", "Fee Rs 200.", "Fee Rs 300.")
+    withdraw(conn, docs[1])
+    assert statuses(conn, pieces) == ["replaced", "withdrawn", "approved"]
+    withdraw(conn, docs[2])
+    assert statuses(conn, pieces) == ["approved", "withdrawn", "withdrawn"]
+
+
+def test_a_withdrawn_first_version_never_comes_back(conn, config):
+    docs, pieces = replaced_chain(conn, config, "Fee Rs 100.", "Fee Rs 200.")
+    withdraw(conn, docs[0])
+    assert statuses(conn, pieces) == ["withdrawn", "approved"]
+    withdraw(conn, docs[1])
+    assert statuses(conn, pieces) == ["withdrawn", "withdrawn"]
+
+
+def test_a_new_version_of_a_narrower_piece_still_hides_the_wider_one(conn, config):
+    wide = make_chunk(conn, make_doc(conn, "approved"), "Submit by 5 January.", SEM5, "approved")
+    answer = make_answer(conn, SEM5, "project deadline", sources=[wide])
+    first_doc = make_doc(conn)
+    first = make_chunk(conn, first_doc, "CS submit by 10 January.", CS5)
+    approve(conn, EMB, config, first_doc, [Action(first, "replace", wide)])
+    second_doc = make_doc(conn)
+    second = make_chunk(conn, second_doc, "CS submit by 15 January.", CS5)
+    result = approve(conn, EMB, config, second_doc, [Action(second, "replace", first)])
+    assert (wide, second) in overrides(conn)
+    assert (answer, second) in blocks(conn)
+    assert answer in result.blocked
+    withdraw(conn, second_doc)
+    assert statuses(conn, [wide, first, second]) == ["approved", "approved", "withdrawn"]
+    assert overrides(conn) == {(wide, first)}
