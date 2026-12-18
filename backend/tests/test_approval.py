@@ -330,55 +330,19 @@ def test_withdraw_only_an_approved_document(conn):
     assert error.value.problem == Problem.NOT_FOUND
 
 
-def replaced_chain(conn, config, *texts, audience=SEM5):
-    docs, pieces = [], []
-    for text in texts:
-        doc = make_doc(conn)
-        piece = make_chunk(conn, doc, text, audience)
-        action = Action(piece, "replace", pieces[-1]) if pieces else Action(piece, "add")
-        approve(conn, EMB, config, doc, [action])
-        docs.append(doc)
-        pieces.append(piece)
-    return docs, pieces
-
-
 def statuses(conn, pieces):
     return [status_of(conn, "chunks", piece) for piece in pieces]
 
 
 @pytest.mark.parametrize("kind", ["replace", "update"])
-def test_withdraw_brings_back_the_piece_it_replaced(conn, config, kind):
+def test_withdraw_leaves_a_replaced_piece_retired(conn, config, kind):
     old = make_chunk(conn, make_doc(conn, "approved"), "Submit by 5 January.", SEM5, "approved")
     doc = make_doc(conn)
     new = make_chunk(conn, doc, "Submit by 10 January.", SEM5)
     approve(conn, EMB, config, doc, [Action(new, kind, old)])
     assert statuses(conn, [old, new]) == ["replaced", "approved"]
     withdraw(conn, doc)
-    assert statuses(conn, [old, new]) == ["approved", "withdrawn"]
-
-
-def test_withdraw_brings_back_only_the_last_version(conn, config):
-    docs, pieces = replaced_chain(conn, config, "Fee Rs 100.", "Fee Rs 200.", "Fee Rs 300.")
-    withdraw(conn, docs[2])
-    assert statuses(conn, pieces) == ["replaced", "approved", "withdrawn"]
-    withdraw(conn, docs[1])
-    assert statuses(conn, pieces) == ["approved", "withdrawn", "withdrawn"]
-
-
-def test_a_withdrawn_middle_version_never_comes_back(conn, config):
-    docs, pieces = replaced_chain(conn, config, "Fee Rs 100.", "Fee Rs 200.", "Fee Rs 300.")
-    withdraw(conn, docs[1])
-    assert statuses(conn, pieces) == ["replaced", "withdrawn", "approved"]
-    withdraw(conn, docs[2])
-    assert statuses(conn, pieces) == ["approved", "withdrawn", "withdrawn"]
-
-
-def test_a_withdrawn_first_version_never_comes_back(conn, config):
-    docs, pieces = replaced_chain(conn, config, "Fee Rs 100.", "Fee Rs 200.")
-    withdraw(conn, docs[0])
-    assert statuses(conn, pieces) == ["withdrawn", "approved"]
-    withdraw(conn, docs[1])
-    assert statuses(conn, pieces) == ["withdrawn", "withdrawn"]
+    assert statuses(conn, [old, new]) == ["replaced", "withdrawn"]
 
 
 def test_a_new_version_of_a_narrower_piece_still_hides_the_wider_one(conn, config):
@@ -394,21 +358,5 @@ def test_a_new_version_of_a_narrower_piece_still_hides_the_wider_one(conn, confi
     assert (answer, second) in blocks(conn)
     assert answer in result.blocked
     withdraw(conn, second_doc)
-    assert statuses(conn, [wide, first, second]) == ["approved", "approved", "withdrawn"]
-    assert overrides(conn) == {(wide, first)}
-
-
-def test_a_piece_that_came_back_can_be_replaced_again(conn, config):
-    old = make_chunk(conn, make_doc(conn, "approved"), "Submit by 5 January.", SEM5, "approved")
-    doc = make_doc(conn)
-    new = make_chunk(conn, doc, "Submit by 10 January.", SEM5)
-    approve(conn, EMB, config, doc, [Action(new, "replace", old)])
-    withdraw(conn, doc)
-    link = conn.execute("select replaced_by from chunks where id = %s", (old,)).fetchone()
-    assert link == (None,)
-    again_doc = make_doc(conn)
-    again = make_chunk(conn, again_doc, "Submit by 12 January.", SEM5)
-    approve(conn, EMB, config, again_doc, [Action(again, "replace", old)])
-    assert statuses(conn, [old, new, again]) == ["replaced", "withdrawn", "approved"]
-    withdraw(conn, again_doc)
-    assert statuses(conn, [old, new, again]) == ["approved", "withdrawn", "withdrawn"]
+    assert statuses(conn, [wide, first, second]) == ["approved", "replaced", "withdrawn"]
+    assert (wide, second) not in overrides(conn)

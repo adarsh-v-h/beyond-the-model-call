@@ -23,7 +23,6 @@ TABLES = {
         "embedding_model",
         "valid_until",
         "status",
-        "replaced_by",
     },
     "answers": {
         "id",
