@@ -230,6 +230,15 @@ def list_unanswered(request: Request) -> list[dict]:
     return [dict(zip(keys, row, strict=True)) for row in rows]
 
 
+@router.delete("/unanswered/{question_id}", status_code=204)
+def remove_unanswered(request: Request, question_id: int) -> None:
+    with request.app.state.pool.connection() as conn:
+        removed = conn.execute("delete from unanswered where id = %s", (question_id,)).rowcount
+        conn.commit()
+    if not removed:
+        raise HTTPException(404, "question not found")
+
+
 @router.get("/answers")
 def list_answers(request: Request, reported: bool = False) -> list[dict]:
     query = (
