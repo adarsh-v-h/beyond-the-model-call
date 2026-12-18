@@ -1,0 +1,66 @@
+:root {
+  color-scheme: light;
+
+  --bg: #f6f3ed;
+  --card: #fffdf9;
+  --ink: #171512;
+  --ink-hover: #39342d;
+  --soft: #625d55;
+  --line: #ddd7cc;
+  --field: #857e73;
+  --red: #d0201f;
+
+  --font-text: system-ui, sans-serif;
+  --font-dots: Doto, monospace;
+
+  --text-xs: 0.8125rem;
+  --text-s: 0.875rem;
+  --text-m: 1rem;
+  --text-body: 1.0625rem;
+  --text-l: clamp(1.1875rem, 1.15rem + 0.2vw, 1.25rem);
+  --text-xl: clamp(1.5rem, 1.2rem + 1.2vw, 2.1rem);
+  --text-2xl: clamp(1.9rem, 1.4rem + 2vw, 2.75rem);
+  --text-3xl: clamp(2.6rem, 1.4rem + 5vw, 5.25rem);
+  --text-dots-s: 1.5rem;
+  --text-dots-m: 2.25rem;
+  --text-dots-l: clamp(5rem, 2.5rem + 9.5vw, 11rem);
+
+  --leading-body: 1.5;
+  --leading-heading: 1.06;
+  --tracking-heading: -0.03em;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+  --space-card: clamp(1.5rem, 1rem + 2vw, 2.5rem);
+
+  --radius-s: 0.5rem;
+  --radius-m: 0.875rem;
+  --radius-l: 1.25rem;
+  --radius-xl: 1.75rem;
+  --radius-pill: 99px;
+
+  --target: 44px;
+  --control: 48px;
+  --control-l: 56px;
+
+  --page-wide: 70rem;
+  --page-narrow: 52rem;
+  --page-gutter: 1.25rem;
+  --measure: 38rem;
+
+  --shadow-raised: 0 1px 2px rgb(23 21 18 / 0.08), 0 4px 12px rgb(23 21 18 / 0.06);
+
+  --dur-fast: 120ms;
+  --dur: 180ms;
+  --dur-slow: 900ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --focus-ring: 3px solid var(--red);
+  --focus-offset: 3px;
+}
