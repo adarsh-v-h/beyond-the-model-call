@@ -6,12 +6,12 @@ from pathlib import Path
 
 from app.asking.retrieve import search
 from app.audience import Audience
+from app.config import load_config
 from app.db import open_pool
 from app.parts import build_parts
 from app.settings import Settings
 
 THRESHOLDS = [round(0.40 + 0.05 * step, 2) for step in range(9)]
-RANKS = (1, 3, 10)
 KEEP_TARGET = 0.95
 
 
@@ -42,19 +42,23 @@ def _found_rank(row: Row, ranked: list[tuple[str, float]]) -> int | None:
     return next((k for k, (text, _) in enumerate(ranked, start=1) if needle in _flat(text)), None)
 
 
-def score(rows: list[Row], results: list[list[tuple[str, float]]]) -> dict:
+def report_ranks(top_k: int) -> tuple[int, ...]:
+    return tuple(sorted({rank for rank in (1, 3, top_k) if rank <= top_k}))
+
+
+def score(rows: list[Row], results: list[list[tuple[str, float]]], ranks: tuple[int, ...]) -> dict:
     on = [(row, ranked) for row, ranked in zip(rows, results, strict=True) if row.expected]
     off = [ranked for row, ranked in zip(rows, results, strict=True) if not row.expected]
-    ranks = [_found_rank(row, ranked) for row, ranked in on]
+    found = [_found_rank(row, ranked) for row, ranked in on]
     found_scores = [
-        ranked[rank - 1][1] if rank else None for (_, ranked), rank in zip(on, ranks, strict=True)
+        ranked[rank - 1][1] if rank else None for (_, ranked), rank in zip(on, found, strict=True)
     ]
     best_off = [ranked[0][1] for ranked in off if ranked]
     return {
         "on_topic": len(on),
         "off_topic": len(off),
         "hit_at": {
-            k: _share(sum(rank is not None and rank <= k for rank in ranks), len(on)) for k in RANKS
+            k: _share(sum(rank is not None and rank <= k for rank in found), len(on)) for k in ranks
         },
         "thresholds": {
             t: {
@@ -77,15 +81,16 @@ def main() -> None:
     args = parser.parse_args()
     rows = read_rows(args.file)
     settings = Settings()
+    top_k = load_config().top_k
     embedder = build_parts(settings, fake=False).embedder
     results = []
     with open_pool(settings, settings.db_name) as pool, pool.connection() as conn:
         for row in rows:
             vector = embedder.embed_query(row.question)
             student = Audience(row.scheme, row.semester, row.branch)
-            hits = search(conn, vector, student, embedder.model_name, 10)
+            hits = search(conn, vector, student, embedder.model_name, top_k)
             results.append([(hit.text, hit.score) for hit in hits])
-    report = score(rows, results)
+    report = score(rows, results, report_ranks(top_k))
     print(f"on-topic rows {report['on_topic']}, off-topic rows {report['off_topic']}")
     for k, share in report["hit_at"].items():
         print(f"found in top {k}: {share:.3f}")
