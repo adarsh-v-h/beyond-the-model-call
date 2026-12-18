@@ -90,6 +90,23 @@ describe("restoring a withdrawn document", () => {
     expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
   });
 
+  it("asks again for an action on a piece that is close to an approved one", async () => {
+    const close = { ...PENDING, pieces: PENDING.pieces.map((piece) => ({ ...piece, branch: "CS" })) };
+    routeFetch({
+      [`GET ${DOCUMENT}`]: [json(withdrawn()), json(close)],
+      [`POST ${DOCUMENT}/restore`]: json({ pieces: 2 }),
+    });
+    renderAt("/admin/documents/9");
+    await userEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    const link = await screen.findByRole("link", { name: "1 piece to fix" });
+    expect(button("Approve").disabled).toBe(true);
+    expect(screen.getByRole("status").textContent).toBe(BACK);
+    const second = screen.getByRole("article", { name: "Piece 2" });
+    expect(within(second).getByText("Pick an action")).toBeTruthy();
+    await userEvent.click(link);
+    expect(document.activeElement).toBe(second);
+  });
+
   it("starts the new review without the old choices and unsaved text", async () => {
     routeFetch({
       [`GET ${DOCUMENT}`]: [json(ready()), json(approvedCopy()), json(withdrawn()), json(ready())],
@@ -150,22 +167,27 @@ describe("finishing an unanswered question", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("keeps the row when it fails and clears the error on the next try", async () => {
+  it("keeps the row when it fails and clears the error as soon as it is tried again", async () => {
+    const second = held(new Response(null, { status: 204 }));
     routeFetch({
       "GET /api/admin/answers?reported=true": json([]),
       "GET /api/admin/unanswered": json(ROWS),
       "DELETE /api/admin/unanswered/2": [
         json({ detail: "down" }, 500),
-        () => new Response(null, { status: 204 }),
+        second.reply,
       ],
     });
     renderAt("/admin/questions");
     await userEvent.click(await screen.findByRole("button", { name: "Done: Can I bring water?" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(NOT_REMOVED);
+    const section = screen.getByRole("heading", { level: 2, name: /^Unanswered/ }).closest("section")!;
+    expect((await within(section).findByRole("alert")).textContent).toBe(NOT_REMOVED);
     expect(screen.getByText("Can I bring water?")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: /^Unanswered\s*2$/ })).toBeTruthy();
     expect(button("Done: Can I bring water?").disabled).toBe(false);
     await userEvent.click(button("Done: Can I bring water?"));
+    expect(screen.queryByText(NOT_REMOVED)).toBeNull();
+    expect(screen.getByText("Can I bring water?")).toBeTruthy();
+    second.release();
     await waitFor(() => expect(screen.queryByText("Can I bring water?")).toBeNull());
     expect(screen.queryByText(NOT_REMOVED)).toBeNull();
   });

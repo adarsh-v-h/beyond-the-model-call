@@ -54,7 +54,7 @@ describe("the result of an approval", () => {
     });
     await userEvent.click(approve());
     await userEvent.click(await screen.findByRole("button", { name: "Withdraw" }));
-    expect(screen.queryByText("Approved.")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByText("Students will stop getting answers from this document.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Withdraw document" })).toBeTruthy();
   });
@@ -146,6 +146,14 @@ describe("a piece that is close to an approved one", () => {
     expect(within(piece(1)).queryByText("Pick an action")).toBeNull();
     expect(approve().disabled).toBe(true);
     expect(screen.getByRole("link", { name: "1 piece to fix" })).toBeTruthy();
+  });
+
+  it("marks the missing action like a missing label", async () => {
+    await open(review({ ...withMatches(0.95), branch: null }));
+    const label = within(piece(1)).getByText("Pick a branch");
+    const action = within(piece(1)).getByText("Pick an action");
+    expect(action.className).toBe(label.className);
+    expect(action.querySelector("svg")).toBeTruthy();
   });
 
   it.each([[[0.894]], [[0.75, 0.8]], [[]]])("starts on Add at %j", async (similarities) => {

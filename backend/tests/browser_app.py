@@ -18,7 +18,7 @@ REPLY = "The late fee is Rs 500.\nSource: 1"
 def build() -> FastAPI:
     settings = Settings()
     pool, _ = fresh_database(settings)
-    parts = replace(build_parts(settings, fake=True), answer_model=FakeAnswerModel([REPLY, REPLY]))
+    parts = replace(build_parts(settings, fake=True), answer_model=FakeAnswerModel([REPLY] * 4))
     with pool.connection() as conn:
         fill_sample_vectors(conn, parts.embedder)
         conn.commit()

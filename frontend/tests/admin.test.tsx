@@ -518,9 +518,10 @@ describe("questions view", () => {
     const table = await screen.findByRole("region", { name: /^Unanswered\s*1$/ });
     expect(table.getAttribute("aria-labelledby")).toBe(unansweredHead.id);
     const heads = within(table).getAllByRole("columnheader").map((h) => h.textContent);
-    expect(heads).toEqual(["Question", "Scheme", "Sem", "Branch", "Times asked"]);
+    expect(heads).toEqual(["Question", "Scheme", "Sem", "Branch", "Times asked", "Action"]);
     const cells = within(within(table).getAllByRole("row")[1]!).getAllByRole("cell");
-    expect(cells.map((c) => c.textContent)).toEqual(["Is there a dress code?", "2022", "5", "CS", "4"]);
+    expect(cells.slice(0, 5).map((c) => c.textContent)).toEqual(["Is there a dress code?", "2022", "5", "CS", "4"]);
+    expect(within(cells[5]!).getByRole("button", { name: "Done: Is there a dress code?" })).toBeTruthy();
   });
 
   it("marks an answer correct and reloads the list", async () => {
