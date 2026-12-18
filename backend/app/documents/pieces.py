@@ -35,6 +35,16 @@ def _is_heading(lines: list[str]) -> bool:
     return len(lines) == 1 and len(lines[0].split()) <= 8 and not lines[0].endswith((".", ":", ","))
 
 
+def _starts_section(lines: list[str], i: int) -> bool:
+    line = lines[i]
+    return (
+        0 < i < len(lines) - 1
+        and lines[i - 1].endswith((".", "?", "!"))
+        and len(line.split()) <= 8
+        and not line.endswith((".", ":", ",", ";", "?", "!"))
+    )
+
+
 def _pack(units: list[str], max_words: int, joiner: str) -> list[str]:
     packs: list[list[str]] = []
     count = 0
@@ -64,8 +74,14 @@ def split_text(title: str, text: str, max_words: int = 300) -> list[str]:
     for lines in _paragraphs(text):
         if _is_heading(lines):
             sections.append((lines[0], []))
-        else:
-            sections[-1][1].extend(_cut(" ".join(lines), max_words))
+            continue
+        start = 0
+        for i in range(1, len(lines)):
+            if _starts_section(lines, i):
+                sections[-1][1].extend(_cut(" ".join(lines[start:i]), max_words))
+                sections.append((lines[i], []))
+                start = i + 1
+        sections[-1][1].extend(_cut(" ".join(lines[start:]), max_words))
     pieces = []
     for heading, units in sections:
         top = f"{title}\n{heading}" if heading else title

@@ -83,7 +83,7 @@ Tests use a fake answer model. Real calls are made only for the final check, wit
 ## 5. When an admin uploads a document
 
 1. Extract the text: pypdfium2 for digital files, RapidOCR for scans. For tables with printed lines, OpenCV finds the cells, so each code stays under its semester.
-2. Split it into pieces. Each piece keeps the title, section heading and table header.
+2. Split it into pieces. Each piece keeps the title, section heading and table header. A piece holds at most 300 words; a longer section is cut at sentence ends. A short line on its own between blank lines is a heading. The PDF reader gives no blank lines, so a whole page arrives as one paragraph. Inside a paragraph, a line is also a heading when the line before it ends a sentence (".", "?" or "!"), it has at most 8 words, it does not end in punctuation, and more text follows it. Without this, a whole circular became one long piece and a single rule in it scored too low to be found: "I forgot my ID card, what can I show instead?" found the right circular only at 0.51, under the 0.55 cut-off.
 3. Suggest labels (section 6).
 4. The reviewer sees the page beside the text, corrects the labels and picks Replace, Update (merge) or Add. Nothing is live before approval.
 5. Update the cache (section 9).
