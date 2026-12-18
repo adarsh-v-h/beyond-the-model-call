@@ -187,7 +187,14 @@ def test_a_short_last_line_is_not_a_heading():
 
 
 def test_a_short_line_ending_with_punctuation_is_not_a_heading():
-    for line in ["Note:", "For example,", "Is this allowed?", "Done!", "Keep it short;"]:
+    for line in [
+        "Note:",
+        "For example,",
+        "Is this allowed?",
+        "Done!",
+        "Keep it short;",
+        "Read it twice.",
+    ]:
         text = f"Bring the hall ticket.\n{line}\nThe exam section checks it at the door."
         assert len(split_text("Notice", text)) == 1, line
 
@@ -208,4 +215,30 @@ def test_a_line_of_eight_words_after_a_question_mark_is_a_heading():
     assert split_text("Notice", text) == [
         "Notice\n\nWho may write?",
         "Notice\nThis line has exactly eight words in it\n\nAll registered students may write.",
+    ]
+
+
+def test_a_line_after_an_exclamation_is_a_heading():
+    text = "Stop writing!\nAfter the bell\nHand in the paper."
+    assert split_text("Notice", text) == [
+        "Notice\n\nStop writing!",
+        "Notice\nAfter the bell\n\nHand in the paper.",
+    ]
+
+
+def test_a_following_line_must_be_in_the_same_paragraph():
+    text = "Bring these to every paper.\nHall ticket\n\nPhones stay outside."
+    assert split_text("Notice", text) == [
+        "Notice\n\nBring these to every paper. Hall ticket\n\nPhones stay outside."
+    ]
+
+
+def test_a_long_section_under_a_line_heading_is_cut_and_repeats_the_heading():
+    text = "Read this first.\nLate entry\nOne two three. Four five six. Seven eight nine."
+    pieces = split_text("T", text, max_words=3)
+    assert pieces == [
+        "T\n\nRead this first.",
+        "T\nLate entry\n\nOne two three.",
+        "T\nLate entry\n\nFour five six.",
+        "T\nLate entry\n\nSeven eight nine.",
     ]
