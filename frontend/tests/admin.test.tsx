@@ -3,8 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { AppRoutes } from "../src/App";
-import { PENDING, approvedCopy, callsTo, jsonBody, routeFetch } from "./admin-helpers";
+import { PENDING, approvedCopy, callsTo, held, jsonBody, routeFetch } from "./admin-helpers";
 import { json } from "./helpers";
+
+const NO_CHOICES = "Could not load the choices. Reload the page.";
+const NO_RELOAD = "Could not load the new state. Reload the page.";
 
 function renderAt(path: string) {
   return render(
@@ -65,7 +68,13 @@ describe("documents view", () => {
       "GET /api/admin/documents": json([]),
     });
     renderAt("/admin");
-    expect(await screen.findByText("Could not load the choices. Reload the page.")).toBeTruthy();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(NO_CHOICES);
+    expect(alert.classList.contains("error")).toBe(true);
+    expect(alert.querySelector("svg")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Documents" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Upload" })).toBeTruthy();
+    expect(await screen.findByText("No documents yet.")).toBeTruthy();
   });
 
   it("says when there are no documents", async () => {
@@ -73,6 +82,7 @@ describe("documents view", () => {
     renderAt("/admin");
     await screen.findByText("No documents yet.");
     expect(screen.queryByRole("region", { name: "Uploaded documents" })).toBeNull();
+    expect(screen.queryByText(NO_CHOICES)).toBeNull();
   });
 
   it("points to the first missing field instead of uploading", async () => {
@@ -275,11 +285,43 @@ describe("review view", () => {
     renderAt("/admin/documents/9");
     await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" });
     await userEvent.click(screen.getByRole("button", { name: "Approve" }));
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "Could not load the new state. Reload the page.",
-    );
+    expect((await screen.findByRole("alert")).textContent).toContain(NO_RELOAD);
     expect(screen.getByRole("status").textContent).toMatch(/^Approved\./);
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(callsTo(fetchMock, "POST", "/api/admin/documents/9/approve").length).toBe(1);
+  });
+
+  it("offers no second withdrawal when the reload after it fails", async () => {
+    routeFetch({
+      "GET /api/admin/documents/9": [json(approvedCopy()), json({ detail: "down" }, 500)],
+      "POST /api/admin/documents/9/withdraw": json({ invalidated: [], blocked: [] }),
+    });
+    renderAt("/admin/documents/9");
+    await userEvent.click(await screen.findByRole("button", { name: "Withdraw" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm withdraw" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(NO_RELOAD);
+    expect(screen.getByRole("status").textContent).toMatch(/^Withdrawn\./);
+    expect(screen.queryByRole("button", { name: /withdraw/i })).toBeNull();
+  });
+
+  it("sends an approval once and shows the result before the page is loaded again", async () => {
+    const ready = { ...PENDING, pieces: [PENDING.pieces[0]!] };
+    const approval = held(json({ invalidated: [3], blocked: [] }));
+    const reload = held(json(approvedCopy()));
+    const fetchMock = routeFetch({
+      "GET /api/admin/documents/9": [json(ready), reload.reply],
+      "POST /api/admin/documents/9/approve": approval.reply,
+    });
+    renderAt("/admin/documents/9");
+    const approve = (await screen.findByRole("button", { name: "Approve" })) as HTMLButtonElement;
+    await userEvent.click(approve);
+    expect(approve.disabled).toBe(true);
+    await userEvent.click(approve);
+    approval.release();
+    expect((await screen.findByRole("status")).textContent).toMatch(/^Approved\./);
+    expect(screen.queryByRole("alert")).toBeNull();
+    reload.release();
+    await screen.findByRole("button", { name: "Withdraw" });
     expect(callsTo(fetchMock, "POST", "/api/admin/documents/9/approve").length).toBe(1);
   });
 
@@ -289,12 +331,15 @@ describe("review view", () => {
       "GET /api/admin/documents/9": json(PENDING),
     });
     renderAt("/admin/documents/9");
-    expect(await screen.findByText("Could not load the choices. Reload the page.")).toBeTruthy();
     expect(await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" })).toBeTruthy();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(NO_CHOICES);
+    expect(alert.querySelector("svg")).toBeTruthy();
+    expect(piece(1)).toBeTruthy();
   });
 
-  it("leaves out the audience of a skipped piece that was never labelled", async () => {
-    const skipped = { ...PENDING.pieces[0]!, branch: null, status: "withdrawn" };
+  it.each(["scheme", "semester", "branch"])("leaves out the audience of a skipped piece with no %s", async (label) => {
+    const skipped = { ...PENDING.pieces[0]!, [label]: null, status: "withdrawn" };
     routeFetch({
       "GET /api/admin/documents/9": json({ ...PENDING, status: "approved", pieces: [skipped] }),
     });
@@ -315,6 +360,7 @@ describe("review view", () => {
     await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" });
     await userEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect((await screen.findByRole("alert")).textContent).toContain("document is not pending");
+    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("asks before withdrawing an approved document", async () => {
