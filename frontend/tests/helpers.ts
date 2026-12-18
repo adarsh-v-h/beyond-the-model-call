@@ -7,6 +7,7 @@ export const OPTIONS = {
     { code: "CS", name: "Computer Science and Engineering" },
     { code: "EC", name: "Electronics and Communication Engineering" },
   ],
+  categories: ["Exam day", "Registration and fees", "Results"],
 };
 
 export function sseBody(chunks: string[]): ReadableStream<Uint8Array> {

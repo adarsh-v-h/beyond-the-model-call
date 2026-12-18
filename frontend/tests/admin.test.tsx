@@ -1,0 +1,432 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it } from "vitest";
+import { AppRoutes } from "../src/App";
+import { PENDING, approvedCopy, callsTo, jsonBody, routeFetch } from "./admin-helpers";
+import { json } from "./helpers";
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AppRoutes />
+    </MemoryRouter>,
+  );
+}
+
+const DOCUMENTS = [
+  {
+    id: 9,
+    title: "Revised exam day rules",
+    issued_on: "2026-12-01",
+    uploaded_at: "2026-12-18T04:00:00+00:00",
+    status: "pending",
+    pieces: 2,
+  },
+  {
+    id: 4,
+    title: "Fees circular",
+    issued_on: "2026-11-02",
+    uploaded_at: "2026-12-17T04:00:00+00:00",
+    status: "approved",
+    pieces: 6,
+  },
+];
+
+function piece(n: number) {
+  return screen.getByRole("article", { name: `Piece ${n}` });
+}
+
+function shownPage() {
+  return screen.getByRole("img", { name: /^Page \d of Revised exam day rules$/ });
+}
+
+describe("documents view", () => {
+  it("lists the documents with links and status words", async () => {
+    routeFetch({ "GET /api/admin/documents": json(DOCUMENTS) });
+    renderAt("/admin");
+    expect(screen.getByRole("heading", { level: 1, name: "Documents" })).toBeTruthy();
+    const table = await screen.findByRole("region", { name: "Uploaded documents" });
+    const link = within(table).getByRole("link", { name: "Revised exam day rules" });
+    expect(link.getAttribute("href")).toBe("/admin/documents/9");
+    const rows = within(table).getAllByRole("row");
+    expect(within(rows[1]!).getByText("Pending")).toBeTruthy();
+    expect(within(rows[1]!).getByText("2")).toBeTruthy();
+    expect(within(rows[2]!).getByText("Approved")).toBeTruthy();
+    expect(within(rows[2]!).getByText("2026-11-02")).toBeTruthy();
+    const nav = screen.getByRole("link", { name: "Documents" });
+    expect(nav.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Questions" }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("says when there are no documents", async () => {
+    routeFetch({ "GET /api/admin/documents": json([]) });
+    renderAt("/admin");
+    await screen.findByText("No documents yet.");
+    expect(screen.queryByRole("region", { name: "Uploaded documents" })).toBeNull();
+  });
+
+  it("points to the first missing field instead of uploading", async () => {
+    const fetchMock = routeFetch({ "GET /api/admin/documents": json([]) });
+    renderAt("/admin");
+    await screen.findByText("No documents yet.");
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    const file = screen.getByLabelText("File");
+    expect(document.activeElement).toBe(file);
+    expect(file.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("Pick a file")).toBeTruthy();
+
+    await userEvent.upload(file, new File(["%PDF"], "rules.pdf", { type: "application/pdf" }));
+    expect(screen.getByText("rules.pdf")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Title"));
+    expect(screen.getByText("Enter a title")).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("Title"), "Rules");
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Issued on"));
+    expect(screen.getByText("Pick the issue date")).toBeTruthy();
+    expect(callsTo(fetchMock, "POST", "/api/admin/documents").length).toBe(0);
+  });
+
+  it("uploads and opens the review", async () => {
+    const fetchMock = routeFetch({
+      "GET /api/admin/documents": json([]),
+      "POST /api/admin/documents": json({ id: 9, pieces: 2 }, 201),
+      "GET /api/admin/documents/9": json(PENDING),
+    });
+    renderAt("/admin");
+    await screen.findByText("No documents yet.");
+    await userEvent.upload(
+      screen.getByLabelText("File"),
+      new File(["%PDF"], "rules.pdf", { type: "application/pdf" }),
+    );
+    await userEvent.type(screen.getByLabelText("Title"), "Revised exam day rules");
+    fireEvent.change(screen.getByLabelText("Issued on"), { target: { value: "2026-12-01" } });
+    await userEvent.selectOptions(screen.getByLabelText("Scheme"), "2022");
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" });
+    const form = callsTo(fetchMock, "POST", "/api/admin/documents")[0]?.[1]?.body as FormData;
+    expect([form.get("title"), form.get("issued_on"), form.get("scheme"), form.get("semester")]).toEqual([
+      "Revised exam day rules",
+      "2026-12-01",
+      "2022",
+      "all",
+    ]);
+  });
+
+  it("shows why an upload failed and lets the admin try again", async () => {
+    let fail!: () => void;
+    const failed = new Promise<Response>((resolve) => {
+      fail = () => resolve(json({ detail: "unsupported file" }, 415));
+    });
+    const fetchMock = routeFetch({ "GET /api/admin/documents": json([]) });
+    const listOnly = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) =>
+      init?.method === "POST" ? failed : listOnly(input, init),
+    );
+    renderAt("/admin");
+    await screen.findByText("No documents yet.");
+    await userEvent.upload(
+      screen.getByLabelText("File"),
+      new File(["x"], "notes.png", { type: "image/png" }),
+    );
+    await userEvent.type(screen.getByLabelText("Title"), "Notes");
+    fireEvent.change(screen.getByLabelText("Issued on"), { target: { value: "2026-12-01" } });
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    const busy = await screen.findByRole("button", { name: "Reading the document" });
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    fail();
+    expect((await screen.findByRole("alert")).textContent).toContain("unsupported file");
+    const button = screen.getByRole("button", { name: "Upload" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+  });
+});
+
+describe("review view", () => {
+  it("starts at the first piece's page", async () => {
+    const later = { ...PENDING, pieces: [PENDING.pieces[1]!, PENDING.pieces[0]!] };
+    routeFetch({ "GET /api/admin/documents/9": json(later) });
+    renderAt("/admin/documents/9");
+    await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" });
+    expect(shownPage().getAttribute("src")).toBe("/api/admin/documents/9/pages/2");
+  });
+
+  it("shows the page beside the pieces and follows the chosen piece", async () => {
+    routeFetch({ "GET /api/admin/documents/9": json(PENDING) });
+    renderAt("/admin/documents/9");
+    await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" });
+    expect(screen.getByText("Issued 2026-12-01")).toBeTruthy();
+    expect(shownPage().getAttribute("src")).toBe("/api/admin/documents/9/pages/1");
+    expect(shownPage().getAttribute("alt")).toBe("Page 1 of Revised exam day rules");
+    const pages = screen.getByRole("group", { name: "Page" });
+    expect(within(pages).getAllByRole("radio").length).toBe(2);
+    expect((within(pages).getByRole("radio", { name: "1" }) as HTMLInputElement).checked).toBe(true);
+    await userEvent.click(within(piece(2)).getByLabelText("Text"));
+    expect(shownPage().getAttribute("src")).toBe("/api/admin/documents/9/pages/2");
+    await userEvent.click(within(pages).getByRole("radio", { name: "1" }));
+    expect(shownPage().getAttribute("src")).toBe("/api/admin/documents/9/pages/1");
+  });
+
+  it("marks a missing branch, saves the fix and then allows approval", async () => {
+    const fixed = { ...PENDING.pieces[1]!, branch: "CS" };
+    const fetchMock = routeFetch({
+      "GET /api/admin/documents/9": json(PENDING),
+      "PATCH /api/admin/chunks/12": json(fixed),
+    });
+    renderAt("/admin/documents/9");
+    await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" });
+    const branch = within(piece(2)).getByLabelText("Branch") as HTMLSelectElement;
+    expect(branch.value).toBe("");
+    expect(branch.getAttribute("aria-invalid")).toBe("true");
+    expect(within(piece(2)).getByText("Check the branch")).toBeTruthy();
+    expect((within(piece(1)).getByLabelText("Branch") as HTMLSelectElement).value).toBe("all");
+    const approve = screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+    expect(screen.getByText("Fix the marked pieces before approving.")).toBeTruthy();
+
+    const save = within(piece(2)).getByRole("button", { name: "Save changes" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    await userEvent.selectOptions(branch, "CS");
+    expect(within(piece(2)).getByText("Not saved")).toBeTruthy();
+    expect(approve.disabled).toBe(true);
+    await userEvent.click(save);
+    await waitFor(() => expect(within(piece(2)).queryByText("Not saved")).toBeNull());
+    expect(jsonBody(callsTo(fetchMock, "PATCH", "/api/admin/chunks/12")[0])).toEqual({ branch: "CS" });
+    expect(within(piece(2)).queryByText("Check the branch")).toBeNull();
+    expect(approve.disabled).toBe(false);
+    expect(screen.queryByText("Fix the marked pieces before approving.")).toBeNull();
+  });
+
+  it("sends one action per piece, with the chosen target, and reports the result", async () => {
+    const ready = {
+      ...PENDING,
+      pieces: [PENDING.pieces[0]!, { ...PENDING.pieces[1]!, branch: "all" }],
+    };
+    const fetchMock = routeFetch({
+      "GET /api/admin/documents/9": [json(ready), json(approvedCopy())],
+      "POST /api/admin/documents/9/approve": json({ invalidated: [3], blocked: [3, 4] }),
+    });
+    renderAt("/admin/documents/9");
+    await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" });
+    expect((within(piece(1)).getByRole("radio", { name: "Replace" }) as HTMLInputElement).disabled).toBe(true);
+    expect((within(piece(1)).getByRole("radio", { name: "Update" }) as HTMLInputElement).disabled).toBe(true);
+    expect((within(piece(1)).getByRole("radio", { name: "Add" }) as HTMLInputElement).checked).toBe(true);
+    const second = piece(2);
+    expect(within(second).getByText("97% similar")).toBeTruthy();
+    expect(within(second).getByText("Scheme 2022, semester all, all")).toBeTruthy();
+    await userEvent.click(within(second).getByRole("radio", { name: "Replace" }));
+    const target = within(second).getByRole("radio", { name: /Fees circular/ }) as HTMLInputElement;
+    expect(target.checked).toBe(true);
+    expect(within(second).getByText("The chosen piece stops answering for this audience.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await screen.findByText("Approved. 2 saved answers updated.");
+    await screen.findByRole("button", { name: "Withdraw" });
+    expect(jsonBody(callsTo(fetchMock, "POST", "/api/admin/documents/9/approve")[0])).toEqual({
+      actions: [
+        { chunk_id: 11, action: "add" },
+        { chunk_id: 12, action: "replace", target_id: 5 },
+      ],
+    });
+    expect(callsTo(fetchMock, "GET", "/api/admin/documents/9").length).toBe(2);
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("blocks approval on unsaved text but never on a skipped piece", async () => {
+    const fetchMock = routeFetch({
+      "GET /api/admin/documents/9": [json(PENDING), json(approvedCopy())],
+      "POST /api/admin/documents/9/approve": json({ invalidated: [], blocked: [] }),
+    });
+    renderAt("/admin/documents/9");
+    await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" });
+    const approve = screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement;
+    await userEvent.click(within(piece(2)).getByRole("radio", { name: "Skip" }));
+    expect(within(piece(2)).getByText("This piece is not used.")).toBeTruthy();
+    expect(approve.disabled).toBe(false);
+    await userEvent.type(within(piece(1)).getByLabelText("Text"), " Watches too.");
+    expect(approve.disabled).toBe(true);
+    expect(screen.getByText("Fix the marked pieces before approving.")).toBeTruthy();
+    await userEvent.click(within(piece(1)).getByRole("radio", { name: "Skip" }));
+    expect(approve.disabled).toBe(false);
+    await userEvent.click(approve);
+    await screen.findByText("Approved. 0 saved answers updated.");
+    expect(jsonBody(callsTo(fetchMock, "POST", "/api/admin/documents/9/approve")[0])).toEqual({
+      actions: [
+        { chunk_id: 11, action: "skip" },
+        { chunk_id: 12, action: "skip" },
+      ],
+    });
+  });
+
+  it("shows why an approval was refused", async () => {
+    const ready = { ...PENDING, pieces: [PENDING.pieces[0]!] };
+    routeFetch({
+      "GET /api/admin/documents/9": json(ready),
+      "POST /api/admin/documents/9/approve": json({ detail: "document is not pending" }, 409),
+    });
+    renderAt("/admin/documents/9");
+    await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" });
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("document is not pending");
+  });
+
+  it("asks before withdrawing an approved document", async () => {
+    const fetchMock = routeFetch({
+      "GET /api/admin/documents/9": [json(approvedCopy()), json({ ...approvedCopy(), status: "withdrawn" })],
+      "POST /api/admin/documents/9/withdraw": json({ invalidated: [], blocked: [] }),
+    });
+    renderAt("/admin/documents/9");
+    await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" });
+    expect(within(piece(1)).queryByLabelText("Text")).toBeNull();
+    expect(within(piece(1)).getByText("Phones are not allowed in the hall.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw" }));
+    expect(screen.getByText("Students will stop getting answers from this document.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Students will stop getting answers from this document.")).toBeNull();
+    expect(callsTo(fetchMock, "POST", "/api/admin/documents/9/withdraw").length).toBe(0);
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm withdraw" }));
+    await screen.findByText("Withdrawn.");
+    expect(callsTo(fetchMock, "POST", "/api/admin/documents/9/withdraw").length).toBe(1);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Withdraw" })).toBeNull());
+  });
+
+  it("says when the document does not exist", async () => {
+    routeFetch({ "GET /api/admin/documents/77": json({ detail: "document not found" }, 404) });
+    renderAt("/admin/documents/77");
+    expect((await screen.findByRole("alert")).textContent).toContain("document not found");
+  });
+});
+
+const REPORTED = [
+  {
+    id: 21,
+    question_text: "tumtum grace marks rules",
+    answer_text: "Up to 5 marks.",
+    scheme: "2022",
+    semester: "5",
+    branch: "all",
+    reports: 3,
+    is_valid: false,
+    is_manual: false,
+  },
+  {
+    id: 22,
+    question_text: "slithy scribe request",
+    answer_text: "Apply a week before.",
+    scheme: "all",
+    semester: "all",
+    branch: "all",
+    reports: 1,
+    is_valid: true,
+    is_manual: false,
+  },
+];
+
+const UNANSWERED = [
+  {
+    id: 1,
+    question_text: "Is there a dress code?",
+    scheme: "2022",
+    semester: "5",
+    branch: "CS",
+    asked_count: 4,
+  },
+];
+
+describe("questions view", () => {
+  it("lists reported answers and unanswered questions", async () => {
+    routeFetch({
+      "GET /api/admin/answers?reported=true": json(REPORTED),
+      "GET /api/admin/unanswered": json(UNANSWERED),
+    });
+    renderAt("/admin/questions");
+    expect(screen.getByRole("heading", { level: 1, name: "Questions" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Questions" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Documents" }).getAttribute("aria-current")).toBeNull();
+    const hidden = await screen.findByRole("article", { name: "tumtum grace marks rules" });
+    expect(within(hidden).getByText("3 reports")).toBeTruthy();
+    expect(within(hidden).getByText("Hidden")).toBeTruthy();
+    expect(within(hidden).getByText("Scheme 2022, semester 5, all")).toBeTruthy();
+    expect(within(hidden).queryByRole("button", { name: "Hide" })).toBeNull();
+    const shown = screen.getByRole("article", { name: "slithy scribe request" });
+    expect(within(shown).getByText("1 report")).toBeTruthy();
+    expect(within(shown).queryByText("Hidden")).toBeNull();
+    expect(within(shown).getByRole("button", { name: "Hide" })).toBeTruthy();
+    const table = await screen.findByRole("region", { name: "Unanswered questions" });
+    expect(within(table).getByText("Is there a dress code?")).toBeTruthy();
+    expect(within(table).getByText("Scheme 2022, semester 5, CS")).toBeTruthy();
+    expect(within(table).getByText("4")).toBeTruthy();
+  });
+
+  it("marks an answer correct and reloads the list", async () => {
+    const fetchMock = routeFetch({
+      "GET /api/admin/answers?reported=true": [json(REPORTED), json([REPORTED[1]])],
+      "GET /api/admin/unanswered": json([]),
+      "PATCH /api/admin/answers/21": json({ ...REPORTED[0], reports: 0, is_valid: true }),
+    });
+    renderAt("/admin/questions");
+    const card = await screen.findByRole("article", { name: "tumtum grace marks rules" });
+    await userEvent.click(within(card).getByRole("button", { name: "Mark correct" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("article", { name: "tumtum grace marks rules" })).toBeNull(),
+    );
+    expect(jsonBody(callsTo(fetchMock, "PATCH", "/api/admin/answers/21")[0])).toEqual({ is_valid: true });
+    expect(callsTo(fetchMock, "GET", "/api/admin/answers?reported=true").length).toBe(2);
+    expect(screen.getByText("Nothing unanswered.")).toBeTruthy();
+  });
+
+  it("edits an answer's text", async () => {
+    const fetchMock = routeFetch({
+      "GET /api/admin/answers?reported=true": [json(REPORTED), json([REPORTED[0]])],
+      "GET /api/admin/unanswered": json([]),
+      "PATCH /api/admin/answers/22": json({ ...REPORTED[1], answer_text: "Apply two weeks before." }),
+    });
+    renderAt("/admin/questions");
+    const card = await screen.findByRole("article", { name: "slithy scribe request" });
+    await userEvent.click(within(card).getByRole("button", { name: "Edit" }));
+    const box = within(card).getByLabelText("Answer") as HTMLTextAreaElement;
+    expect(box.value).toBe("Apply a week before.");
+    await userEvent.clear(box);
+    await userEvent.type(box, "Apply two weeks before.");
+    await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(callsTo(fetchMock, "PATCH", "/api/admin/answers/22").length).toBe(1));
+    expect(jsonBody(callsTo(fetchMock, "PATCH", "/api/admin/answers/22")[0])).toEqual({
+      answer_text: "Apply two weeks before.",
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("article", { name: "slithy scribe request" })).toBeNull(),
+    );
+  });
+
+  it("hides an answer and shows a failure in its card", async () => {
+    routeFetch({
+      "GET /api/admin/answers?reported=true": json(REPORTED),
+      "GET /api/admin/unanswered": json([]),
+      "PATCH /api/admin/answers/22": json({ detail: "answer not found" }, 404),
+    });
+    renderAt("/admin/questions");
+    const card = await screen.findByRole("article", { name: "slithy scribe request" });
+    await userEvent.click(within(card).getByRole("button", { name: "Hide" }));
+    expect((await within(card).findByRole("alert")).textContent).toContain("answer not found");
+  });
+
+  it("names a card with no saved question by its answer", async () => {
+    routeFetch({
+      "GET /api/admin/answers?reported=true": json([{ ...REPORTED[1], id: 30, question_text: null }]),
+      "GET /api/admin/unanswered": json([]),
+    });
+    renderAt("/admin/questions");
+    const card = await screen.findByRole("article", { name: "Answer 30" });
+    expect(within(card).getByText("No question saved")).toBeTruthy();
+  });
+
+  it("says when there is nothing to show", async () => {
+    routeFetch({
+      "GET /api/admin/answers?reported=true": json([]),
+      "GET /api/admin/unanswered": json([]),
+    });
+    renderAt("/admin/questions");
+    await screen.findByText("No reported answers.");
+    expect(screen.getByText("Nothing unanswered.")).toBeTruthy();
+  });
+});
