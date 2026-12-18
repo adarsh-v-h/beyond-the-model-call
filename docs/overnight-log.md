@@ -85,3 +85,18 @@ Clash written down before starting: the UI rounds screenshot the demo database, 
 - Round 7 done and pushed (pr-8 up to 3b2a711). Round 8 done and pushed (up to c5413d2): tests reviewed twice by mutants, ApiError in admin.ts, counts in the text font.
 - Next, after the usage reset: round 9 (review page), unit 5 Restore and Done (pr-11), unit 6 browser test, design.md known limit (students who saw a wrong answer cannot be reached), PR #7 body update for rounds 7 and 8.
 - The backend on port 8000 runs from pr-10 (smaller pieces) on the demo database; it still sends the old "Please" texts until pr-8 and pr-10 meet.
+
+## Later (the owner, 18 Dec: "looks fine for now"; review and merge first, these wait)
+Nothing below is started. Each was approved by the owner on 18 Dec and is parked, not dropped.
+1. UI round 9, Review page: "Approved. N saved answers cleared." ("Approved." for zero) instead of "updated" (today's count is wrong: it adds invalidated and blocked answers); "All students" for all-all-all; "N pieces to fix" as a jump link; "Pick a branch" and "Pick" instead of "Check"; "Withdraw document" on the confirm; Save only when a piece changed; fix the withdraw confirm keeping the old approve notice; cap the text box height; a match of 90% or more must get an action picked.
+2. Restore button for a withdrawn document (new backend endpoint, TDD, then UI).
+3. Done button for an unanswered question (new backend endpoint, TDD, then UI).
+4. A committed Playwright browser test: landing to Take a demo; ask with a real or faked answer, check source and flag; upload, label and approve on the test database.
+5. docs/design.md known limit: students who saw a wrong answer before an admin corrected it cannot be reached (no undo of corrections, the owner's decision).
+6. Smaller pieces quirks (PR #10): a tiny piece holding only the "Sample document" line; a wrapped PDF title can become its own heading; a short signature line after a sentence reads as a heading.
+7. Phone layout: dropped for now by the owner; check before any phone demo.
+
+## Merge notes for the reviewer
+- Order: #1, #2, #3, #5 (pr-4), #4 (pr-5, into main), #6, #8 (pr-7), #10 (pr-10), #7 (pr-8), #9.
+- #7 (pr-8) and #8 (pr-7) both sit on pr-6; #10 sits on pr-7. #7 and #10 both edit docs/design.md, so expect a small conflict there.
+- The running demo uses pr-8 on the demo database, which already holds the smaller pieces. Never commit data/uploads (untracked in the worktrees).
