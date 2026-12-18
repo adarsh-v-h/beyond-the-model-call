@@ -98,7 +98,7 @@ Labels belong to each piece, not to the file. One timetable PDF can hold CS, EC 
 | Category | `bge-small`, by similarity to sample questions | Reviewer |
 | Branch | Word matching against a branch list | Reviewer |
 
-Branch is normally written in the document ("Dept. of CSE", "Computer Science"), so a word list can find it. If several branches are found, or none, the piece is marked "check branch". It is never set to `all` silently, because a wrong `all` would reach every student.
+Branch is normally written in the document ("Dept. of CSE", "Computer Science"), so a word list can find it. If several branches are found, or none, the piece is marked "check branch". It is never set to `all` silently, because a wrong `all` would reach every student. The one exception is a timetable column whose codes hold no branch mark (`**`): it is labelled for all branches, and the reviewer checks it like any label.
 
 ### What bge-small can and cannot do
 
@@ -214,7 +214,7 @@ An unneeded block costs one extra Nemotron call. A missed block is the real risk
 
 ## 12. Swappable parts
 
-Each sits behind one small interface and is chosen in one place: embedder, answer model, PDF reader, scan reader, vector search, cache, branch labeller, clock.
+Each sits behind one small interface and is chosen in one place: embedder, answer model, PDF reader, scan reader, file store, clock. Vector search and the cache are plain modules, not swappable parts.
 
 ## 13. Nemotron request
 
