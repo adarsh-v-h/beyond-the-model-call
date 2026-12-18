@@ -1,3 +1,4 @@
+import re
 import threading
 import time
 from dataclasses import replace
@@ -7,8 +8,9 @@ import pytest
 
 from app.adapters.fakes import FakeAnswerModel, FakeEmbedder
 from app.adapters.ports import ModelError
-from app.asking.ask import Asker, Event
+from app.asking.ask import Asker
 from app.asking.cache import AnswerCache
+from app.asking.events import Event, Path
 from app.audience import Audience
 from app.config import load_config
 from app.documents.approve import Action, approve
@@ -90,11 +92,10 @@ def answer_row(pool, answer_id):
 
 def test_a_new_question_costs_one_call_and_then_none(pool, settings, config):
     seed(pool, "when is the plinko exam date 12 january", SEM5, title="Plinko notice")
-    reply = "The plinko exam is on 12 January.\nSource: 1"
-    model = FakeAnswerModel([reply])
+    model = FakeAnswerModel(["The plinko exam is on 12 January.\nSource: 1"])
     asker = make_asker(pool, settings, config, model)
     first = run(asker, "When is the plinko exam date?", CS5)
-    assert tokens(first) == reply
+    assert tokens(first) == "The plinko exam is on 12 January."
     done = last(first)
     assert done.kind == "done"
     assert done.data["answer"] == "The plinko exam is on 12 January."
@@ -282,3 +283,65 @@ def test_many_students_asking_at_once_share_one_call(pool, settings, config):
     assert results["second"][0].data["text"] == "Practicals start on 2 January."
     assert results["second"][-1].data["path"] == "new"
     assert sorted(r[1] for r in log_rows(pool, question)) == [0, 1]
+
+
+@pytest.mark.parametrize(
+    ("word", "reply", "answer"),
+    [
+        ("alder", "Rs 500 for each late form.\nSource: 1", "Rs 500 for each late form."),
+        ("birch", "Pay Rs 500 at the office. Source: 1", "Pay Rs 500 at the office."),
+        (
+            "cedar",
+            "Name the source: the exam notice. Then pay.\n\nSource: 1",
+            "Name the source: the exam notice. Then pay.",
+        ),
+        ("maple", "Rs 5.\nSource: 1", "Rs 5."),
+        ("olive", "Pay at the office and name the source", "Pay at the office and name the source"),
+    ],
+)
+def test_the_streamed_text_is_the_answer_without_the_source_line(
+    pool, settings, config, word, reply, answer
+):
+    seed(pool, f"{word} counter payment steps", SEM5)
+    asker = make_asker(pool, settings, config, FakeAnswerModel([reply]))
+    events = run(asker, f"{word} counter payment steps", CS5)
+    assert last(events).data["answer"] == answer
+    assert tokens(events) == answer
+    assert "Source: 1" not in tokens(events)
+    if len(answer) > 24:
+        assert sum(e.kind == "token" for e in events) > 1
+
+
+def test_the_same_gap_typed_differently_counts_as_one_question(pool, settings, config):
+    asker = make_asker(pool, settings, config, FakeAnswerModel([]))
+    for question in (
+        "When is the wumpus Reval?",
+        "when is the  wumpus revaluation",
+        "When is the wumpus reval??",
+    ):
+        run(asker, question, CS5)
+    with pool.connection() as c:
+        rows = c.execute(
+            "select question_text, cleaned_text, asked_count from unanswered "
+            "where question_text ilike '%wumpus%'"
+        ).fetchall()
+    assert rows == [("When is the wumpus Reval?", "when is the wumpus revaluation", 3)]
+
+
+def test_the_paths_in_code_are_the_paths_the_log_allows(pool):
+    with pool.connection() as c:
+        (rule,) = c.execute(
+            "select pg_get_constraintdef(oid) from pg_constraint "
+            "where conrelid = 'query_log'::regclass and contype = 'c' "
+            "and pg_get_constraintdef(oid) like '%path%'"
+        ).fetchone()
+    assert set(re.findall(r"'(\w+)'", rule)) == {path.value for path in Path}
+
+
+def test_text_that_looks_like_a_source_is_sent_before_the_reply_ends(pool, settings, config):
+    seed(pool, "rosewood counter payment steps", SEM5)
+    reply = "Name the source: the exam notice. Then pay at the counter today.\n\nSource: 1"
+    asker = make_asker(pool, settings, config, FakeAnswerModel([reply]))
+    events = run(asker, "rosewood counter payment steps", CS5)
+    texts = [e.data["text"] for e in events if e.kind == "token"]
+    assert "the exam notice" in "".join(texts[:-2])

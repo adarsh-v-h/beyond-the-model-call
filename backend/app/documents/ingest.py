@@ -4,12 +4,12 @@ from pathlib import PurePath
 import cv2
 from psycopg import Connection
 
-from app.adapters.ports import Page, TextBox
+from app.adapters.ports import Page, Parts, TextBox
+from app.config import Config
 from app.documents.categories import suggest_category
 from app.documents.pieces import PieceDraft, split_text, suggest_branch, table_pieces
 from app.documents.subjects import load_subjects
 from app.documents.tables import find_grid, place
-from app.parts import Parts
 
 DIGITAL_MIN_CHARS = 30
 
@@ -35,16 +35,23 @@ def _text_pieces(
 
 
 def _page_pieces(
-    conn: Connection, parts: Parts, title: str, page: Page, scheme: str, semester: str
+    parts: Parts,
+    config: Config,
+    title: str,
+    page: Page,
+    scheme: str,
+    semester: str,
+    spellings: dict[str, list[str]],
+    subjects: dict[tuple[str, str], str],
 ) -> list[PieceDraft]:
-    spellings = dict(conn.execute("select code, spellings from branches").fetchall())
     if len(page.text.strip()) >= DIGITAL_MIN_CHARS:
         return _text_pieces(title, page.text, page.number, scheme, semester, spellings)
     boxes = parts.scan_reader.read(page.image)
     grid = find_grid(page.image)
-    if grid is not None and len(grid.ys) - 1 >= 3 and len(grid.xs) - 1 >= 2:
-        codes = sorted(spellings)
-        return table_pieces(title, place(boxes, grid), page.number, codes, load_subjects())
+    if grid is not None:
+        return table_pieces(
+            title, place(boxes, grid), page.number, sorted(spellings), subjects, config.schemes
+        )
     text = _reading_order(boxes)
     return _text_pieces(title, text, page.number, scheme, semester, spellings)
 
@@ -52,6 +59,7 @@ def _page_pieces(
 def ingest(
     conn: Connection,
     parts: Parts,
+    config: Config,
     data: bytes,
     filename: str,
     title: str,
@@ -61,6 +69,8 @@ def ingest(
     semester: str,
 ) -> int:
     pages = parts.pdf_reader.pages(data)
+    spellings = dict(conn.execute("select code, spellings from branches").fetchall())
+    subjects = load_subjects()
     with conn.transaction():
         document_id = conn.execute(
             "insert into documents (title, file_path, uploaded_by, issued_on, status, page_count) "
@@ -69,12 +79,14 @@ def ingest(
         ).fetchone()[0]
         key = f"documents/{document_id}/original{PurePath(filename).suffix}"
         conn.execute("update documents set file_path = %s where id = %s", (key, document_id))
-        parts.file_store.save(key, data)
+        files = [(key, data)]
         pieces: list[PieceDraft] = []
         for page in pages:
             png = cv2.imencode(".png", cv2.cvtColor(page.image, cv2.COLOR_RGB2BGR))[1]
-            parts.file_store.save(f"documents/{document_id}/page-{page.number}.png", png.tobytes())
-            pieces += _page_pieces(conn, parts, title, page, scheme, semester)
+            files.append((f"documents/{document_id}/page-{page.number}.png", png.tobytes()))
+            pieces += _page_pieces(
+                parts, config, title, page, scheme, semester, spellings, subjects
+            )
         vectors = parts.embedder.embed_passages([piece.text for piece in pieces]) if pieces else []
         with conn.cursor() as cursor:
             cursor.executemany(
@@ -96,4 +108,6 @@ def ingest(
                     for piece, vector in zip(pieces, vectors, strict=True)
                 ],
             )
+        for file_key, content in files:
+            parts.file_store.save(file_key, content)
     return document_id

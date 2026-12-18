@@ -54,10 +54,6 @@ class AnswerCache:
             ]:
                 del self._groups[key]
 
-    def size(self) -> int:
-        with self._lock:
-            return self._size()
-
 
 def load(conn: Connection, cleaned: str) -> list[CachedAnswer]:
     rows = conn.execute(
