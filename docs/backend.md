@@ -37,7 +37,11 @@ The endpoint commits; `ingest` never does, so an error leaves nothing in the dat
 ### Splitting text: `split_text`
 
 - Lines are trimmed and blank lines end a paragraph.
-- A short single line (8 words or fewer, not ending in `.`, `:` or `,`) is a heading. It starts a new piece and is repeated at the top of each of its pieces.
+- A line has the heading shape when it has at most 8 words (`HEADING_MAX_WORDS`), does not start with a lower-case letter, and does not end with `.`, `?`, `!`, `:`, `,` or `;` (`HEADING_BAD_ENDINGS`). It may start with a digit.
+- A line alone between blank lines is a heading when it has that shape.
+- Inside a paragraph, a line is a heading when it has that shape and all of these hold: more lines follow it in the paragraph; the next line does not start with a lower-case letter; and it is the first line of the paragraph, or the line before it ends with `.`, `?` or `!` (`SENTENCE_ENDINGS`).
+- A heading starts a new piece and is repeated at the top of each of its pieces.
+- `split_text` runs once for each page, so the next rule is about one page. Text before the page's first heading is counted as a whole. With fewer than 20 words (`MIN_LEADING_WORDS`), it moves to the front of the first heading's text, and each of its paragraphs stays a paragraph, in the same order. With 20 words or more, or with no heading on the page, it stays in pieces of its own.
 - Paragraphs are packed into pieces of at most 300 words. A longer paragraph is cut at sentence ends, and a very long sentence at 300 words.
 - Each piece starts with the document title and the current heading, then a blank line, then the text.
 
