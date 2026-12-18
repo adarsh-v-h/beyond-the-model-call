@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   listReported,
   listUnanswered,
@@ -6,68 +6,110 @@ import {
   type Unanswered,
 } from "../../api/admin";
 import { AnswerCard } from "../../components/admin/AnswerCard";
-import { AdminPage, Waiting, audienceLine } from "../../components/admin/shared";
+import { AdminPage, Waiting } from "../../components/admin/shared";
+
+const UNANSWERED_HEADING = "unanswered-heading";
+
+function Section({
+  title,
+  headingId,
+  count,
+  children,
+}: {
+  title: string;
+  headingId?: string;
+  count: number;
+  children: ReactNode;
+}) {
+  return (
+    <section className="admin-section stack">
+      <h2 id={headingId} className="admin-section-head">
+        {title} <span className="dots">{count}</span>
+      </h2>
+      {children}
+      {count === 0 && <p className="soft">None.</p>}
+    </section>
+  );
+}
 
 export function Questions() {
   const [reported, setReported] = useState<SavedAnswer[] | null>(null);
   const [unanswered, setUnanswered] = useState<Unanswered[] | null>(null);
-  const [loadError, setLoadError] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   const reloadReported = useCallback(
-    () => listReported().then(setReported, (error: Error) => setLoadError(error.message)),
+    () => listReported().then(setReported, () => setLoadFailed(true)),
     [],
   );
 
   useEffect(() => {
     void reloadReported();
-    listUnanswered().then(setUnanswered, (error: Error) => setLoadError(error.message));
+    listUnanswered().then(setUnanswered, () => setLoadFailed(true));
   }, [reloadReported]);
 
   return (
     <AdminPage title="Questions">
       <h1>Questions</h1>
-      {loadError && (
+      {loadFailed && (
         <p className="error" role="alert">
-          {loadError}
+          Could not load. Reload the page.
         </p>
       )}
-      <section className="stack">
-        <h2>Reported answers</h2>
-        {!reported && !loadError && <Waiting />}
-        {reported?.length === 0 && <p className="soft">No reported answers.</p>}
-        {reported?.map((answer) => (
-          <AnswerCard key={answer.id} answer={answer} onChanged={() => void reloadReported()} />
-        ))}
-      </section>
-      <section className="stack">
-        <h2>Unanswered questions</h2>
-        {reported && !unanswered && !loadError && <Waiting />}
-        {unanswered?.length === 0 && <p className="soft">Nothing unanswered.</p>}
-        {unanswered && unanswered.length > 0 && (
-          <div className="table-wrap" role="region" tabIndex={0} aria-label="Unanswered questions">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th scope="col">Question</th>
-                  <th scope="col">Audience</th>
-                  <th scope="col" className="num">
-                    Asked
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {unanswered.map((item) => (
-                  <tr key={item.id}>
-                    <td className="wrap">{item.question_text}</td>
-                    <td>{audienceLine(item)}</td>
-                    <td className="num">{item.asked_count}</td>
+      {!loadFailed && !(reported && unanswered) && <Waiting />}
+      {reported && (
+        <Section title="Reported answers" count={reported.length}>
+          {saved && (
+            <p className="saved-line" role="status">
+              Saved. Students see this answer now.
+            </p>
+          )}
+          {reported.map((answer) => (
+            <AnswerCard
+              key={answer.id}
+              answer={answer}
+              onChanged={(edited) => {
+                setSaved(edited);
+                void reloadReported();
+              }}
+            />
+          ))}
+        </Section>
+      )}
+      {unanswered && (
+        <Section title="Unanswered" headingId={UNANSWERED_HEADING} count={unanswered.length}>
+          {unanswered.length > 0 && (
+            <div className="table-wrap" role="region" tabIndex={0} aria-labelledby={UNANSWERED_HEADING}>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">
+                      <span className="visually-hidden">Question</span>
+                    </th>
+                    <th scope="col">Scheme</th>
+                    <th scope="col">Sem</th>
+                    <th scope="col">Branch</th>
+                    <th scope="col" className="num">
+                      Times asked
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                </thead>
+                <tbody>
+                  {unanswered.map((item) => (
+                    <tr key={item.id}>
+                      <td className="wrap">{item.question_text}</td>
+                      <td>{item.scheme}</td>
+                      <td>{item.semester}</td>
+                      <td>{item.branch}</td>
+                      <td className="num">{item.asked_count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Section>
+      )}
     </AdminPage>
   );
 }
