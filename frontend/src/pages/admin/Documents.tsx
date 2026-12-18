@@ -91,7 +91,7 @@ export function Documents() {
   const describe = (key: Invalid) => (invalid === key ? `${key}-message` : undefined);
 
   return (
-    <AdminPage>
+    <AdminPage title="Documents">
       <h1>Documents</h1>
       <form className="card card-tight stack" aria-label="Upload a document" noValidate onSubmit={submit}>
         <div className="field">
@@ -203,7 +203,7 @@ export function Documents() {
       {!documents && !loadError && <Waiting />}
       {documents?.length === 0 && <p className="soft">No documents yet.</p>}
       {documents && documents.length > 0 && (
-        <div className="table-wrap" role="region" tabIndex={0} aria-label="Uploaded documents">
+        <div className="table-wrap table-cards" role="region" tabIndex={0} aria-label="Uploaded documents">
           <table className="table">
             <thead>
               <tr>
@@ -225,7 +225,9 @@ export function Documents() {
                   <td>
                     <StatusBadge status={document.status} />
                   </td>
-                  <td className="num">{document.pieces}</td>
+                  <td className="num" data-label="Pieces">
+                    {document.pieces}
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -2,6 +2,7 @@ import { ArrowUp } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ask, getOptions, type AskEvent, type Options, type Profile } from "../api/client";
 import { Nav } from "../components/Nav";
+import { MAIN_ID, PageStart } from "../components/PageStart";
 import {
   ProfileFields,
   type ProfileErrors,
@@ -103,8 +104,9 @@ export function Chat() {
 
   return (
     <div className="shell shell-chat">
+      <PageStart title="Ask" />
       <Nav />
-      <main className="shell-main">
+      <main id={MAIN_ID} tabIndex={-1} className="shell-main">
         <div className="page page-narrow">
           {turns.length === 0 && (
             <div className="chat-intro stack">

@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { NavLink } from "react-router";
 import { getOptions, type Options } from "../../api/client";
 import { Nav } from "../Nav";
+import { MAIN_ID, PageStart } from "../PageStart";
 
 export type Choice = { value: string; text: string };
 export type Audience = { scheme: string; semester: string; branch: string };
@@ -110,9 +111,10 @@ export function SelectField({
   );
 }
 
-export function AdminPage({ children }: { children: ReactNode }) {
+export function AdminPage({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <div className="shell">
+      <PageStart title={title} />
       <Nav>
         <nav className="nav-links" aria-label="Admin">
           <NavLink className="nav-link" to="/admin" end>
@@ -123,7 +125,7 @@ export function AdminPage({ children }: { children: ReactNode }) {
           </NavLink>
         </nav>
       </Nav>
-      <main className="shell-main page admin-page stack">{children}</main>
+      <main id={MAIN_ID} tabIndex={-1} className="shell-main page admin-page stack">{children}</main>
     </div>
   );
 }

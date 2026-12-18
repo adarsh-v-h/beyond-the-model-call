@@ -129,6 +129,19 @@
   border-radius: var(--radius-m);
 }
 
+.match-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.match-similar {
+  flex: none;
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+
 .match-pick {
   display: flex;
   align-items: center;

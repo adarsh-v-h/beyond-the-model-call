@@ -1,12 +1,14 @@
 import { FileText } from "lucide-react";
 import { Link } from "react-router";
 import { Nav } from "../components/Nav";
+import { MAIN_ID, PageStart } from "../components/PageStart";
 
 export function Landing() {
   return (
     <div className="shell">
+      <PageStart />
       <Nav />
-      <main className="shell-main page">
+      <main id={MAIN_ID} tabIndex={-1} className="shell-main page">
         <section className="hero stack">
           <h1>Exam answers, straight from the circular.</h1>
           <p className="soft">

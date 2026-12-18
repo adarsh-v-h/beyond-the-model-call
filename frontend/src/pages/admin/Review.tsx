@@ -115,7 +115,7 @@ export function Review() {
   const approved = doc.status === "approved";
 
   return (
-    <AdminPage>
+    <AdminPage title={doc.title}>
       <header className="stack admin-head">
         <h1>{doc.title}</h1>
         <div className="piece-meta">

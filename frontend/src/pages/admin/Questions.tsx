@@ -24,7 +24,7 @@ export function Questions() {
   }, [reloadReported]);
 
   return (
-    <AdminPage>
+    <AdminPage title="Questions">
       <h1>Questions</h1>
       {loadError && (
         <p className="error" role="alert">

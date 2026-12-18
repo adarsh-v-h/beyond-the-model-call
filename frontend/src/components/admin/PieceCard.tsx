@@ -60,21 +60,23 @@ function Matches({
         );
         return (
           <li key={match.id} className="match">
-            {pickable ? (
-              <label className="match-pick">
-                <input
-                  type="radio"
-                  name={`target-${piece.id}`}
-                  checked={targetId === match.id}
-                  onChange={() => onPick(match.id)}
-                />
-                <span>{heading}</span>
-              </label>
-            ) : (
-              <p>{heading}</p>
-            )}
+            <div className="match-head">
+              {pickable ? (
+                <label className="match-pick">
+                  <input
+                    type="radio"
+                    name={`target-${piece.id}`}
+                    checked={targetId === match.id}
+                    onChange={() => onPick(match.id)}
+                  />
+                  <span>{heading}</span>
+                </label>
+              ) : (
+                <p>{heading}</p>
+              )}
+              <p className="soft match-similar">{Math.round(match.similarity * 100)}% similar</p>
+            </div>
             <p className="match-text">{match.text}</p>
-            <p className="soft">{Math.round(match.similarity * 100)}% similar</p>
           </li>
         );
       })}
