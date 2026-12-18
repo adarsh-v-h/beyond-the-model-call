@@ -143,3 +143,24 @@ def test_matches_are_the_closest_three_for_each_piece(client):
 
     edited = label(client, piece["id"], text="The canteen opens at noon on weekdays only.").json()
     assert all(m["id"] not in ids for m in edited["matches"])
+
+
+def test_each_piece_gets_its_own_three_matches(client):
+    first = "phones and smart watches are banned in the examination hall during every paper"
+    second = "revaluation forms with the fee receipt reach the exam section before friday noon"
+    for words in (first, second):
+        for extra in ("", " one", " one two", " one two three"):
+            doc_id, pieces = upload(client, lines=[words + extra], title="Zzban")
+            label(client, pieces[0]["id"])
+            body = {"actions": [{"chunk_id": pieces[0]["id"], "action": "add", "target_id": None}]}
+            r = client.post(f"/api/admin/documents/{doc_id}/approve", json=body)
+            assert r.status_code == 200
+    r = client.post(
+        "/api/admin/documents",
+        data={"title": "Zzban", "issued_on": "2026-12-01", "scheme": "2022", "semester": "5"},
+        files={"file": ("rules.pdf", pdf_bytes([first], [second]), "application/pdf")},
+    )
+    pieces = client.get(f"/api/admin/documents/{r.json()['id']}").json()["pieces"]
+    assert [len(p["matches"]) for p in pieces] == [3, 3]
+    assert pieces[0]["matches"][0]["text"].endswith(first)
+    assert pieces[1]["matches"][0]["text"].endswith(second)

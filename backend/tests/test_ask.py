@@ -336,3 +336,12 @@ def test_the_paths_in_code_are_the_paths_the_log_allows(pool):
             "and pg_get_constraintdef(oid) like '%path%'"
         ).fetchone()
     assert set(re.findall(r"'(\w+)'", rule)) == {path.value for path in Path}
+
+
+def test_text_that_looks_like_a_source_is_sent_before_the_reply_ends(pool, settings, config):
+    seed(pool, "rosewood counter payment steps", SEM5)
+    reply = "Name the source: the exam notice. Then pay at the counter today.\n\nSource: 1"
+    asker = make_asker(pool, settings, config, FakeAnswerModel([reply]))
+    events = run(asker, "rosewood counter payment steps", CS5)
+    texts = [e.data["text"] for e in events if e.kind == "token"]
+    assert "the exam notice" in "".join(texts[:-2])

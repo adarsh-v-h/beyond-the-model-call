@@ -23,6 +23,7 @@ TABLES = {
         "embedding_model",
         "valid_until",
         "status",
+        "replaced_by",
     },
     "answers": {
         "id",
@@ -51,7 +52,15 @@ TABLES = {
     "answer_sources": {"answer_id", "chunk_id"},
     "answer_blocks": {"answer_id", "chunk_id"},
     "chunk_overrides": {"old_chunk_id", "new_chunk_id"},
-    "unanswered": {"id", "question_text", "scheme", "semester", "branch", "asked_count"},
+    "unanswered": {
+        "id",
+        "question_text",
+        "cleaned_text",
+        "scheme",
+        "semester",
+        "branch",
+        "asked_count",
+    },
     "answer_reports": {"answer_id", "session_id", "reported_at"},
     "query_log": {
         "id",

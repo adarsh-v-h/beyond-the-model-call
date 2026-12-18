@@ -150,7 +150,7 @@ def test_approving_through_the_api_clears_memory(settings, pool):
 
 def test_a_withdrawn_branch_notice_gives_the_shared_answer_back(settings, pool):
     seed(pool, "manxome viva slot list", SEM5)
-    replies = ["Slot list A.\nSource: 1", "CS slot list B.\nSource: 1"]
+    replies = ["Slot list A.\nSource: 1", "CS slot list B.\nSource: 2"]
     with make_client(settings, pool, replies) as client:
         shared = events(ask(client, "manxome viva slot list"))[-1][1]["answer_id"]
         doc, piece = seed(pool, "manxome viva slot list", CS5, "CS slots", "pending")
@@ -169,6 +169,10 @@ def test_an_edit_cannot_write_and_hide_at_once(settings, pool):
         answer_id = events(ask(client, "tulgey wood lab hours"))[-1][1]["answer_id"]
         body = {"answer_text": "Ten to four.", "is_valid": False}
         assert client.patch(f"/api/admin/answers/{answer_id}", json=body).status_code == 422
+        listed = client.get("/api/admin/answers").json()
+        row = next(a for a in listed if a["id"] == answer_id)
+        assert (row["answer_text"], row["is_valid"]) == ("Nine to five.", True)
+        assert row["is_manual"] is False
         done = events(ask(client, "tulgey wood lab hours"))[-1][1]
         assert (done["path"], done["answer"]) == ("exact", "Nine to five.")
 
