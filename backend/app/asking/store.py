@@ -82,14 +82,14 @@ class Store:
             conn.execute("update answers set hit_count = hit_count + 1 where id = %s", (answer.id,))
             conn.commit()
 
-    def unanswered(self, question: str, student: Audience) -> None:
+    def unanswered(self, question: str, cleaned: str, student: Audience) -> None:
         with self._pool.connection() as conn:
             conn.execute(
-                "insert into unanswered (question_text, scheme, semester, branch) "
-                "values (%(question)s, %(scheme)s, %(semester)s, %(branch)s) "
-                "on conflict (question_text, scheme, semester, branch) "
+                "insert into unanswered (question_text, cleaned_text, scheme, semester, branch) "
+                "values (%(question)s, %(cleaned)s, %(scheme)s, %(semester)s, %(branch)s) "
+                "on conflict (cleaned_text, scheme, semester, branch) "
                 "do update set asked_count = unanswered.asked_count + 1",
-                {**audience_params(student), "question": question},
+                {**audience_params(student), "question": question, "cleaned": cleaned},
             )
             conn.commit()
 

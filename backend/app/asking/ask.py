@@ -94,7 +94,7 @@ class Asker:
             sent = [hit for hit in hits if hit.score >= self._config.retrieve_min]
             has_documents = bool(sent) or self._has_documents(conn, student)
         if not sent:
-            self._store.unanswered(question, student)
+            self._store.unanswered(question, cleaned, student)
             return NOT_IN_DOCUMENTS if has_documents else NO_DOCUMENTS
         return Asked(question, cleaned, vector, student, sent, blockers)
 
@@ -148,7 +148,7 @@ class Asker:
             return BUSY
         reply = parse_reply(text, len(asked.sent))
         if reply.kind == "not_found":
-            self._store.unanswered(asked.question, asked.student)
+            self._store.unanswered(asked.question, asked.cleaned, asked.student)
             return NOT_IN_DOCUMENTS
         if len(reply.answer) > shown:
             yield token(reply.answer[shown:])
