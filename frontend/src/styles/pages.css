@@ -4,7 +4,7 @@
 }
 
 .hero h1 {
-  max-inline-size: 13ch;
+  max-inline-size: 20ch;
   font-size: var(--text-3xl);
 }
 
@@ -30,10 +30,11 @@
   font-size: var(--text-s);
 }
 
-.tile-ask {
-  inline-size: fit-content;
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-l);
+.tile-example .msg {
+  margin-block-end: 0;
+}
+
+.tile-example .msg-student {
   background: var(--bg);
 }
 
@@ -95,6 +96,12 @@
 
   .chat-footer .field-row .field:last-child {
     grid-column: 1 / -1;
+  }
+}
+
+@media (width < 37.5rem) {
+  .chat-footer .chips {
+    margin-block-start: calc(var(--stack-gap) - var(--space-2));
   }
 }
 

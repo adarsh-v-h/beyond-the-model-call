@@ -45,7 +45,7 @@ Ideas are taken as patterns. No logo, font, image or product name of Apple or No
 |---|---|
 | Colour | `--bg` page, `--card` surface, `--ink` text and primary buttons, `--ink-hover` primary button on hover, `--soft` secondary text, `--line` hairlines and quiet fills, `--field` field borders, `--red` the one accent |
 | Font | `--font-text`, `--font-dots` |
-| Text size | `--text-xs` 13px, `--text-s` 14px, `--text-m` 16px, `--text-body` 17px, `--text-l` answer and lead text, `--text-xl` section heading, `--text-2xl` page heading, `--text-3xl` landing hero. The last four grow with the screen through `clamp()`. |
+| Text size | `--text-xs` 13px, `--text-s` 14px, `--text-m` 16px, `--text-body` 17px, `--text-l` answer and lead text, `--text-xl` section heading, `--text-2xl` page heading, `--text-3xl` landing hero, 40px on a phone up to 64px from 1280px wide. The last four grow with the screen through `clamp()`. Each step is about 1.3 to 1.45 times the one below it (44px page heading, 64px hero), so the hero is the largest text on the page without filling the first screen. |
 | Dot size | `--text-dots-s` brand, `--text-dots-m` label, `--text-dots-l` display number |
 | Line and tracking | `--leading-body`, `--leading-heading`, `--tracking-heading` |
 | Space | `--space-1` 4px, `--space-2` 8px, `--space-3` 12px, `--space-4` 16px, `--space-5` 24px, `--space-6` 32px, `--space-7` 48px, `--space-8` 72px, `--space-card` |
@@ -96,7 +96,7 @@ Ideas are taken as patterns. No logo, font, image or product name of Apple or No
 | `.pill.pill-large` | 56px high, beside `.input-pill`. |
 | `.pill.pill-large.pill-round` | A 56px circle with one icon and no word: the chat's send button. Always give it an `aria-label`. |
 | `.icon-button` | A round 44px button with one icon, such as "report this answer". Always give it an `aria-label`. `aria-pressed="true"` shows the on state. |
-| `.chip`, `.chips` | A sample question the student can tap. `.chips` is the wrapping row. |
+| `.chip`, `.chips` | A sample question the student can tap. `.chips` is the wrapping row. Under 37.5rem (600px) it is one row that scrolls sideways: no wrap, no visible scrollbar, each chip snaps to the start edge, and the row runs to both screen edges so a cut chip shows there is more. The row has 8px of padding above and below so the focus ring of a chip is not clipped. |
 
 Disabled buttons use the `disabled` attribute or `aria-disabled="true"`.
 
@@ -139,9 +139,13 @@ A control turns red after a wrong entry (`:user-invalid`) or when it has `aria-i
 
 ### Page rules
 
+- Landing: one `.pill` in the whole page, the hero's "Take a demo". The bar holds only the brand. A second copy of the same pill in the bar put two identical black buttons in one screen and broke the rule of one primary action per view.
+- Landing hero: the heading uses `--text-3xl` and is at most 20ch wide, so it is two lines from 1280px wide and three on a phone. At 1280 by 800 the whole sample tile, with its source line, is in the first screen (the tile ends at 757px). The source line is the proof of the heading's claim, so it must not fall below the fold.
+- Landing sample tile: it is built from the chat's own classes (`.msg.msg-student`, `.msg.msg-answer`, `.msg-source` with the document icon), so the tile and a real answer look the same. It has no report flag, because nothing can be reported. Inside the tile the question bubble takes the page colour (`--bg`), because the tile itself is a card.
 - Chat, before the first question: one block in this order: heading, one line, the three profile dropdowns, the question box with the round send button, the sample questions. The free space of the screen is split two parts above the block and one part below, so the block sits in the lower middle and nothing but the brand is at the top. The bar has no links; the brand is the way home.
 - Chat, after the first question: the heading, its line and the sample questions go. The dropdowns and the question box stay at the bottom, and the log above them takes all the other space and scrolls.
 - The dropdowns sit directly above the question box because they decide what the question means. Sending with an empty profile moves focus to the first empty dropdown.
+- Chat, under 37.5rem: the three sample questions are one row that scrolls sideways, so the empty chat is shorter (the row is 60px high at 390px, where three wrapped rows took 148px).
 - Chat, under 30rem: scheme and semester share a row and branch takes a full row, so every chosen value can be read. The question box is at least 270px wide at 390px.
 - Review: the category dropdown of a piece takes a full row, because category names are long.
 - The tab icon is a three by three dot grid on ink with one red dot, the same idea as the red full stop of the brand.

@@ -456,6 +456,30 @@
     scale: 0.97;
   }
 
+  @media (width < 37.5rem) {
+    .chips {
+      flex-wrap: nowrap;
+      margin-inline: calc(-1 * var(--page-gutter));
+      margin-block-end: calc(-1 * var(--space-2));
+      padding: var(--space-2) var(--page-gutter);
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scroll-snap-type: x proximity;
+      scroll-padding-inline: var(--page-gutter);
+      scrollbar-width: none;
+      touch-action: manipulation;
+    }
+
+    .chips::-webkit-scrollbar {
+      display: none;
+    }
+
+    .chip {
+      flex: none;
+      scroll-snap-align: start;
+    }
+  }
+
   .msg {
     max-inline-size: var(--measure);
     margin-block-end: var(--space-5);
