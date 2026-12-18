@@ -409,8 +409,7 @@ describe("questions view", () => {
     expect(screen.getByRole("link", { name: "Questions" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "Documents" }).getAttribute("aria-current")).toBeNull();
     const hidden = await screen.findByRole("article", { name: "tumtum grace marks rules" });
-    const reportedHead = screen.getByRole("heading", { level: 2, name: /^Reported answers\s*2$/ });
-    expect(reportedHead.textContent).toMatch(/^Reported answers\s*2$/);
+    expect(screen.getByRole("heading", { level: 2, name: /^Reported answers\s*2$/ })).toBeTruthy();
     expect(within(hidden).getByText("3 reports")).toBeTruthy();
     expect(within(hidden).getByText("Hidden")).toBeTruthy();
     expect(within(hidden).getByText("2022 · Sem 5 · All branches")).toBeTruthy();
@@ -421,7 +420,6 @@ describe("questions view", () => {
     expect(within(shown).getByRole("button", { name: "Hide" })).toBeTruthy();
     expect(within(shown).getByText("All students")).toBeTruthy();
     const unansweredHead = await screen.findByRole("heading", { level: 2, name: /^Unanswered\s*1$/ });
-    expect(unansweredHead.textContent).toMatch(/^Unanswered\s*1$/);
     const table = await screen.findByRole("region", { name: /^Unanswered\s*1$/ });
     expect(table.getAttribute("aria-labelledby")).toBe(unansweredHead.id);
     const heads = within(table).getAllByRole("columnheader").map((h) => h.textContent);
@@ -443,9 +441,6 @@ describe("questions view", () => {
       expect(screen.queryByRole("article", { name: "tumtum grace marks rules" })).toBeNull(),
     );
     expect(screen.queryByRole("status")).toBeNull();
-    await waitFor(() =>
-      expect(screen.queryByRole("article", { name: "tumtum grace marks rules" })).toBeNull(),
-    );
     expect(jsonBody(callsTo(fetchMock, "PATCH", "/api/admin/answers/21")[0])).toEqual({ is_valid: true });
     expect(callsTo(fetchMock, "GET", "/api/admin/answers?reported=true").length).toBe(2);
     expect(screen.getByRole("heading", { level: 2, name: /^Unanswered\s*0$/ })).toBeTruthy();
