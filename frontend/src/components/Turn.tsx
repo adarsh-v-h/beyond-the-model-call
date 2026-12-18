@@ -1,6 +1,6 @@
 import { AlertCircle, FileText, Flag } from "lucide-react";
 import { useState } from "react";
-import { reportAnswer, type Profile, type Source } from "../api/client";
+import { ApiError, reportAnswer, type Profile, type Source } from "../api/client";
 
 export type Answer =
   | { status: "streaming"; text: string }
@@ -10,6 +10,12 @@ export type Answer =
 export type TurnData = { id: number; question: string; profile: Profile; answer: Answer };
 
 export const FAILED = "Something went wrong. Please try again.";
+
+export function failedAnswer(error: unknown): Answer {
+  const refused =
+    error instanceof ApiError && error.fromServer && error.status >= 400 && error.status < 500;
+  return { status: "fallback", message: refused ? error.message : FAILED };
+}
 
 function sourceLine(sources: Source[]): string {
   const parts = sources.map(

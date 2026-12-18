@@ -2,15 +2,10 @@ import { UploadCloud } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { listDocuments, uploadDocument, type DocumentRow } from "../../api/admin";
-import {
-  AdminPage,
-  FieldError,
-  SelectField,
-  StatusBadge,
-  schemeChoices,
-  semesterChoices,
-  useOptions,
-} from "../../components/admin/shared";
+import { AdminPage, StatusBadge, schemeChoices, semesterChoices } from "../../components/admin/shared";
+import { ChoicesError } from "../../components/ChoicesError";
+import { FieldError, SelectField } from "../../components/fields";
+import { useOptions } from "../../components/options";
 
 type Invalid = "file" | "title" | "issuedOn";
 
@@ -22,7 +17,7 @@ const MESSAGES: Record<Invalid, string> = {
 
 export function Documents() {
   const navigate = useNavigate();
-  const options = useOptions();
+  const { options, failed } = useOptions();
   const [documents, setDocuments] = useState<DocumentRow[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -91,6 +86,7 @@ export function Documents() {
   return (
     <AdminPage>
       <h1>Documents</h1>
+      {failed && <ChoicesError />}
       <form className="card stack" aria-label="Upload a document" noValidate onSubmit={submit}>
         <div className="field">
           <label
