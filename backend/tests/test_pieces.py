@@ -143,3 +143,69 @@ def test_a_column_header_without_a_scheme_is_unknown():
 )
 def test_suggest_branch(text, branch):
     assert suggest_branch(text, SPELLINGS) == branch
+
+
+PDF_TEXT = "\r\n".join(
+    [
+        "Sample document, made up for a college project demo.",
+        "Rules for the examination hall",
+        "Ref: EXAM/2026/004",
+        "These rules apply to every theory examination in the December session. Students must",
+        "read them before the first paper.",
+        "Reporting time",
+        "Students must report at the exam hall 20 minutes before the start time.",
+        "Identity cards",
+        "A student who forgets the college ID card may write the paper with the hall ticket",
+        "and another photo ID.",
+    ]
+)
+
+
+def test_pdf_text_without_blank_lines_is_cut_at_short_heading_lines():
+    assert split_text("Exam hall rules", PDF_TEXT) == [
+        "Exam hall rules\n\nSample document, made up for a college project demo.",
+        "Exam hall rules\nRules for the examination hall\n\nRef: EXAM/2026/004 These rules apply"
+        " to every theory examination in the December session. Students must read them"
+        " before the first paper.",
+        "Exam hall rules\nReporting time\n\nStudents must report at the exam hall 20 minutes"
+        " before the start time.",
+        "Exam hall rules\nIdentity cards\n\nA student who forgets the college ID card may write"
+        " the paper with the hall ticket and another photo ID.",
+    ]
+
+
+def test_a_short_line_after_an_unfinished_sentence_is_not_a_heading():
+    text = "Show the hall ticket together with\nthe ID card\nat the door of the hall."
+    assert split_text("Notice", text) == [
+        "Notice\n\nShow the hall ticket together with the ID card at the door of the hall."
+    ]
+
+
+def test_a_short_last_line_is_not_a_heading():
+    text = "Bring these to every paper.\nHall ticket"
+    assert split_text("Notice", text) == ["Notice\n\nBring these to every paper. Hall ticket"]
+
+
+def test_a_short_line_ending_with_punctuation_is_not_a_heading():
+    for line in ["Note:", "For example,", "Is this allowed?", "Done!", "Keep it short;"]:
+        text = f"Bring the hall ticket.\n{line}\nThe exam section checks it at the door."
+        assert len(split_text("Notice", text)) == 1, line
+
+
+def test_a_line_of_nine_words_is_not_a_heading():
+    text = (
+        "Bring the hall ticket.\nThis line has exactly nine words in it today\n"
+        "The exam section checks it at the door."
+    )
+    assert len(split_text("Notice", text)) == 1
+
+
+def test_a_line_of_eight_words_after_a_question_mark_is_a_heading():
+    text = (
+        "Who may write?\nThis line has exactly eight words in it\n"
+        "All registered students may write."
+    )
+    assert split_text("Notice", text) == [
+        "Notice\n\nWho may write?",
+        "Notice\nThis line has exactly eight words in it\n\nAll registered students may write.",
+    ]
