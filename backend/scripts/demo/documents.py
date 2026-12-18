@@ -6,11 +6,15 @@ from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import ListFlowable, ListItem, Paragraph, SimpleDocTemplate, Spacer
 
 SAMPLE_LINE = "Sample document, made up for a college project demo."
+MARGIN = 20 * mm
+HEADER_OFFSET = 12 * mm
+HEADER_FONT_SIZE = 8
+HEADER_COLOR = colors.grey
 KEYS = ("title", "issued_on", "scheme", "semester", "branch")
 
 
@@ -108,17 +112,15 @@ def _flowables(body: str) -> list:
 
 
 def to_pdf(document: DemoDocument) -> bytes:
-    style = ParagraphStyle("sample", fontSize=8, textColor=colors.grey)
-
     def header(canvas, doc) -> None:
         canvas.saveState()
-        canvas.setFont("Helvetica", style.fontSize)
-        canvas.setFillColor(style.textColor)
-        canvas.drawString(20 * mm, A4[1] - 12 * mm, SAMPLE_LINE)
+        canvas.setFont("Helvetica", HEADER_FONT_SIZE)
+        canvas.setFillColor(HEADER_COLOR)
+        canvas.drawString(MARGIN, A4[1] - HEADER_OFFSET, SAMPLE_LINE)
         canvas.restoreState()
 
     buffer = BytesIO()
     SimpleDocTemplate(
-        buffer, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=20 * mm
+        buffer, pagesize=A4, leftMargin=MARGIN, rightMargin=MARGIN, topMargin=MARGIN
     ).build(_flowables(document.body), onFirstPage=header, onLaterPages=header)
     return buffer.getvalue()
