@@ -53,7 +53,7 @@ describe("documents view", () => {
     expect(within(rows[1]!).getByText("Pending")).toBeTruthy();
     expect(within(rows[1]!).getByText("2")).toBeTruthy();
     expect(within(rows[2]!).getByText("Approved")).toBeTruthy();
-    expect(within(rows[2]!).getByText("2026-11-02")).toBeTruthy();
+    expect(within(rows[2]!).getByText("2 Nov 2026")).toBeTruthy();
     const nav = screen.getByRole("link", { name: "Documents" });
     expect(nav.getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "Questions" }).getAttribute("aria-current")).toBeNull();
@@ -155,7 +155,7 @@ describe("review view", () => {
     routeFetch({ "GET /api/admin/documents/9": json(PENDING) });
     renderAt("/admin/documents/9");
     await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" });
-    expect(screen.getByText("Issued 2026-12-01")).toBeTruthy();
+    expect(screen.getByText("Issued 1 Dec 2026")).toBeTruthy();
     expect(shownPage().getAttribute("src")).toBe("/api/admin/documents/9/pages/1");
     expect(shownPage().getAttribute("alt")).toBe("Page 1 of Revised exam day rules");
     const pages = screen.getByRole("group", { name: "Page" });
