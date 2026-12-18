@@ -204,7 +204,7 @@ def upload(client, document: DemoDocument) -> int:
         },
         files={"file": ("left.pdf", to_pdf(document), "application/pdf")},
     )
-    assert response.status_code == 200
+    assert response.status_code == 201
     return response.json()["id"]
 
 
