@@ -6,7 +6,11 @@ from pathlib import Path
 
 import httpx
 
+from app.settings import Settings
+from scripts.client import TIMEOUT_SECONDS, default_url
+
 NOT_FOUND = "NOT_FOUND"
+FREE_PATHS = ("exact", "clarify")
 
 
 def check(expect: str, events: list[tuple[str, dict]]) -> bool:
@@ -46,16 +50,21 @@ def _path(events: list[tuple[str, dict]]) -> str:
     return events[-1][1].get("path", "") if events else ""
 
 
+def counts_as_call(path: str) -> bool:
+    return path not in FREE_PATHS
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Ask each question and check the answer.")
     parser.add_argument("--file", type=Path, default=Path("../eval/answers.csv"))
-    parser.add_argument("--url", default="http://127.0.0.1:8000")
-    parser.add_argument("--limit", type=int, default=150, help="most rows that may reach the model")
+    parser.add_argument("--url", default=None)
+    parser.add_argument("--limit", type=int, default=150, help="most rows counted as model calls")
     args = parser.parse_args()
+    url = args.url or default_url(Settings())
     with args.file.open(encoding="utf-8", newline="") as file:
         rows = list(csv.DictReader(file))
     calls = passed = run = 0
-    with httpx.Client(base_url=args.url, timeout=300) as client:
+    with httpx.Client(base_url=url, timeout=TIMEOUT_SECONDS) as client:
         for row in rows:
             if calls >= args.limit:
                 break
@@ -65,7 +74,7 @@ def main() -> None:
                 print(f"stopped: {error}")
                 sys.exit(1)
             run += 1
-            calls += _path(events) == "new"
+            calls += counts_as_call(_path(events))
             ok = check(row["expect"], events)
             passed += ok
             print(f"{'pass' if ok else 'FAIL'} [{_path(events) or '-'}] {row['question']}")

@@ -5,6 +5,7 @@ Answers exam questions from approved documents only, and says so when they do no
 Status: the app is built in stacked pull requests. The landing page and the student chat page are the first part.
 
 - Design: `docs/design.md`
+- Demo data and checks: `docs/demo.md`
 - Why each tool: `docs/stack-research.md`
 - Frontend: `docs/frontend.md`
 - Design system: `docs/design-system.md`
