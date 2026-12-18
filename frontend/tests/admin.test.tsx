@@ -42,8 +42,8 @@ function shownPage() {
 }
 
 describe("documents view", () => {
-  it("lists the documents with links and status words", async () => {
-    routeFetch({ "GET /api/admin/documents": json(DOCUMENTS) });
+  it("lists the documents with links and status words, pending first", async () => {
+    routeFetch({ "GET /api/admin/documents": json([DOCUMENTS[1], DOCUMENTS[0]]) });
     renderAt("/admin");
     expect(screen.getByRole("heading", { level: 1, name: "Documents" })).toBeTruthy();
     const table = await screen.findByRole("region", { name: "Uploaded documents" });
@@ -62,14 +62,22 @@ describe("documents view", () => {
   it("says when there are no documents", async () => {
     routeFetch({ "GET /api/admin/documents": json([]) });
     renderAt("/admin");
-    await screen.findByText("No documents yet.");
+    await screen.findByText("No documents.");
     expect(screen.queryByRole("region", { name: "Uploaded documents" })).toBeNull();
+  });
+
+  it("says when the list did not load", async () => {
+    routeFetch({ "GET /api/admin/documents": json({ detail: "boom" }, 500) });
+    renderAt("/admin");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Documents did not load. Reload the page.",
+    );
   });
 
   it("points to the first missing field instead of uploading", async () => {
     const fetchMock = routeFetch({ "GET /api/admin/documents": json([]) });
     renderAt("/admin");
-    await screen.findByText("No documents yet.");
+    await screen.findByText("No documents.");
     await userEvent.click(screen.getByRole("button", { name: "Upload" }));
     const file = screen.getByLabelText("File");
     expect(document.activeElement).toBe(file);
@@ -84,7 +92,16 @@ describe("documents view", () => {
     await userEvent.type(screen.getByLabelText("Title"), "Rules");
     await userEvent.click(screen.getByRole("button", { name: "Upload" }));
     expect(document.activeElement).toBe(screen.getByLabelText("Issued on"));
-    expect(screen.getByText("Pick the issue date")).toBeTruthy();
+    expect(screen.getByText("Pick a date")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Issued on"), { target: { value: "2026-12-01" } });
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Scheme"));
+    expect(screen.getByLabelText("Scheme").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("Pick a scheme")).toBeTruthy();
+    await userEvent.selectOptions(screen.getByLabelText("Scheme"), "all");
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Semester"));
+    expect(screen.getByText("Pick a semester")).toBeTruthy();
     expect(callsTo(fetchMock, "POST", "/api/admin/documents").length).toBe(0);
   });
 
@@ -95,7 +112,7 @@ describe("documents view", () => {
       "GET /api/admin/documents/9": json(PENDING),
     });
     renderAt("/admin");
-    await screen.findByText("No documents yet.");
+    await screen.findByText("No documents.");
     await userEvent.upload(
       screen.getByLabelText("File"),
       new File(["%PDF"], "rules.pdf", { type: "application/pdf" }),
@@ -103,6 +120,7 @@ describe("documents view", () => {
     await userEvent.type(screen.getByLabelText("Title"), "Revised exam day rules");
     fireEvent.change(screen.getByLabelText("Issued on"), { target: { value: "2026-12-01" } });
     await userEvent.selectOptions(screen.getByLabelText("Scheme"), "2022");
+    await userEvent.selectOptions(screen.getByLabelText("Semester"), "all");
     await userEvent.click(screen.getByRole("button", { name: "Upload" }));
     await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" });
     const form = callsTo(fetchMock, "POST", "/api/admin/documents")[0]?.[1]?.body as FormData;
@@ -125,20 +143,44 @@ describe("documents view", () => {
       init?.method === "POST" ? failed : listOnly(input, init),
     );
     renderAt("/admin");
-    await screen.findByText("No documents yet.");
+    await screen.findByText("No documents.");
     await userEvent.upload(
       screen.getByLabelText("File"),
       new File(["x"], "notes.png", { type: "image/png" }),
     );
     await userEvent.type(screen.getByLabelText("Title"), "Notes");
     fireEvent.change(screen.getByLabelText("Issued on"), { target: { value: "2026-12-01" } });
+    await userEvent.selectOptions(screen.getByLabelText("Scheme"), "2022");
+    await userEvent.selectOptions(screen.getByLabelText("Semester"), "5");
     await userEvent.click(screen.getByRole("button", { name: "Upload" }));
-    const busy = await screen.findByRole("button", { name: "Reading the document" });
+    const busy = await screen.findByRole("button", { name: "Reading" });
     expect((busy as HTMLButtonElement).disabled).toBe(true);
     fail();
-    expect((await screen.findByRole("alert")).textContent).toContain("unsupported file");
+    expect((await screen.findByRole("alert")).textContent).toBe("Use a PDF, PNG or JPG.");
     const button = screen.getByRole("button", { name: "Upload" }) as HTMLButtonElement;
     expect(button.disabled).toBe(false);
+  });
+
+  it("gives a plain text for any other upload failure", async () => {
+    routeFetch({
+      "GET /api/admin/documents": json([]),
+      "POST /api/admin/documents": json({ detail: [{ msg: "Field required" }] }, 422),
+    });
+    renderAt("/admin");
+    await screen.findByText("No documents.");
+    expect(screen.getByText("Drop a PDF or scan, or click to pick")).toBeTruthy();
+    await userEvent.upload(
+      screen.getByLabelText("File"),
+      new File(["%PDF"], "rules.pdf", { type: "application/pdf" }),
+    );
+    expect(screen.queryByText("Drop a PDF or scan, or click to pick")).toBeNull();
+    expect(screen.getByText("Replace")).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("Title"), "Rules");
+    fireEvent.change(screen.getByLabelText("Issued on"), { target: { value: "2026-12-01" } });
+    await userEvent.selectOptions(screen.getByLabelText("Scheme"), "2022");
+    await userEvent.selectOptions(screen.getByLabelText("Semester"), "5");
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Upload failed. Try again.");
   });
 });
 
@@ -344,18 +386,22 @@ describe("questions view", () => {
     expect(screen.getByRole("link", { name: "Questions" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "Documents" }).getAttribute("aria-current")).toBeNull();
     const hidden = await screen.findByRole("article", { name: "tumtum grace marks rules" });
+    expect(screen.getByRole("heading", { level: 2, name: /^Reported answers\s*2$/ })).toBeTruthy();
     expect(within(hidden).getByText("3 reports")).toBeTruthy();
     expect(within(hidden).getByText("Hidden")).toBeTruthy();
-    expect(within(hidden).getByText("Scheme 2022, semester 5, all")).toBeTruthy();
+    expect(within(hidden).getByText("2022 · Sem 5 · All branches")).toBeTruthy();
     expect(within(hidden).queryByRole("button", { name: "Hide" })).toBeNull();
     const shown = screen.getByRole("article", { name: "slithy scribe request" });
     expect(within(shown).getByText("1 report")).toBeTruthy();
     expect(within(shown).queryByText("Hidden")).toBeNull();
     expect(within(shown).getByRole("button", { name: "Hide" })).toBeTruthy();
-    const table = await screen.findByRole("region", { name: "Unanswered questions" });
-    expect(within(table).getByText("Is there a dress code?")).toBeTruthy();
-    expect(within(table).getByText("Scheme 2022, semester 5, CS")).toBeTruthy();
-    expect(within(table).getByText("4")).toBeTruthy();
+    expect(within(shown).getByText("All students")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: /^Unanswered\s*1$/ })).toBeTruthy();
+    const table = await screen.findByRole("region", { name: /^Unanswered\s*1$/ });
+    const heads = within(table).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(heads).toEqual(["Question", "Scheme", "Sem", "Branch", "Times asked"]);
+    const cells = within(within(table).getAllByRole("row")[1]!).getAllByRole("cell");
+    expect(cells.map((c) => c.textContent)).toEqual(["Is there a dress code?", "2022", "5", "CS", "4"]);
   });
 
   it("marks an answer correct and reloads the list", async () => {
@@ -372,7 +418,7 @@ describe("questions view", () => {
     );
     expect(jsonBody(callsTo(fetchMock, "PATCH", "/api/admin/answers/21")[0])).toEqual({ is_valid: true });
     expect(callsTo(fetchMock, "GET", "/api/admin/answers?reported=true").length).toBe(2);
-    expect(screen.getByText("Nothing unanswered.")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: /^Unanswered\s*0$/ })).toBeTruthy();
   });
 
   it("edits an answer's text", async () => {
@@ -386,6 +432,7 @@ describe("questions view", () => {
     await userEvent.click(within(card).getByRole("button", { name: "Edit" }));
     const box = within(card).getByLabelText("Answer") as HTMLTextAreaElement;
     expect(box.value).toBe("Apply a week before.");
+    expect(within(card).getAllByRole("button").map((b) => b.textContent)).toEqual(["Save", "Cancel"]);
     await userEvent.clear(box);
     await userEvent.type(box, "Apply two weeks before.");
     await userEvent.click(within(card).getByRole("button", { name: "Save" }));
@@ -396,6 +443,28 @@ describe("questions view", () => {
     await waitFor(() =>
       expect(screen.queryByRole("article", { name: "slithy scribe request" })).toBeNull(),
     );
+    expect(screen.getByRole("status").textContent).toBe("Saved. Students see this answer now.");
+  });
+
+  it("says plainly when an action fails with no reason given", async () => {
+    routeFetch({
+      "GET /api/admin/answers?reported=true": json(REPORTED),
+      "GET /api/admin/unanswered": json([]),
+      "PATCH /api/admin/answers/22": new Response("", { status: 500 }),
+    });
+    renderAt("/admin/questions");
+    const card = await screen.findByRole("article", { name: "slithy scribe request" });
+    await userEvent.click(within(card).getByRole("button", { name: "Hide" }));
+    expect((await within(card).findByRole("alert")).textContent).toBe("Not saved. Try again.");
+  });
+
+  it("says when the lists did not load", async () => {
+    routeFetch({
+      "GET /api/admin/answers?reported=true": new Response("", { status: 500 }),
+      "GET /api/admin/unanswered": json([]),
+    });
+    renderAt("/admin/questions");
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not load. Reload the page.");
   });
 
   it("hides an answer and shows a failure in its card", async () => {
@@ -416,7 +485,7 @@ describe("questions view", () => {
       "GET /api/admin/unanswered": json([]),
     });
     renderAt("/admin/questions");
-    const card = await screen.findByRole("article", { name: "Answer 30" });
+    const card = await screen.findByRole("article", { name: "No question saved" });
     expect(within(card).getByText("No question saved")).toBeTruthy();
   });
 
@@ -426,7 +495,8 @@ describe("questions view", () => {
       "GET /api/admin/unanswered": json([]),
     });
     renderAt("/admin/questions");
-    await screen.findByText("No reported answers.");
-    expect(screen.getByText("Nothing unanswered.")).toBeTruthy();
+    await screen.findByRole("heading", { level: 2, name: /^Reported answers\s*0$/ });
+    expect(screen.getAllByText("None.").length).toBe(2);
+    expect(screen.queryByText("No reported answers.")).toBeNull();
   });
 });
