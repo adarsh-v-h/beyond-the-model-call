@@ -120,8 +120,9 @@ export function Review() {
       return "Withdrawn.";
     });
 
-  const pending = doc.status === "pending" && !reloadFailed;
-  const approved = doc.status === "approved" && !reloadFailed;
+  const pending = doc.status === "pending";
+  const canApprove = pending && !reloadFailed;
+  const canWithdraw = doc.status === "approved" && !reloadFailed;
 
   return (
     <AdminPage title={doc.title}>
@@ -187,11 +188,11 @@ export function Review() {
           )}
         </div>
       </div>
-      {(pending || approved || notice || reloadFailed || failure) && (
+      {(canApprove || canWithdraw || notice || reloadFailed || failure) && (
         <div className="approve-bar">
           <div className="approve-bar-text">
-            {pending && blocked && <p className="hint">Fix the marked pieces before approving.</p>}
-            {approved && confirming && (
+            {canApprove && blocked && <p className="hint">Fix the marked pieces before approving.</p>}
+            {canWithdraw && confirming && (
               <p>Students will stop getting answers from this document.</p>
             )}
             {notice && <p role="status">{notice}</p>}
@@ -207,7 +208,7 @@ export function Review() {
             )}
           </div>
           <div className="piece-actions">
-            {pending && (
+            {canApprove && (
               <button
                 type="button"
                 className="pill"
@@ -217,7 +218,7 @@ export function Review() {
                 Approve
               </button>
             )}
-            {approved && confirming && (
+            {canWithdraw && confirming && (
               <>
                 <button
                   type="button"
@@ -237,7 +238,7 @@ export function Review() {
                 </button>
               </>
             )}
-            {approved && !confirming && (
+            {canWithdraw && !confirming && (
               <button
                 type="button"
                 className="pill pill-secondary"
