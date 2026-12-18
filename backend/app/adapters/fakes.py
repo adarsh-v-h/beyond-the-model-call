@@ -5,8 +5,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from app.adapters.file_store import check_key
-from app.adapters.ports import EMBEDDING_DIM, TextBox
+from app.adapters.ports import EMBEDDING_DIM, TextBox, check_key
 
 
 class FakeClock:

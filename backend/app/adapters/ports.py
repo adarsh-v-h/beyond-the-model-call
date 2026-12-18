@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Protocol
 
 import numpy as np
@@ -10,6 +11,16 @@ EMBEDDING_DIM = 384
 
 class ModelError(Exception):
     pass
+
+
+class UnsupportedFile(ValueError):
+    pass
+
+
+def check_key(key: str) -> str:
+    if key.startswith("/") or ".." in Path(key).parts:
+        raise ValueError("bad file key")
+    return key
 
 
 class Clock(Protocol):
@@ -57,3 +68,13 @@ class FileStore(Protocol):
     def save(self, key: str, data: bytes) -> None: ...
 
     def load(self, key: str) -> bytes: ...
+
+
+@dataclass(frozen=True)
+class Parts:
+    clock: Clock
+    embedder: Embedder
+    answer_model: AnswerModel
+    pdf_reader: PdfReader
+    scan_reader: ScanReader
+    file_store: FileStore

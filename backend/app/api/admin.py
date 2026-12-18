@@ -5,9 +5,12 @@ from fastapi import APIRouter, Form, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
 
+from app.adapters.ports import UnsupportedFile
+from app.audience import ALL
 from app.documents.ingest import ingest
 
-MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+BYTES_PER_MB = 1024 * 1024
+MAX_UPLOAD_BYTES = 20 * BYTES_PER_MB
 
 router = APIRouter(prefix="/api/admin/documents")
 
@@ -28,18 +31,21 @@ def upload(
     semester: Annotated[str, Form()],
 ) -> dict:
     config = request.app.state.config
-    if scheme != "all" and scheme not in config.schemes:
+    if scheme != ALL and scheme not in config.schemes:
         raise _invalid("scheme", "unknown scheme", scheme)
-    if semester != "all" and not (semester.isdigit() and int(semester) in config.semesters):
+    if semester != ALL and not (semester.isdigit() and int(semester) in config.semesters):
         raise _invalid("semester", "unknown semester", semester)
     data = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
-        raise _invalid("file", "file is larger than 20 MB", file.filename)
+        raise _invalid(
+            "file", f"file is larger than {MAX_UPLOAD_BYTES // BYTES_PER_MB} MB", file.filename
+        )
     with request.app.state.pool.connection() as conn:
         try:
             document_id = ingest(
                 conn,
                 request.app.state.parts,
+                config,
                 data,
                 file.filename or "",
                 title,
@@ -48,7 +54,7 @@ def upload(
                 scheme,
                 semester,
             )
-        except ValueError as error:
+        except UnsupportedFile as error:
             raise HTTPException(415, "unsupported file") from error
         conn.commit()
         pieces = conn.execute(
