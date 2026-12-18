@@ -23,7 +23,6 @@ TABLES = {
         "embedding_model",
         "valid_until",
         "status",
-        "replaced_by",
     },
     "answers": {
         "id",
@@ -285,7 +284,7 @@ def test_old_unanswered_rows_are_merged_by_their_cleaned_text(conn):
         "('When is  the exam?', '2022', '5', 'CS', 2), ('when is the exam', '2022', '5', 'CS', 3), "
         "('when is the exam', '2022', '5', 'EC', 1)"
     )
-    conn.execute((MIGRATIONS / "006_unanswered_cleaned.sql").read_text())
+    conn.execute((MIGRATIONS / "005_unanswered_cleaned.sql").read_text())
     rows = conn.execute(
         "select question_text, cleaned_text, branch, asked_count from unanswered order by branch"
     ).fetchall()
