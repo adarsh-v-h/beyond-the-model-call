@@ -1,7 +1,8 @@
 import { UploadCloud } from "lucide-react";
-import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
-import { listDocuments, uploadDocument, type DocumentRow } from "../../api/admin";
+import { listDocuments, type DocumentRow } from "../../api/admin";
+import { UploadFailure, uploadDocument } from "../../api/upload";
 import {
   AdminPage,
   FieldError,
@@ -12,43 +13,64 @@ import {
   schemeChoices,
   semesterChoices,
   useOptions,
+  type Choice,
 } from "../../components/admin/shared";
 
-type Invalid = "file" | "title" | "issuedOn";
+const FIELDS = [
+  { id: "upload-file", message: "Pick a file" },
+  { id: "title", message: "Enter a title" },
+  { id: "issued-on", message: "Pick a date" },
+  { id: "upload-scheme", message: "Pick a scheme" },
+  { id: "upload-semester", message: "Pick a semester" },
+] as const;
 
-const MESSAGES: Record<Invalid, string> = {
-  file: "Pick a file",
-  title: "Enter a title",
-  issuedOn: "Pick the issue date",
-};
+type FieldId = (typeof FIELDS)[number]["id"];
+
+const PICK: Choice = { value: "", text: "Pick" };
+
+const pendingFirst = (documents: DocumentRow[]) => [
+  ...documents.filter((document) => document.status === "pending"),
+  ...documents.filter((document) => document.status !== "pending"),
+];
+
+const failureText = (error: unknown) =>
+  error instanceof UploadFailure && error.status === 415
+    ? "Use a PDF, PNG or JPG."
+    : "Upload failed. Try again.";
 
 export function Documents() {
   const navigate = useNavigate();
   const options = useOptions();
   const [documents, setDocuments] = useState<DocumentRow[] | null>(null);
-  const [loadError, setLoadError] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [issuedOn, setIssuedOn] = useState("");
-  const [scheme, setScheme] = useState("all");
-  const [semester, setSemester] = useState("all");
-  const [invalid, setInvalid] = useState<Invalid | null>(null);
+  const [scheme, setScheme] = useState("");
+  const [semester, setSemester] = useState("");
+  const [missing, setMissing] = useState<FieldId[]>([]);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
-  const inputs = useRef<Record<Invalid, HTMLInputElement | null>>({
-    file: null,
-    title: null,
-    issuedOn: null,
-  });
 
   useEffect(() => {
-    listDocuments().then(setDocuments, (error: Error) => setLoadError(error.message));
+    listDocuments().then(
+      (list) => setDocuments(pendingFirst(list)),
+      () => setLoadFailed(true),
+    );
   }, []);
+
+  const filled = (id: FieldId) => setMissing((current) => current.filter((other) => other !== id));
+  const messageFor = (id: FieldId) =>
+    missing.includes(id) ? FIELDS.find((field) => field.id === id)?.message : undefined;
+  const checks = (id: FieldId) => ({
+    "aria-invalid": missing.includes(id) ? (true as const) : undefined,
+    "aria-describedby": missing.includes(id) ? `${id}-message` : undefined,
+  });
 
   const pick = (next: File | null) => {
     setFile(next);
-    if (next) setInvalid((current) => (current === "file" ? null : current));
+    if (next) filled("upload-file");
   };
 
   const drop = (event: DragEvent) => {
@@ -59,16 +81,17 @@ export function Documents() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const missing: Invalid | null = !file
-      ? "file"
-      : !title.trim()
-        ? "title"
-        : !issuedOn
-          ? "issuedOn"
-          : null;
-    setInvalid(missing);
-    if (missing || !file) {
-      inputs.current[missing ?? "file"]?.focus();
+    const values: Record<FieldId, unknown> = {
+      "upload-file": file,
+      title: title.trim(),
+      "issued-on": issuedOn,
+      "upload-scheme": scheme,
+      "upload-semester": semester,
+    };
+    const empty = FIELDS.map((field) => field.id).filter((id) => !values[id]);
+    setMissing(empty);
+    if (empty.length > 0 || !file) {
+      document.getElementById(empty[0])?.focus();
       return;
     }
     setBusy(true);
@@ -83,12 +106,10 @@ export function Documents() {
       });
       navigate(`/admin/documents/${created.id}`);
     } catch (error) {
-      setFailure((error as Error).message);
+      setFailure(failureText(error));
       setBusy(false);
     }
   };
-
-  const describe = (key: Invalid) => (invalid === key ? `${key}-message` : undefined);
 
   return (
     <AdminPage title="Documents">
@@ -106,22 +127,27 @@ export function Documents() {
             onDrop={drop}
           >
             <input
-              ref={(element) => {
-                inputs.current.file = element;
-              }}
+              id="upload-file"
               type="file"
               className="visually-hidden"
               aria-label="File"
               accept=".pdf,.png,.jpg,.jpeg"
-              aria-invalid={invalid === "file" ? true : undefined}
-              aria-describedby={describe("file")}
+              {...checks("upload-file")}
               onChange={(event) => pick(event.target.files?.[0] ?? null)}
             />
             <UploadCloud aria-hidden="true" />
-            <span className="soft">Drop a PDF or a scan here, or click to choose</span>
-            {file && <span className="file-name">{file.name}</span>}
+            {file ? (
+              <>
+                <span className="file-name">{file.name}</span>
+                <span className="soft">Replace</span>
+              </>
+            ) : (
+              <span className="soft">Drop a PDF or scan, or click to pick</span>
+            )}
           </label>
-          {invalid === "file" && <FieldError id="file-message">{MESSAGES.file}</FieldError>}
+          {messageFor("upload-file") && (
+            <FieldError id="upload-file-message">{messageFor("upload-file")}</FieldError>
+          )}
         </div>
         <div className="field-row admin-upload-fields">
           <div className="field">
@@ -129,63 +155,63 @@ export function Documents() {
               Title
             </label>
             <input
-              ref={(element) => {
-                inputs.current.title = element;
-              }}
               id="title"
               className="input"
               maxLength={200}
               autoComplete="off"
               value={title}
-              aria-invalid={invalid === "title" ? true : undefined}
-              aria-describedby={describe("title")}
+              {...checks("title")}
               onChange={(event) => {
                 setTitle(event.target.value);
-                setInvalid((current) => (current === "title" ? null : current));
+                filled("title");
               }}
             />
-            {invalid === "title" && <FieldError id="title-message">{MESSAGES.title}</FieldError>}
+            {messageFor("title") && <FieldError id="title-message">{messageFor("title")}</FieldError>}
           </div>
           <div className="field">
             <label className="label" htmlFor="issued-on">
               Issued on
             </label>
             <input
-              ref={(element) => {
-                inputs.current.issuedOn = element;
-              }}
               id="issued-on"
               type="date"
               className="input"
               value={issuedOn}
-              aria-invalid={invalid === "issuedOn" ? true : undefined}
-              aria-describedby={describe("issuedOn")}
+              {...checks("issued-on")}
               onChange={(event) => {
                 setIssuedOn(event.target.value);
-                setInvalid((current) => (current === "issuedOn" ? null : current));
+                filled("issued-on");
               }}
             />
-            {invalid === "issuedOn" && (
-              <FieldError id="issuedOn-message">{MESSAGES.issuedOn}</FieldError>
+            {messageFor("issued-on") && (
+              <FieldError id="issued-on-message">{messageFor("issued-on")}</FieldError>
             )}
           </div>
           <SelectField
             id="upload-scheme"
             label="Scheme"
             value={scheme}
-            choices={schemeChoices(options)}
-            onChange={setScheme}
+            choices={[PICK, ...schemeChoices(options)]}
+            error={messageFor("upload-scheme")}
+            onChange={(value) => {
+              setScheme(value);
+              if (value) filled("upload-scheme");
+            }}
           />
           <SelectField
             id="upload-semester"
             label="Semester"
             value={semester}
-            choices={semesterChoices(options)}
-            onChange={setSemester}
+            choices={[PICK, ...semesterChoices(options)]}
+            error={messageFor("upload-semester")}
+            onChange={(value) => {
+              setSemester(value);
+              if (value) filled("upload-semester");
+            }}
           />
           <div className="admin-upload-submit">
             <button type="submit" className="pill" disabled={busy}>
-              {busy ? "Reading the document" : "Upload"}
+              {busy ? "Reading" : "Upload"}
             </button>
           </div>
         </div>
@@ -195,13 +221,13 @@ export function Documents() {
           </p>
         )}
       </form>
-      {loadError && (
+      {loadFailed && (
         <p className="error" role="alert">
-          {loadError}
+          Documents did not load. Reload the page.
         </p>
       )}
-      {!documents && !loadError && <Waiting />}
-      {documents?.length === 0 && <p className="soft">No documents yet.</p>}
+      {!documents && !loadFailed && <Waiting />}
+      {documents?.length === 0 && <p className="soft">No documents.</p>}
       {documents && documents.length > 0 && (
         <div className="table-wrap table-cards" role="region" tabIndex={0} aria-label="Uploaded documents">
           <table className="table">

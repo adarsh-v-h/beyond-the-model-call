@@ -38,6 +38,15 @@ export const categoryChoices = (options: Options): Choice[] =>
 export const audienceLine = ({ scheme, semester, branch }: Audience) =>
   `Scheme ${scheme}, semester ${semester}, ${branch}`;
 
+export const audienceInShort = ({ scheme, semester, branch }: Audience) =>
+  scheme === "all" && semester === "all" && branch === "all"
+    ? "All students"
+    : [
+        scheme === "all" ? "All schemes" : scheme,
+        semester === "all" ? "All semesters" : `Sem ${semester}`,
+        branch === "all" ? "All branches" : branch,
+      ].join(" \u00b7 ");
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export const dateInWords = (isoDate: string) => {
@@ -76,6 +85,7 @@ export function SelectField({
   value,
   choices,
   check = false,
+  error,
   onChange,
 }: {
   id: string;
@@ -83,9 +93,11 @@ export function SelectField({
   value: string;
   choices: Choice[];
   check?: boolean;
+  error?: string;
   onChange: (value: string) => void;
 }) {
   const messageId = `${id}-message`;
+  const message = error ?? (check ? `Check the ${label.toLowerCase()}` : undefined);
   return (
     <div className="field">
       <label className="label" htmlFor={id}>
@@ -95,8 +107,8 @@ export function SelectField({
         id={id}
         className="select"
         value={value}
-        aria-invalid={check ? true : undefined}
-        aria-describedby={check ? messageId : undefined}
+        aria-invalid={message ? true : undefined}
+        aria-describedby={message ? messageId : undefined}
         onChange={(event) => onChange(event.target.value)}
       >
         {check && <option value="">Check</option>}
@@ -106,7 +118,7 @@ export function SelectField({
           </option>
         ))}
       </select>
-      {check && <FieldError id={messageId}>Check the {label.toLowerCase()}</FieldError>}
+      {message && <FieldError id={messageId}>{message}</FieldError>}
     </div>
   );
 }
