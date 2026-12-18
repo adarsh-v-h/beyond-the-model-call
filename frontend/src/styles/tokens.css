@@ -21,9 +21,7 @@
   --text-xl: clamp(1.5rem, 1.2rem + 1.2vw, 2.1rem);
   --text-2xl: clamp(1.9rem, 1.4rem + 2vw, 2.75rem);
   --text-3xl: clamp(2.5rem, 1.6rem + 3vw, 4rem);
-  --text-dots-s: 1.5rem;
   --text-dots-m: 2.25rem;
-  --text-dots-l: clamp(5rem, 2.5rem + 9.5vw, 11rem);
 
   --leading-body: 1.5;
   --leading-heading: 1.06;

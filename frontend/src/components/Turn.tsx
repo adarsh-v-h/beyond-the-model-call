@@ -1,15 +1,15 @@
-import { AlertCircle, FileText, Flag } from "lucide-react";
+import { AlertCircle, Check, FileText, Flag, Info } from "lucide-react";
 import { useState } from "react";
 import { reportAnswer, type Profile, type Source } from "../api/client";
 
 export type Answer =
   | { status: "streaming"; text: string }
   | { status: "done"; text: string; sources: Source[]; answerId: number | null }
-  | { status: "fallback"; message: string };
+  | { status: "fallback"; message: string; error: boolean };
 
 export type TurnData = { id: number; question: string; profile: Profile; answer: Answer };
 
-export const FAILED = "Something went wrong. Please try again.";
+export const FAILED = "Something went wrong. Try again.";
 
 function sourceLine(sources: Source[]): string {
   const parts = sources.map(
@@ -19,26 +19,34 @@ function sourceLine(sources: Source[]): string {
 }
 
 function Report({ answerId }: { answerId: number }) {
-  const [state, setState] = useState<"idle" | "sending" | "reported">("idle");
+  const [state, setState] = useState<"idle" | "sending" | "reported" | "failed">("idle");
   const send = () => {
     setState("sending");
     reportAnswer(answerId).then(
       () => setState("reported"),
-      () => setState("idle"),
+      () => setState("failed"),
     );
   };
+  if (state === "reported") {
+    return (
+      <span className="report-done">
+        <Check aria-hidden="true" />
+        <span>Reported</span>
+      </span>
+    );
+  }
   return (
     <>
-      {state === "reported" && <span>Reported. Thank you.</span>}
       <button
         type="button"
-        className="icon-button"
-        aria-label="Report wrong answer"
-        disabled={state !== "idle"}
+        className="quiet-button"
+        disabled={state === "sending"}
         onClick={send}
       >
         <Flag aria-hidden="true" />
+        Wrong answer?
       </button>
+      {state === "failed" && <p className="error report-failed">Not reported. Try again.</p>}
     </>
   );
 }
@@ -46,8 +54,8 @@ function Report({ answerId }: { answerId: number }) {
 function AnswerView({ answer }: { answer: Answer }) {
   if (answer.status === "fallback") {
     return (
-      <div className="msg msg-fallback">
-        <AlertCircle aria-hidden="true" />
+      <div className={answer.error ? "msg msg-fallback msg-error" : "msg msg-fallback"}>
+        {answer.error ? <AlertCircle aria-hidden="true" /> : <Info aria-hidden="true" />}
         <p>{answer.message}</p>
       </div>
     );
@@ -82,13 +90,16 @@ function AnswerView({ answer }: { answer: Answer }) {
   );
 }
 
-export function Turn({ turn }: { turn: TurnData }) {
+export function Turn({ turn, previous }: { turn: TurnData; previous?: Profile }) {
   const { scheme, semester, branch } = turn.profile;
+  const changed =
+    previous !== undefined &&
+    (previous.scheme !== scheme || previous.semester !== semester || previous.branch !== branch);
   return (
     <>
       <div className="msg msg-student">
         <p>{turn.question}</p>
-        <p className="msg-note">{`Scheme ${scheme}, semester ${semester}, ${branch}`}</p>
+        {changed && <p className="msg-note">{`Scheme ${scheme}, semester ${semester}, ${branch}`}</p>}
       </div>
       <AnswerView answer={turn.answer} />
     </>

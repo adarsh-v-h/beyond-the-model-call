@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ask, getOptions, type AskEvent, type Options, type Profile } from "../api/client";
 import { Nav } from "../components/Nav";
 import { MAIN_ID, PageStart } from "../components/PageStart";
+import { ProfileLine } from "../components/ProfileLine";
 import {
   ProfileFields,
   type ProfileErrors,
@@ -24,6 +25,8 @@ const MISSING: Record<ProfileKey, string> = {
   branch: "Pick a branch",
 };
 
+const PROFILE_KEYS = Object.keys(MISSING) as ProfileKey[];
+
 const EMPTY_OPTIONS: Options = { schemes: [], semesters: [], branches: [], categories: [] };
 
 function applyEvent(answer: Answer, event: AskEvent): Answer {
@@ -33,7 +36,7 @@ function applyEvent(answer: Answer, event: AskEvent): Answer {
   if (event.type === "done") {
     return { status: "done", text: event.answer, sources: event.sources, answerId: event.answer_id };
   }
-  return { status: "fallback", message: event.message };
+  return { status: "fallback", message: event.message, error: event.kind === "error" };
 }
 
 export function Chat() {
@@ -43,6 +46,7 @@ export function Chat() {
   const [turns, setTurns] = useState<TurnData[]>([]);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
+  const [changing, setChanging] = useState(false);
   const selectRefs: SelectRefs = useRef({});
   const nextId = useRef(0);
   const end = useRef<HTMLDivElement>(null);
@@ -56,6 +60,10 @@ export function Chat() {
       end.current.scrollIntoView({ block: "end" });
     }
   }, [turns]);
+
+  useEffect(() => {
+    if (changing) selectRefs.current.scheme?.focus();
+  }, [changing]);
 
   const changeProfile = (key: ProfileKey, value: string) => {
     const next = { ...profile, [key]: value };
@@ -72,7 +80,7 @@ export function Chat() {
   const send = async (text: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
-    const missing = (Object.keys(MISSING) as ProfileKey[]).filter((key) => !profile[key]);
+    const missing = PROFILE_KEYS.filter((key) => !profile[key]);
     if (missing.length > 0) {
       setErrors(Object.fromEntries(missing.map((key) => [key, MISSING[key]])));
       selectRefs.current[missing[0]]?.focus();
@@ -81,21 +89,24 @@ export function Chat() {
     const id = nextId.current++;
     setQuestion("");
     setBusy(true);
+    setChanging(false);
     setTurns((all) => [
       ...all,
       { id, question: trimmed, profile, answer: { status: "streaming", text: "" } },
     ]);
     const failed = (answer: Answer): Answer =>
-      answer.status === "streaming" ? { status: "fallback", message: FAILED } : answer;
+      answer.status === "streaming" ? { status: "fallback", message: FAILED, error: true } : answer;
     try {
       await ask(trimmed, profile, (event) => update(id, (answer) => applyEvent(answer, event)));
       update(id, failed);
     } catch {
-      update(id, () => ({ status: "fallback", message: FAILED }));
+      update(id, () => ({ status: "fallback", message: FAILED, error: true }));
     } finally {
       setBusy(false);
     }
   };
+
+  const incomplete = PROFILE_KEYS.some((key) => !profile[key]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -111,25 +122,29 @@ export function Chat() {
           {turns.length === 0 && (
             <div className="chat-intro stack">
               <h1>What do you need to know?</h1>
-              <p className="soft">Pick your scheme, semester and branch, then ask.</p>
+              {incomplete && <p className="soft">Answers depend on scheme, semester and branch.</p>}
             </div>
           )}
           <div role="log" aria-live="polite" aria-label="Chat">
-            {turns.map((turn) => (
-              <Turn key={turn.id} turn={turn} />
+            {turns.map((turn, index) => (
+              <Turn key={turn.id} turn={turn} previous={turns[index - 1]?.profile} />
             ))}
           </div>
           <div ref={end} />
         </div>
       </main>
       <footer className="page page-narrow chat-footer stack">
-        <ProfileFields
-          options={options}
-          profile={profile}
-          errors={errors}
-          selectRefs={selectRefs}
-          onChange={changeProfile}
-        />
+        {turns.length === 0 || changing ? (
+          <ProfileFields
+            options={options}
+            profile={profile}
+            errors={errors}
+            selectRefs={selectRefs}
+            onChange={changeProfile}
+          />
+        ) : (
+          <ProfileLine profile={profile} onChange={() => setChanging(true)} />
+        )}
         <form className="chat-form" onSubmit={submit}>
           <div className="field">
             <label className="visually-hidden" htmlFor="question">
