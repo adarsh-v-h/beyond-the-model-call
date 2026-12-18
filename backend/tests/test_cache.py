@@ -38,11 +38,11 @@ def test_cache_groups_forget_and_evict_the_least_asked():
     assert cache.get("late fee") is None
     cache.put("late fee", [entry(1, ALL, hits=10), entry(2, CS5, hits=10)])
     cache.put("hall ticket", [entry(3, ALL, hits=1)])
-    assert cache.size() == 3
+    assert [a.id for a in cache.get("hall ticket")] == [3]
     cache.put("calculator", [entry(4, ALL, hits=5)])
     assert cache.get("hall ticket") is None
     assert [a.id for a in cache.get("late fee")] == [1, 2]
-    assert cache.size() == 3
+    assert [a.id for a in cache.get("calculator")] == [4]
     cache.forget([2])
     assert cache.get("late fee") is None
     assert cache.get("calculator") is not None

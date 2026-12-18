@@ -265,3 +265,27 @@ def test_six_branches_are_seeded_with_spellings(conn):
 def test_the_ten_categories_are_seeded(conn):
     names = {r[0] for r in conn.execute("select name from categories").fetchall()}
     assert names == CATEGORIES
+
+
+def test_old_unanswered_rows_are_merged_by_their_cleaned_text(conn):
+    conn.execute("delete from unanswered")
+    conn.execute("alter table unanswered drop column cleaned_text")
+    conn.execute("alter table unanswered add unique (question_text, scheme, semester, branch)")
+    conn.execute(
+        "insert into unanswered (question_text, scheme, semester, branch, asked_count) values "
+        "('When is  the exam?', '2022', '5', 'CS', 2), ('when is the exam', '2022', '5', 'CS', 3), "
+        "('when is the exam', '2022', '5', 'EC', 1)"
+    )
+    conn.execute((MIGRATIONS / "006_unanswered_cleaned.sql").read_text())
+    rows = conn.execute(
+        "select question_text, cleaned_text, branch, asked_count from unanswered order by branch"
+    ).fetchall()
+    assert rows == [
+        ("When is  the exam?", "when is the exam", "CS", 5),
+        ("when is the exam", "when is the exam", "EC", 1),
+    ]
+    with pytest.raises(psycopg.errors.UniqueViolation), conn.transaction():
+        conn.execute(
+            "insert into unanswered (question_text, cleaned_text, scheme, semester, branch) "
+            "values ('When is the exam', 'when is the exam', '2022', '5', 'CS')"
+        )
