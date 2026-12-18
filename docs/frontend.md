@@ -25,7 +25,7 @@ Unsaved edits and the chosen action of each piece live in the review page, so th
 
 `src/storage.ts` is the only file that touches `localStorage`. It keeps scheme, semester and branch (`exam.scheme`, `exam.semester`, `exam.branch`) and the session id (`exam.session`), all under one `STORAGE_PREFIX = "exam."`. The chat page loads the profile on start and saves it on every change. A question is not sent until all three are picked. The first empty select gets focus and shows its error.
 
-When the options arrive, a saved scheme, semester or branch that they do not offer is set to the empty string, on the page and in storage; the others stay. When the options cannot be loaded, the page shows "Could not load the choices. Reload the page." (`ChoicesError`) and keeps the saved profile, so a question can still be sent with it.
+When the options arrive, a saved scheme, semester or branch that they do not offer is set to the empty string, on the page and in storage; the others stay. When the options cannot be loaded, the page shows "Could not load the choices. Reload the page." (`ChoicesError`) and keeps the saved profile, so a question can still be sent with it. The folded profile opens again whenever one of the three is missing.
 
 ## API client
 

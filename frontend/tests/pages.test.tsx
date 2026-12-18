@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { AppRoutes } from "../src/App";
-import { askCalls, block, json, liveStream, mockFetch, stream } from "./helpers";
+import { OPTIONS, askCalls, block, json, liveStream, mockFetch, stream } from "./helpers";
 
 const NO_CHOICES = "Could not load the choices. Reload the page.";
 
@@ -170,6 +170,35 @@ describe("chat profile", () => {
     expect(localStorage.getItem("exam.branch")).toBe("CS");
     await userEvent.click(screen.getByRole("button", { name: "When is the BCS501 exam?" }));
     expect(screen.getByText("Pick a scheme")).toBeTruthy();
+  });
+
+  it("shows the dropdowns again when a saved choice is dropped after the first question", async () => {
+    const fetchMock = mockFetch([ANSWER, ANSWER]);
+    const answering = fetchMock.getMockImplementation()!;
+    let arrive!: () => void;
+    const late = new Promise<Response>((resolve) => {
+      arrive = () => resolve(json(OPTIONS));
+    });
+    fetchMock.mockImplementation(async (input, init) =>
+      String(input) === "/api/options" ? late : answering(input, init),
+    );
+    setProfile("2019", "5", "CS");
+    renderAt("/demo");
+    await userEvent.click(screen.getByRole("button", { name: "When is the BCS501 exam?" }));
+    await screen.findByText("Rs 500");
+    expect(screen.queryByLabelText("Scheme")).toBeNull();
+    arrive();
+    expect(((await screen.findByLabelText("Scheme")) as HTMLSelectElement).value).toBe("");
+    expect(select("Semester").value).toBe("5");
+    await userEvent.type(screen.getByLabelText("Your question"), "And the fee?");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    expect(screen.getByText("Pick a scheme")).toBeTruthy();
+    expect(document.activeElement).toBe(select("Scheme"));
+    expect(askCalls(fetchMock).length).toBe(1);
+    await userEvent.selectOptions(select("Scheme"), "2022");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await waitFor(() => expect(askCalls(fetchMock).length).toBe(2));
+    expect(askBody(fetchMock, 1)).toMatchObject({ scheme: "2022", question: "And the fee?" });
   });
 
   it.each([

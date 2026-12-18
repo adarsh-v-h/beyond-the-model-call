@@ -145,7 +145,7 @@ export function Chat() {
         </div>
       </main>
       <footer className="page page-narrow chat-footer stack">
-        {turns.length === 0 || changing ? (
+        {turns.length === 0 || changing || incomplete ? (
           <ProfileFields
             options={options}
             profile={profile}
