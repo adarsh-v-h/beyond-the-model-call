@@ -51,7 +51,7 @@ describe("landing", () => {
       screen.getByRole("heading", { level: 1, name: "Exam answers, straight from the circular." }),
     ).toBeTruthy();
     const demoLinks = screen.getAllByRole("link", { name: "Take a demo" });
-    expect(demoLinks.length).toBe(2);
+    expect(demoLinks.length).toBe(1);
     for (const link of demoLinks) expect(link.getAttribute("href")).toBe("/demo");
     expect(screen.getByText("College project. Not an official exam service.")).toBeTruthy();
     expect(screen.getByText("Sample")).toBeTruthy();
