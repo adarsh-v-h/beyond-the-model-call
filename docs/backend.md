@@ -3,9 +3,9 @@
 All code is in `backend/app/`. It is sync Python.
 
 - `settings.py`: every value from `.env`, all required.
-- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` and `match_min` (both 0.75) and `retrieve_min` (0.55), and the asking limits: `top_k` (10 pieces per search), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). The thresholds are placeholders until the test sets of pull request 7 set them. No field has a default in the code: `config.yaml` is the one source, and a missing value stops the start-up.
+- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` and `match_min` (both 0.75) and `retrieve_min` (0.55), and the asking limits: `top_k` (10 pieces per search), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). The thresholds are placeholders until the test sets of pull request 7 set them. No field has a default in the code: `config.yaml` is the one source, and a missing value stops the start-up. `INDIA` (UTC+5:30) is defined here once, for the end of a valid-until day and for asking.
 - `db.py`: `open_pool` opens the connection pool and registers the vector type. `migrate` applies the numbered files in `backend/migrations/` once each and records them in `schema_migrations`. Table changes are new numbered files.
-- `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Parts` bundle, the `Page` and `TextBox` shapes, `ModelError`, `UnsupportedFile` and `check_key` (the file key check used by both file stores). `parts.py` imports `Parts` from there, so `documents/` never imports `parts.py`.
+- `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Parts` bundle, the `Page` and `TextBox` shapes, `ModelError`, `UnsupportedFile` and `check_key` (the file key check used by both file stores). `parts.py` imports `Parts` from there, so `documents/` and `asking/` never import `parts.py`.
 - Another `EMBEDDING_MODEL` needs a new migration for the vector size, a new `EMBEDDING_DIM` in `adapters/ports.py`, and its own query prefix.
 - `adapters/clock.py`, `embedder.py`, `answer_model.py`, `pdf_reader.py`, `scan_reader.py`, `file_store.py`: the real parts. The embedder and the scan reader load their models on first use. The answer model tries the fallback model once if the main one fails before any text came out. The PDF reader is local and fast, so tests use the real one; it also takes a PNG or JPEG upload as one page.
 - `adapters/fakes.py`: the fake parts for tests. Fakes live only here.
@@ -61,19 +61,22 @@ Migration 003 holds the sample questions of each category. `fill_sample_vectors`
 
 This is the part that decides which students see which answer; design sections 8 and 9 give the why. The code is in `backend/app/`:
 
-- `audience.py`: `Audience`, `within` and `narrower`.
+- `audience.py`: `Audience`, `within`, `narrower` and `narrowness` (how many of the three fields are not `all`).
 - `documents/review.py`: editing a pending piece, and the pieces of a document with their matches.
 - `documents/approve.py`: `approve` and `withdraw`.
 - `documents/errors.py`: `DocumentError` and its `Problem`, raised by the two files above.
 - `api/admin.py`: the admin routes. They read the request, call the functions above, commit, and turn errors into HTTP statuses.
+- `api/audience.py`: `check_audience`, the one check of scheme, semester and branch.
 
 ### Audiences
 
 An audience is a scheme, a semester and a branch; each is a real value (`2022`, `5`, `CS`) or `all`. Audience A is within audience B when every field of B is `all` or equal to the field of A. A is narrower than B when it is within B and not the same.
 
+`check_audience` is used by the ask, upload and piece edit routes. A bad value is a 422 with the detail `unknown scheme`, `unknown semester` or `unknown branch`. `all` is allowed for admins and refused for students. The check runs before the file is read or the piece is looked up. Upload sends no branch.
+
 ### Before approval
 
-- `PATCH /api/admin/chunks/{id}` edits a pending piece: its text, labels or `valid_until`. Branch and category are checked against their tables. New text is embedded again. `valid_until` is kept as 23:59:59 India time of that day. The reply is the piece with its matches.
+- `PATCH /api/admin/chunks/{id}` edits a pending piece: its text, labels or `valid_until`. The audience is checked by `check_audience` and the category against its table. New text is embedded again. `valid_until` is kept as 23:59:59 India time of that day. The reply is the piece with its matches.
 - The document detail shows, for each piece, up to 3 (`MATCH_LIMIT`) approved pieces of other documents whose embedding is at least `match_min` similar, closest first. One query reads the matches of all pieces. The reviewer uses them to pick Replace or Update.
 
 ### The actions
@@ -89,7 +92,7 @@ An audience is a scheme, a semester and a branch; each is a real value (`2022`, 
 
 After the actions, each newly approved piece is compared with the saved questions of valid answers. When a question is at least `similar_question_min` similar: a wider answer is blocked for the piece's audience, an answer for the same audience becomes invalid, and any other answer is left alone. Then the document is approved.
 
-The call returns the ids of the answers made invalid and the answers that got a block. Pull request 4 uses them to update the cache memory after the commit.
+The call returns the ids of the answers made invalid and the answers that got a block. The route makes the cache memory forget them after the commit.
 
 ### Example (design section 8)
 
@@ -100,7 +103,7 @@ The call returns the ids of the answers made invalid and the answers that got a 
 
 ### Withdrawing
 
-`POST /api/admin/documents/{id}/withdraw` takes back an approved document. The document and its approved pieces become withdrawn, every answer built from them becomes invalid, and their `chunk_overrides` rows are deleted, so the wider piece they hid reaches everyone again. Blocks stay, but a block counts only while its piece is approved.
+`POST /api/admin/documents/{id}/withdraw` takes back an approved document. The document and its approved pieces become withdrawn, every answer built from them becomes invalid, and their `chunk_overrides` rows are deleted, so the wider piece they hid reaches everyone again. Blocks stay, but a block counts only while its piece is approved. `withdraw` returns the answers made invalid and, as `blocked`, every answer that has a block for a piece it withdrew. The route makes memory forget both, so a shared answer reaches the narrower audience again at once.
 
 There is no undo. A piece that was replaced stays `replaced` when its replacement is withdrawn: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. In the example above, withdrawing C leaves B replaced, so CS students see A again.
 
@@ -112,23 +115,45 @@ There is no undo. A piece that was replaced stays `replaced` when its replacemen
 |---|---|---|
 | `NOT_FOUND` | 404 | document not found |
 | `CONFLICT` | 409 | document is not pending |
-| `INVALID` | 422 | unknown branch |
+| `INVALID` | 422 | unknown category |
 
 ## Asking
 
 The code is in `backend/app/asking/` and the routes in `backend/app/api/ask.py` and `answers.py`. Design sections 4, 7, 8, 10 and 16 give the why. The owner's rule: keep the number of Nemotron calls to a minimum.
 
+- `ask.py`: `Asker`, the steps below in order.
+- `events.py`: `Event`, `Outcome`, the event kinds (`Kind`) and the paths (`Path`), which are the values `query_log` allows.
+- `screen.py`: the questions that get a short message and go no further.
+- `clean.py`: the cleaned wording, used as the key everywhere.
+- `cache.py`: `AnswerCache`, loading saved answers and picking one for a student.
+- `retrieve.py`: the search, and the SQL that fits a row to a student.
+- `prompt.py`: the prompt, `sendable` (the part of a reply that is safe to stream) and `parse_reply`.
+- `flight.py`: `SingleFlight`, one model call for many students.
+- `store.py`: `Store`, every row written by asking: answers with their sources and blocks, hits, `unanswered` and `query_log`. `Asked` holds one question on its way to the model and to the store.
+
+The category router, `dedupe_max` and the token budget of the design are not built, because the test questions did not need them.
+
 ### The steps of `Asker.ask`
 
-1. **Screen** (`screen.py`). Empty text, text over 500 characters, a greeting, two or more question marks, a semester other than the profile's (`3rd sem`, `sem 3`, `third semester`, `III sem`, `2nd year`) or fewer than 3 words gets a short message with path `clarify`. Nothing is embedded, searched or cached.
+1. **Screen** (`screen.py`). Empty text, text over `MAX_LENGTH` (500) characters, a greeting, two questions (two groups of question marks with a letter or digit between them, so `exam??` is one question), a semester other than the profile's (`3rd sem`, `sem 3`, `third semester`, `III sem`, `2nd year`) or fewer than 3 words gets a short message with path `clarify`. Nothing is embedded, searched or cached.
 2. **Clean** (`clean.py`). NFKC, lowercase, single spaces, no trailing `?`, `.` or `!`, and the short forms in `backend/glossary.json` expanded as whole words, longest first. Words such as "not" are never dropped.
 3. **Memory** (`cache.py`). The answers saved for the same cleaned wording are taken from memory, or loaded from the database and kept in memory when there are any. `pick` keeps the answers whose audience fits the student, that are not expired and not blocked for the student, and takes the narrowest; two different answers equally narrow is a miss. A hit adds 1 to `hit_count` and answers at once with path `exact`.
 4. **Reported**. If the same wording for this student belongs to an answer with `report_limit` reports or more, the student gets the not-found message. The answer stays hidden until an admin edits it or sets it valid.
-5. **Search** (`retrieve.py`). The question is embedded and the best `top_k` approved pieces the student may see are found by cosine similarity. A piece is skipped when a `chunk_overrides` row hides it behind an approved piece that fits the student. No piece at `retrieve_min` or above: the not-found message, or the no-documents message when the student's scheme and semester have no approved piece at all, and the question goes into `unanswered`.
-6. **One model call** (`prompt.py`). The pieces at `retrieve_min` or above go to Nemotron with today's India date and the student's profile. The reply is streamed, but the first 12 characters are held back until it is clear the reply is not `NOT_FOUND`. The reply must end with `Source: <piece numbers>`, on its own line or at the end of the last line. `NOT_FOUND` gives the not-found message and an `unanswered` row. A reply without a valid source line is shown but never saved. A model error gives the busy message with path `error`.
+5. **Search** (`retrieve.py`). The question is embedded and the best `top_k` approved pieces the student may see are found by cosine similarity. A piece is skipped when a `chunk_overrides` row hides it behind an approved piece that fits the student. No piece at `retrieve_min` or above: the not-found message, or the no-documents message when no approved piece at all fits the student's scheme, semester and branch, and the question goes into `unanswered`. That table counts by cleaned wording and audience, and keeps the first wording typed.
+6. **One model call** (`prompt.py`). The pieces at `retrieve_min` or above go to Nemotron with today's India date and the student's profile. `&`, `<` and `>` in a piece are escaped, so its text cannot close its own tag. The reply is streamed as described under "Streaming". The reply must end with `Source: <piece numbers>`, on its own line or at the end of the last line. `NOT_FOUND` gives the not-found message and an `unanswered` row. A reply without a valid source line is shown but never saved. A model error gives the busy message with path `error`.
 7. **Save**. In one transaction the cited pieces are locked `for share`; if one is no longer approved, nothing is saved. The answer's audience takes the student's value for each of scheme, semester and branch where any sent piece, or any piece that blocked a cached answer for this student, is not `all`. An answer already saved for that audience and wording is rewritten in place, unless an admin wrote it (`is_manual`). The category is the most common one of the cited pieces. `expires_at` is the earliest `valid_until` of the cited pieces, or the coming midnight India time if the wording holds today, tomorrow, tonight, next, upcoming or this week and that is earlier. Each approved piece narrower than the answer and at least `similar_question_min` similar to the question adds a block. After the commit the wording's answers are loaded into memory again.
 
 Every question writes one `query_log` row: the text as typed, the profile, the path, the number of model calls, the best score, the answer id and the time taken.
+
+### Streaming
+
+The `token` texts, joined, are exactly the `answer` of the `done` event for the student whose question made the call. `sendable` looks at the whole reply so far and returns the part that every possible rest of the reply leaves in the answer; `Asker` sends what is new in it.
+
+- Nothing is sent before 12 characters have come and the reply is clearly not `NOT_FOUND`. Nothing of a `NOT_FOUND` reply is ever sent.
+- Text that may be the start of a source part is held, down to a single `s` at the end of the text. "Name the source: the notice" is sent once the next letter shows it is not a source part.
+- After a line that starts with `Source:`, everything is held until the reply ends.
+- Spaces and line breaks at the end are held, because the answer is stripped. An indented line is held until the next line starts, because `parse_reply` strips the line that holds the source part. After a line break other than a plain newline, everything is held until the end.
+- What is left when the reply ends is sent as one last `token` before `done`.
 
 ### Single flight
 
@@ -136,11 +161,11 @@ Only one model call runs at a time for the same student audience and cleaned wor
 
 ### Events
 
-`POST /api/ask` takes `{"question", "scheme", "semester", "branch"}`. Scheme, semester and branch are checked before the stream starts, so a bad value is a 422 and never a broken stream. The response is server-sent events; each event's name is its kind and its data is JSON:
+`POST /api/ask` takes `{"question", "scheme", "semester", "branch"}`. Scheme, semester and branch are checked before the stream starts, so a bad value is a 422 and never a broken stream. There are two length limits: over 500 characters (`MAX_LENGTH`) the student gets the friendly message, and over 2000 (`MAX_REQUEST_LENGTH`) the request is a 422, which keeps a huge text out of `query_log`. The response is server-sent events; each event's name is its kind and its data is JSON:
 
 | Event | Data |
 |---|---|
-| `token` | `{"text"}`: the next part of the answer |
+| `token` | `{"text"}`: the next part of the answer, never the source part; a saved or shared answer comes as one `token` |
 | `done` | `{"answer_id", "answer", "sources", "path"}`; `answer_id` is null when nothing was saved; each source is `{"title", "issued_on", "page_no"}` with `issued_on` as `YYYY-MM-DD` or null; path `exact` or `new` |
 | `fallback` | `{"kind", "message", "path"}`; kind is one of the screen kinds, `not_found`, `no_documents` or `error`; path `clarify`, `fallback` or `error` |
 
@@ -165,7 +190,7 @@ Only one model call runs at a time for the same student audience and cleaned wor
 - `POST /api/answers/{id}/report` with `{"session_id"}` counts one report per session. At `report_limit` reports the answer becomes invalid and leaves memory.
 - `GET /api/admin/unanswered` lists the questions with no answer, most asked first.
 - `GET /api/admin/answers` lists all answers, newest first; with `?reported=true` only reported ones, most reported first.
-- `PATCH /api/admin/answers/{id}` takes `answer_text` or `is_valid`. New text makes the answer manual and valid. New text or `is_valid` true deletes its reports. The answer leaves memory.
+- `PATCH /api/admin/answers/{id}` takes `answer_text` or `is_valid`; both together are a 422 and change nothing. New text makes the answer manual and valid. New text or `is_valid` true deletes its reports. The answer leaves memory.
 
 ## How to swap a part
 
