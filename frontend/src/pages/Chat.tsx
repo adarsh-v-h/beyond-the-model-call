@@ -10,7 +10,7 @@ import {
   type SelectRefs,
 } from "../components/ProfileFields";
 import { FAILED, Turn, type Answer, type TurnData } from "../components/Turn";
-import { loadProfile, saveProfile } from "../profile";
+import { loadProfile, saveProfile } from "../storage";
 
 const SAMPLES = [
   "When is the BCS501 exam?",

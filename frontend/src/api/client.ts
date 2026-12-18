@@ -1,3 +1,5 @@
+import { getSessionId } from "../storage";
+
 export type Branch = { code: string; name: string };
 export type Options = { schemes: string[]; semesters: number[]; branches: Branch[] };
 export type Source = { title: string; issued_on: string | null; page_no: number | null };
@@ -7,27 +9,50 @@ export type AskEvent =
   | { type: "fallback"; kind: string; message: string; path: string };
 export type Profile = { scheme: string; semester: string; branch: string };
 
-const JSON_HEADERS = { "Content-Type": "application/json" };
+const NO_MESSAGE = "Request failed";
 
-async function failure(response: Response): Promise<Error> {
-  const body = await response.json().catch(() => null);
-  const detail = body?.detail;
-  return new Error(typeof detail === "string" && detail ? detail : "Request failed");
-}
+export class ApiError extends Error {
+  status: number;
+  fromServer: boolean;
 
-export async function getOptions(): Promise<Options> {
-  const response = await fetch("/api/options");
-  if (!response.ok) throw await failure(response);
-  return response.json();
-}
-
-export function getSessionId(): string {
-  let id = localStorage.getItem("exam.session");
-  if (!id) {
-    id = crypto.randomUUID();
-    localStorage.setItem("exam.session", id);
+  constructor(message: string, status: number, fromServer: boolean) {
+    super(message);
+    this.status = status;
+    this.fromServer = fromServer;
   }
-  return id;
+}
+
+function detailMessage(detail: unknown): string | null {
+  if (typeof detail === "string") return detail || null;
+  if (Array.isArray(detail)) {
+    const msg = detail[0]?.msg;
+    return typeof msg === "string" && msg ? msg : null;
+  }
+  return null;
+}
+
+async function send(path: string, init?: RequestInit): Promise<Response> {
+  const response = await fetch(path, init);
+  if (response.ok) return response;
+  const body = await response.json().catch(() => null);
+  const message = detailMessage(body?.detail);
+  throw new ApiError(message ?? NO_MESSAGE, response.status, message !== null);
+}
+
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  return (await send(path, init)).json();
+}
+
+export function jsonInit(method: string, body: unknown): RequestInit {
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
+}
+
+export function getOptions(): Promise<Options> {
+  return request("/api/options");
 }
 
 function parseBlock(block: string): AskEvent | null {
@@ -46,18 +71,16 @@ export async function ask(
   profile: Profile,
   onEvent: (event: AskEvent) => void,
 ): Promise<void> {
-  const response = await fetch("/api/ask", {
-    method: "POST",
-    headers: JSON_HEADERS,
-    body: JSON.stringify({
+  const response = await send(
+    "/api/ask",
+    jsonInit("POST", {
       question,
       scheme: profile.scheme,
       semester: Number(profile.semester),
       branch: profile.branch,
     }),
-  });
-  if (!response.ok) throw await failure(response);
-  if (!response.body) throw new Error("Request failed");
+  );
+  if (!response.body) throw new ApiError(NO_MESSAGE, response.status, false);
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -76,11 +99,9 @@ export async function ask(
 }
 
 export async function reportAnswer(answerId: number): Promise<number> {
-  const response = await fetch(`/api/answers/${answerId}/report`, {
-    method: "POST",
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ session_id: getSessionId() }),
-  });
-  if (!response.ok) throw await failure(response);
-  return (await response.json()).reports;
+  const body = await request<{ reports: number }>(
+    `/api/answers/${answerId}/report`,
+    jsonInit("POST", { session_id: getSessionId() }),
+  );
+  return body.reports;
 }
