@@ -110,11 +110,6 @@
     letter-spacing: -0.02em;
   }
 
-  .dots-label {
-    font-size: var(--text-dots-m);
-    line-height: 1.1;
-  }
-
   .dots-accent {
     font-style: normal;
     color: var(--red);
@@ -871,17 +866,12 @@
   }
 
   .badge-pending {
-    border-color: var(--field);
-  }
-
-  .badge-pending::before {
-    background: transparent;
-    box-shadow: inset 0 0 0 1.5px currentColor;
+    background: var(--ink);
+    color: var(--card);
   }
 
   .badge-approved {
-    background: var(--ink);
-    color: var(--card);
+    color: var(--soft);
   }
 
   .badge-replaced {
