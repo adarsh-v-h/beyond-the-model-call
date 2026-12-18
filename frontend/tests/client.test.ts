@@ -107,11 +107,27 @@ describe("ask", () => {
     expect(await failure(json({ detail: [{ loc: ["body", "question"], msg: "too long" }] }, 422))).toEqual(
       { message: "too long", status: 422, fromServer: true },
     );
-    expect(await failure(new Response("oops", { status: 500 }))).toEqual({
-      message: "Request failed",
-      status: 500,
-      fromServer: false,
-    });
+    for (const response of [
+      new Response("oops", { status: 500 }),
+      json({ detail: "" }, 500),
+      json({ detail: [] }, 500),
+      json({}, 500),
+    ]) {
+      expect(await failure(response)).toEqual({
+        message: "Request failed",
+        status: 500,
+        fromServer: false,
+      });
+    }
+  });
+
+  it("fails the same way for a question and a report", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ detail: "answer not found" }, 404)));
+    for (const call of [ask("q", PROFILE, () => {}), reportAnswer(7)]) {
+      const error = await call.catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ message: "answer not found", status: 404, fromServer: true });
+    }
   });
 });
 
