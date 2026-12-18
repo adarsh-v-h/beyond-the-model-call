@@ -3,7 +3,7 @@
 All code is in `backend/app/`. It is sync Python.
 
 - `settings.py`: every value from `.env`, all required.
-- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, and the two similarity thresholds `similar_question_min` and `match_min` (both 0.75). The thresholds are placeholders until the test sets of pull request 7 set them.
+- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, and the two similarity thresholds `similar_question_min` and `match_min` (both 0.75). The thresholds are placeholders until the test sets of pull request 7 set them. No field has a default in the code: `config.yaml` is the one source, and a missing value stops the start-up.
 - `db.py`: `open_pool` opens the connection pool and registers the vector type. `migrate` applies the numbered files in `backend/migrations/` once each and records them in `schema_migrations`. Table changes are new numbered files.
 - `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Parts` bundle, the `Page` and `TextBox` shapes, `ModelError`, `UnsupportedFile` and `check_key` (the file key check used by both file stores). `parts.py` imports `Parts` from there, so `documents/` never imports `parts.py`.
 - Another `EMBEDDING_MODEL` needs a new migration for the vector size, a new `EMBEDDING_DIM` in `adapters/ports.py`, and its own query prefix.
@@ -59,25 +59,31 @@ Migration 003 holds the sample questions of each category. `fill_sample_vectors`
 
 ## Review and approval
 
-The code is in `backend/app/audience.py`, `backend/app/documents/approve.py` and the admin routes in `backend/app/api/admin.py`. This is the part that decides which students see which answer; design sections 8 and 9 give the why.
+This is the part that decides which students see which answer; design sections 8 and 9 give the why. The code is in `backend/app/`:
+
+- `audience.py`: `Audience`, `within` and `narrower`.
+- `documents/review.py`: editing a pending piece, and the pieces of a document with their matches.
+- `documents/approve.py`: `approve` and `withdraw`.
+- `documents/errors.py`: `DocumentError` and its `Problem`, raised by the two files above.
+- `api/admin.py`: the admin routes. They read the request, call the functions above, commit, and turn errors into HTTP statuses.
 
 ### Audiences
 
-An audience is a scheme, a semester and a branch; each is a real value (`2022`, `5`, `CS`) or `all`. Audience A is within audience B when every field of B is `all` or equal to the field of A. A is narrower than B when it is within B and not the same. Narrowness counts the fields that are not `all`.
+An audience is a scheme, a semester and a branch; each is a real value (`2022`, `5`, `CS`) or `all`. Audience A is within audience B when every field of B is `all` or equal to the field of A. A is narrower than B when it is within B and not the same.
 
 ### Before approval
 
-- `PATCH /api/admin/chunks/{id}` edits a pending piece: its text, labels or `valid_until`. Branch and category are checked against their tables. New text is embedded again. `valid_until` is kept as 23:59:59 India time of that day.
-- The document detail shows, for each piece, up to 3 approved pieces of other documents whose embedding is at least `match_min` similar. The reviewer uses them to pick Replace or Update.
+- `PATCH /api/admin/chunks/{id}` edits a pending piece: its text, labels or `valid_until`. Branch and category are checked against their tables. New text is embedded again. `valid_until` is kept as 23:59:59 India time of that day. The reply is the piece with its matches.
+- The document detail shows, for each piece, up to 3 (`MATCH_LIMIT`) approved pieces of other documents whose embedding is at least `match_min` similar, closest first. One query reads the matches of all pieces. The reviewer uses them to pick Replace or Update.
 
 ### The actions
 
-`POST /api/admin/documents/{id}/approve` takes one action for every pending piece. All checks run first; if one fails, nothing changes.
+`POST /api/admin/documents/{id}/approve` takes exactly one action for every pending piece. All checks run first; if one fails, nothing changes.
 
 - **Skip**: the piece is withdrawn and never used.
 - **Add**: the piece is approved as a new fact.
 - **Replace**: the piece takes the place of an approved piece of another document (the target). Its audience must be the same as the target's or narrower.
-  - Same audience: the target is marked replaced, and every answer built from the target becomes invalid.
+  - Same audience: the target is marked replaced, and every answer built from the target becomes invalid. The new piece also takes over what the target hid: the target's `chunk_overrides` and `answer_blocks` rows are copied to it. Example: B (for CS) hides A (for everyone), then C, also for CS, replaces B. C hides A from CS too.
   - Narrower audience: the target stays for everyone else. A row in `chunk_overrides` hides it from the narrower audience, and every answer built from the target is blocked for the new piece's audience.
 - **Update**: like Replace, but the piece's text becomes the target's text followed by the piece's own text without its title lines. The piece is embedded again.
 
@@ -96,7 +102,17 @@ The call returns the ids of the answers made invalid and the answers that got a 
 
 `POST /api/admin/documents/{id}/withdraw` takes back an approved document. The document and its approved pieces become withdrawn, every answer built from them becomes invalid, and their `chunk_overrides` rows are deleted, so the wider piece they hid reaches everyone again. Blocks stay, but a block counts only while its piece is approved.
 
-Both functions work inside one transaction and never commit; the route commits. A refusal raises `ApprovalError` with its HTTP status before anything changes.
+There is no undo. A piece that was replaced stays `replaced` when its replacement is withdrawn: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. In the example above, withdrawing C leaves B replaced, so CS students see A again.
+
+### Errors
+
+`approve` and `withdraw` each work inside one transaction. They and `edit_piece` never commit; the route commits. A refusal raises `DocumentError(problem, detail)` before anything changes. The code in `documents/` knows no HTTP status: `PROBLEM_STATUS` in `api/admin.py` is the one place that maps a problem to a status, and the body is `{"detail": detail}`.
+
+| Problem | Status | Example |
+|---|---|---|
+| `NOT_FOUND` | 404 | document not found |
+| `CONFLICT` | 409 | document is not pending |
+| `INVALID` | 422 | unknown branch |
 
 ## How to swap a part
 
