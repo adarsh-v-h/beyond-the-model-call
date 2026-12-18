@@ -1,9 +1,9 @@
 question,scheme,semester,branch,expected
-How do I register for the December exams?,2022,3,CS,Open the Exam Registration page
-What is the exam fee amount?,2021,7,ME,The exam fee is Rs 900
-last date to register for exams without late fee,2022,5,EC,without a late fee is 10 November 2026
+How do I register for the December exams?,2022,3,CS,done on the Exam Registration page
+What is the exam fee amount?,2021,7,ME,The exam fee stays Rs 900
+last date to register for exams without late fee,2022,5,EC,late fee is still 10 November 2026
 How much is the late fee now?,2025,3,IS,The late fee is now Rs 750
-I paid the exam fee but it is not showing on the portal,2022,3,CV,because the bank confirms the payment late
+I paid the exam fee but it is not showing on the portal,2022,3,CV,wait for 48 hours and then send
 What is the minimum attendance needed for exams?,2022,4,CS,The minimum attendance is 85% in each subject
 "My attendance is 78%, can I still write? What is the condonation fee?",2022,6,EC,condonation fee of Rs 450 for each subject
 minimum IA marks to be eligible for exam,2022,3,ME,at least 20 marks out of 50
