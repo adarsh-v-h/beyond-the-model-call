@@ -55,6 +55,7 @@
   --bar: 4.5rem;
   --bar-fill: color-mix(in srgb, var(--bg) 82%, transparent);
   --bar-blur: blur(16px);
+  --piece-text: 8rem;
   --control-min: 7rem;
   --arrow-step: 3px;
 

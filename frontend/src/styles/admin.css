@@ -117,6 +117,18 @@
   --stack-gap: var(--space-4);
 }
 
+.piece {
+  scroll-margin-block-start: calc(var(--space-8) + var(--space-4));
+}
+
+.piece:focus {
+  outline: none;
+}
+
+.piece textarea.input {
+  max-block-size: var(--piece-text);
+}
+
 .piece .field-row > :last-child {
   grid-column: 1 / -1;
 }
