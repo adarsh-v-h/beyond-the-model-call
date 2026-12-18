@@ -40,12 +40,6 @@
   border-radius: var(--radius-l);
 }
 
-.segmented label:has(:disabled) {
-  color: var(--soft);
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 .match-list {
   display: grid;
   gap: var(--space-3);

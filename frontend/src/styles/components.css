@@ -145,7 +145,7 @@
   }
 
   .pill:is(:disabled, [aria-disabled="true"]) {
-    opacity: 0.45;
+    opacity: var(--disabled-opacity);
     cursor: not-allowed;
   }
 
@@ -211,7 +211,7 @@
   }
 
   .icon-button:disabled {
-    opacity: 0.45;
+    opacity: var(--disabled-opacity);
     cursor: not-allowed;
   }
 
@@ -279,7 +279,7 @@
 
   .input:disabled,
   .select:disabled {
-    opacity: 0.45;
+    opacity: var(--disabled-opacity);
     cursor: not-allowed;
   }
 
@@ -507,6 +507,12 @@
 
   .segmented label:active {
     scale: 0.97;
+  }
+
+  .segmented label:has(:disabled) {
+    color: var(--soft);
+    opacity: var(--disabled-opacity);
+    cursor: not-allowed;
   }
 
   .table-wrap {
