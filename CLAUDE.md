@@ -24,7 +24,7 @@ Slow checks, lead only: the browser test (Playwright) and the real Nemotron chec
 
 ## Code
 - Python 3.13, FastAPI, psycopg 3, plain SQL. Table changes are numbered files in `backend/migrations/`.
-- Every outside service or side effect sits behind one small interface in `backend/app/adapters/`: embedder, answer model, PDF reader, scan reader, clock. The choice between real and fake is made in one place, `backend/app/parts.py`. Fakes live only in `backend/app/adapters/fakes.py`.
+- Every outside service or side effect sits behind one small interface in `backend/app/adapters/`: embedder, answer model, PDF reader, scan reader, file store, clock. The choice between real and fake is made in one place, `backend/app/parts.py`. Fakes live only in `backend/app/adapters/fakes.py`.
 - Tests use the database named `DB_TEST_NAME` in `.env`, never `DB_NAME`.
 - No code comments, no dead code, no explanations in code of what did not work. The why goes into `docs/`.
 - Paths in code and docs are relative.

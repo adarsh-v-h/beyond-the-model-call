@@ -98,7 +98,7 @@ Labels belong to each piece, not to the file. One timetable PDF can hold CS, EC 
 | Category | `bge-small`, by similarity to sample questions | Reviewer |
 | Branch | Word matching against a branch list | Reviewer |
 
-Branch is normally written in the document ("Dept. of CSE", "Computer Science"), so a word list can find it. If several branches are found, or none, the piece is marked "check branch". It is never set to `all` silently, because a wrong `all` would reach every student.
+Branch is normally written in the document ("Dept. of CSE", "Computer Science"), so a word list can find it. If several branches are found, or none, the piece is marked "check branch". It is never set to `all` silently, because a wrong `all` would reach every student. The one exception is a timetable column whose codes hold no branch mark (`**`): it is labelled for all branches, and the reviewer checks it like any label.
 
 ### What bge-small can and cannot do
 
@@ -201,20 +201,20 @@ An unneeded block costs one extra Nemotron call. A missed block is the real risk
 |---|---|---|
 | `documents` | Uploaded files | id, title, file_path, uploaded_by, uploaded_at, issued_on, status |
 | `chunks` | Pieces of a file | id, document_id, scheme, semester, branch, category, text, page_no, embedding, embedding_model, valid_until, status (pending / approved / replaced / withdrawn) |
-| `answers` | One row per answer | id, scheme, semester, branch, category, answer_text, is_valid, expires_at, hit_count, is_manual |
+| `answers` | One row per answer | id, scheme, semester, branch, category, answer_text, is_valid, expires_at, hit_count, is_manual, created_at |
 | `question_variants` | Ways to ask | id, answer_id, scheme, semester, branch, question_text, cleaned_text, embedding, embedding_model, status (original / reviewed) |
 | `answer_sources` | Pieces behind an answer | answer_id, chunk_id |
 | `answer_blocks` | Who must not get an answer | answer_id, chunk_id |
 | `chunk_overrides` | A narrower piece that hides a wider one | old_chunk_id, new_chunk_id |
-| `unanswered` | Questions with no answer | id, question_text, scheme, semester, branch, asked_count |
-| `answer_reports` | Wrong-answer reports | answer_id, session_id, reported_at |
+| `unanswered` | Questions with no answer | id, question_text (first wording typed), cleaned_text, scheme, semester, branch, asked_count; unique on (cleaned_text, scheme, semester, branch) |
+| `answer_reports` | Wrong-answer reports | answer_id, session_id, reported_at; unique on (answer_id, session_id) |
 | `query_log` | One row per question | id, asked_at, question_text, scheme, semester, branch, path, model_calls, best_score, answer_id, ms |
 | `categories`, `category_samples` | Router data | name; category, sample question, embedding |
 | `branches` | Branch list and its spellings | code, name, spellings |
 
 ## 12. Swappable parts
 
-Each sits behind one small interface and is chosen in one place: embedder, answer model, PDF reader, scan reader, vector search, cache, branch labeller, clock.
+Each sits behind one small interface and is chosen in one place: embedder, answer model, PDF reader, scan reader, file store, clock. Vector search and the cache are plain modules, not swappable parts.
 
 ## 13. Nemotron request
 
@@ -223,7 +223,7 @@ Each sits behind one small interface and is chosen in one place: embedder, answe
 | Instructions: answer only from the data, name the source, admit if unknown | 300 |
 | Top 10 pieces with scheme, semester, branch, source and date | 4,000 |
 | Question | 50 |
-| Room for the answer | 500 |
+| Room for the answer | 1,024 |
 
 - Reasoning is off and streaming is on.
 - If two pieces disagree, follow the narrower one, then the newer one.
@@ -272,7 +272,7 @@ One script prints the results at each threshold. Run it again after any model ch
 | Numbers and dates: 2 vs 3 backlogs, 5 June vs 15 June, Rs 500 vs Rs 5000 | Same as above. The answer prompt sends numbers and codes unchanged. |
 | Question says "3rd sem", dropdown says 5 | Detect with a regex: `3rd sem`, `sem 3`, `third semester`, `III sem`, `1st year`. Ask which one; do not search and do not cache. |
 | Vague: "last date?", "fee?" | Fewer than 3 words, or no clear category: reply with topic buttons. The button builds a full question ("last date for revaluation"), so no chat history is needed. Vague text is never cached. |
-| Two questions in one | Two or more question marks, or two question sentences: reply "please ask one at a time". No search, no cache. Do not trigger on one question with "and" ("exam fee and last date"). |
+| Two questions in one | Two groups of question marks with a letter or digit between them: reply "please ask one at a time". No search, no cache. Do not trigger on one question with "and" ("exam fee and last date"). |
 | Very long, empty, emoji only, "hi", "thanks" | Over 500 characters: ask to shorten (do not cut; bge-small reads 512 tokens and may drop the second question). Empty or emoji only: ignore. Greetings and thanks: canned reply, no embedding, no search, no LLM. |
 | Fee tables and timetables lose their headings when split | Repeat the document title, section heading and table header row at the top of every chunk. Count tokens with the model's tokenizer, not words, and keep under 512. |
 | Model changes later | Add `embedding_model` to `chunks` and `question_variants`. The app refuses to start if the model in the database differs from the config. Re-embed everything in one job, then switch. |
@@ -288,8 +288,8 @@ One script prints the results at each threshold. Run it again after any model ch
 | Several processes or workers, each with its own memory | One backend process with one worker. Redis only if a second server is ever needed. |
 | Lookup returns an answer that is invalid, expired or blocked | Every lookup checks `is_valid`, `expires_at` and `answer_blocks`. Any failure counts as a miss, never as a hit. |
 | "Add" upload makes an old answer incomplete | Compare the new chunk with saved question vectors (`similar_question_min`) and show the matches to the reviewer. Matched answers for the same audience become invalid. Matched wider answers get a block (section 8). |
-| A document is withdrawn with no replacement | Document `status = withdrawn`; its chunks become `withdrawn`; all linked answers are invalidated. Those questions now get the fallback. Never delete chunks, so the action can be undone. |
-| A wrong approval has to be undone | Rollback flips the chunk statuses back and invalidates the affected answers again. This works because replaced chunks are kept. |
+| A document is withdrawn with no replacement | Document `status = withdrawn`; its chunks become `withdrawn`; all linked answers are invalidated. Those questions now get the fallback. There is no undo: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. Never delete chunks. |
+| A wrong approval has to be undone | There is no undo. The admin withdraws the wrong document and uploads the right one again. A replaced chunk stays `replaced`: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. |
 | Nemotron gives a wrong answer | "Wrong answer?" button writes to `answer_reports`. Three reports from different sessions hide the answer until an admin looks. Admin page: edit, mark invalid or delete. An edited answer has `is_manual = true` and is never rewritten automatically; the admin is told when its source changes. |
 | API fails or the stream stops halfway | Cache only when the stream ends with `finish_reason = stop`, the text is not empty, is not `NOT_FOUND` and contains a source. `length` (hit max_tokens), errors and fallback text are never cached. |
 | NOT_FOUND flashes on screen while streaming | Tell the model to output only `NOT_FOUND` in that case. Hold the first 12 characters before showing anything. |
@@ -297,7 +297,7 @@ One script prints the results at each threshold. Run it again after any model ch
 | An answer generated during an update caches old data | Insert the answer inside a transaction that locks its source chunks `FOR SHARE` and checks they are all `approved`. |
 | The same cleaned question points to two answers | Unique index on (scheme, semester, branch, cleaned_text) for valid variants. |
 | Memory grows without limit | Keep at most 5,000 answers in memory and drop the lowest `hit_count` first (section 7). The database keeps everything. |
-| Nobody can tell why a match happened | Write one `query_log` row per question: text, scheme, semester, branch, path (exact / same / new / fallback), number of Nemotron calls, best score, answer id, milliseconds. It is also the data for tuning thresholds. |
+| Nobody can tell why a match happened | Write one `query_log` row per question: text, scheme, semester, branch, path (exact / new / fallback / clarify / error), number of Nemotron calls, best score, answer id, milliseconds. It is also the data for tuning thresholds. |
 
 ### Router
 
@@ -323,7 +323,7 @@ One script prints the results at each threshold. Run it again after any model ch
 | Unapproved text is searched | Every query, including the similar-question check, has `status = 'approved'`. Pending, replaced and withdrawn are never searched. |
 | Nothing relevant exists | Best score below `retrieve_min`: skip Nemotron, show the fallback, log in `unanswered`. This saves an API call and about a second. |
 | Borderline match | Send to Nemotron, which may return `NOT_FOUND`. Do not cache it. |
-| No documents yet for a semester | If the student's semester has zero approved chunks, say "no documents for this semester yet" instead of a generic fallback. The admin page shows coverage by semester, branch and category. |
+| No documents yet | If no approved chunk fits the student's scheme, semester and branch, say "no documents for your semester yet" instead of a generic fallback. The admin page shows coverage by semester, branch and category. |
 | The vector index drops rows when a filter is added | With a few thousand chunks, skip the ANN index; an exact scan takes milliseconds and misses nothing. If an HNSW index is added later, enable `hnsw.iterative_scan` (pgvector 0.8 or newer), raise `ef_search`, and test recall. |
 | Exact words: circular numbers, subject codes, form numbers, rupee amounts | Embeddings are weak here. If the test questions with such words fail, add a `tsvector` full-text search next to the vector search and merge by rank. Do not add it before the test shows the need. |
 | Near-duplicate or adjacent chunks fill the top 5 | Drop a chunk whose similarity to a higher ranked chunk from the same document is above `dedupe_max`; merge neighbouring chunks of the same page. |

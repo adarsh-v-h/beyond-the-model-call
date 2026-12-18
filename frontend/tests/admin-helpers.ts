@@ -2,7 +2,7 @@ import { vi } from "vitest";
 import { OPTIONS, json } from "./helpers";
 
 type Reply = Response | (() => Response);
-export type Routes = Record<string, Reply | Reply[]>;
+type Routes = Record<string, Reply | Reply[]>;
 
 export function routeFetch(routes: Routes) {
   const queues = new Map<string, Reply[]>(
@@ -10,7 +10,7 @@ export function routeFetch(routes: Routes) {
   );
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const key = `${init?.method ?? "GET"} ${String(input)}`;
-    if (key === "GET /api/options") return json(OPTIONS);
+    if (key === "GET /api/options" && !queues.has(key)) return json(OPTIONS);
     const queue = queues.get(key);
     if (!queue || queue.length === 0) throw new Error(`unexpected fetch ${key}`);
     const reply = queue.length > 1 ? queue.shift()! : queue[0]!;

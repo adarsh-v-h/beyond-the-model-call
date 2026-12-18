@@ -55,18 +55,23 @@ def _named_semester(question: str, semester: int) -> str | None:
     return None
 
 
+def _two_questions(question: str) -> bool:
+    between = question[question.find("?") : question.rfind("?")]
+    return any(char.isalnum() for char in between)
+
+
 def screen(question: str, semester: int) -> Screen | None:
     if not any(char.isalnum() for char in question):
         return Screen("empty", "Type a question.")
     if len(question) > MAX_LENGTH:
-        return Screen("too_long", "Shorten your question to under 500 characters.")
+        return Screen("too_long", f"Shorten your question to under {MAX_LENGTH} characters.")
     cleaned = clean(question)
     if cleaned in GREETINGS:
         return Screen(
             "greeting",
             "Hello. Ask me anything about your exams, for example: When is my first exam?",
         )
-    if question.count("?") >= 2:
+    if _two_questions(question):
         return Screen("two_questions", "Ask one question at a time.")
     named = _named_semester(question, semester)
     if named is not None:

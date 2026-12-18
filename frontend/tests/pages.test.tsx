@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "../src/App";
 import { askCalls, block, json, liveStream, mockFetch, stream } from "./helpers";
 
@@ -153,6 +153,29 @@ describe("chat profile", () => {
     expect(within(log).getAllByText("Scheme 2022, semester 5, EC").length).toBe(1);
   });
 
+  it("drops a saved choice that is no longer offered and keeps the others", async () => {
+    mockFetch([]);
+    setProfile("2019", "5", "CS");
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    await waitFor(() => expect(localStorage.getItem("exam.scheme")).toBe(""));
+    expect(select("Scheme").value).toBe("");
+    expect(select("Semester").value).toBe("5");
+    expect(select("Branch").value).toBe("CS");
+    expect(localStorage.getItem("exam.semester")).toBe("5");
+    expect(localStorage.getItem("exam.branch")).toBe("CS");
+    await userEvent.click(screen.getByRole("button", { name: "When is the BCS501 exam?" }));
+    expect(screen.getByText("Pick a scheme")).toBeTruthy();
+  });
+
+  it("says so when the choices cannot be loaded and keeps the saved profile", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ detail: "down" }, 500)));
+    setProfile("2022", "5", "CS");
+    renderAt("/demo");
+    expect(await screen.findByText("Could not load the choices. Reload the page.")).toBeTruthy();
+    expect(localStorage.getItem("exam.scheme")).toBe("2022");
+  });
+
   it("does nothing for a blank question", async () => {
     const fetchMock = mockFetch([]);
     setProfile();
@@ -296,6 +319,35 @@ describe("chat answers", () => {
     await screen.findByText(
       "I could not find this in the exam documents. Ask the exam section.",
     );
+  });
+
+  it("sends a long question whole, so the server can answer it", async () => {
+    const message = "Please shorten your question to under 500 characters.";
+    const fetchMock = mockFetch([
+      () => stream([block("fallback", { kind: "too_long", message, path: "clarify" })]),
+    ]);
+    setProfile();
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    const long = "When is the exam ".repeat(40).trim();
+    await userEvent.click(screen.getByLabelText("Your question"));
+    await userEvent.paste(long);
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByText(message);
+    expect(askBody(fetchMock, 0).question).toBe(long);
+  });
+
+  it("shows the server's reason when the question itself is refused", async () => {
+    mockFetch([() => json({ detail: "unknown branch" }, 422), () => new Response("", { status: 422 })]);
+    setProfile();
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    await userEvent.type(screen.getByLabelText("Your question"), "First question here");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByText("unknown branch");
+    await userEvent.type(screen.getByLabelText("Your question"), "Second question here");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByText("Something went wrong. Please try again.");
   });
 
   it("says something went wrong when the request fails or the stream stops", async () => {

@@ -1,7 +1,7 @@
 import pytest
 
 from app.asking.clean import clean
-from app.asking.screen import Screen, screen
+from app.asking.screen import MAX_LENGTH, Screen, screen
 
 
 @pytest.mark.parametrize(
@@ -33,6 +33,9 @@ def kind(question, semester=5):
         ("Hi", "greeting"),
         ("thank you!", "greeting"),
         ("When is the exam? Where is the hall?", "two_questions"),
+        ("When is the exam?? Where is the hall??", "two_questions"),
+        ("When is my first exam??", None),
+        ("When is my first exam? ?!?", None),
         ("When is the 3rd sem exam", "semester_mismatch"),
         ("sem 3 timetable please", "semester_mismatch"),
         ("third semester revaluation fee", "semester_mismatch"),
@@ -71,6 +74,11 @@ def test_screen_messages():
     )
     for question in ["", "x" * 501, "When is the exam? Where is the hall?", "fee", "3rd sem exam"]:
         assert "please" not in screen(question, 5).message.lower()
+
+
+def test_the_length_message_names_the_limit():
+    assert screen("x" * MAX_LENGTH, 5).kind != "too_long"
+    assert f"{MAX_LENGTH} characters" in screen("x" * (MAX_LENGTH + 1), 5).message
 
 
 def test_a_long_greeting_is_checked_for_length_first():

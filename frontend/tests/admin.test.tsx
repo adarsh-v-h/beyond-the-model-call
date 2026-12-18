@@ -69,6 +69,15 @@ describe("documents view", () => {
     expect(screen.getByRole("link", { name: "Questions" }).getAttribute("aria-current")).toBeNull();
   });
 
+  it("says so when the scheme and semester choices cannot be loaded", async () => {
+    routeFetch({
+      "GET /api/options": json({ detail: "down" }, 500),
+      "GET /api/admin/documents": json([]),
+    });
+    renderAt("/admin");
+    expect(await screen.findByText("Could not load the choices. Reload the page.")).toBeTruthy();
+  });
+
   it("says when there are no documents", async () => {
     routeFetch({ "GET /api/admin/documents": json([]) });
     renderAt("/admin");
@@ -320,6 +329,45 @@ describe("review view", () => {
         { chunk_id: 12, action: "skip" },
       ],
     });
+  });
+
+  it("keeps the good news when only the reload after it fails", async () => {
+    const ready = { ...PENDING, pieces: [PENDING.pieces[0]!] };
+    const fetchMock = routeFetch({
+      "GET /api/admin/documents/9": [json(ready), json({ detail: "down" }, 500)],
+      "POST /api/admin/documents/9/approve": json({ invalidated: [3], blocked: [] }),
+    });
+    renderAt("/admin/documents/9");
+    await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" });
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Could not load the new state. Reload the page.",
+    );
+    expect(screen.getByRole("status").textContent).toMatch(/^Approved\./);
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(callsTo(fetchMock, "POST", "/api/admin/documents/9/approve").length).toBe(1);
+  });
+
+  it("says so when the label choices cannot be loaded", async () => {
+    routeFetch({
+      "GET /api/options": json({ detail: "down" }, 500),
+      "GET /api/admin/documents/9": json(PENDING),
+    });
+    renderAt("/admin/documents/9");
+    expect(await screen.findByText("Could not load the choices. Reload the page.")).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" })).toBeTruthy();
+  });
+
+  it("leaves out the audience of a skipped piece that was never labelled", async () => {
+    const skipped = { ...PENDING.pieces[0]!, branch: null, status: "withdrawn" };
+    routeFetch({
+      "GET /api/admin/documents/9": json({ ...PENDING, status: "approved", pieces: [skipped] }),
+    });
+    renderAt("/admin/documents/9");
+    await screen.findByRole("heading", { level: 1, name: "Revised exam day rules" });
+    expect(within(piece(1)).getByText("Phones are not allowed in the hall.")).toBeTruthy();
+    expect(within(piece(1)).getByText("Exam day")).toBeTruthy();
+    expect(piece(1).textContent).not.toMatch(/scheme/i);
   });
 
   it("shows why an approval was refused", async () => {
