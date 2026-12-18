@@ -98,7 +98,7 @@ Labels belong to each piece, not to the file. One timetable PDF can hold CS, EC 
 | Category | `bge-small`, by similarity to sample questions | Reviewer |
 | Branch | Word matching against a branch list | Reviewer |
 
-Branch is normally written in the document ("Dept. of CSE", "Computer Science"), so a word list can find it. If several branches are found, or none, the piece is marked "check branch". It is never set to `all` silently, because a wrong `all` would reach every student.
+Branch is normally written in the document ("Dept. of CSE", "Computer Science"), so a word list can find it. If several branches are found, or none, the piece is marked "check branch". It is never set to `all` silently, because a wrong `all` would reach every student. The one exception is a timetable column whose codes hold no branch mark (`**`): it is labelled for all branches, and the reviewer checks it like any label.
 
 ### What bge-small can and cannot do
 
@@ -214,7 +214,7 @@ An unneeded block costs one extra Nemotron call. A missed block is the real risk
 
 ## 12. Swappable parts
 
-Each sits behind one small interface and is chosen in one place: embedder, answer model, PDF reader, scan reader, vector search, cache, branch labeller, clock.
+Each sits behind one small interface and is chosen in one place: embedder, answer model, PDF reader, scan reader, file store, clock. Vector search and the cache are plain modules, not swappable parts.
 
 ## 13. Nemotron request
 
@@ -223,7 +223,7 @@ Each sits behind one small interface and is chosen in one place: embedder, answe
 | Instructions: answer only from the data, name the source, admit if unknown | 300 |
 | Top 10 pieces with scheme, semester, branch, source and date | 4,000 |
 | Question | 50 |
-| Room for the answer | 500 |
+| Room for the answer | 1,024 |
 
 - Reasoning is off and streaming is on.
 - If two pieces disagree, follow the narrower one, then the newer one.
@@ -297,7 +297,7 @@ One script prints the results at each threshold. Run it again after any model ch
 | An answer generated during an update caches old data | Insert the answer inside a transaction that locks its source chunks `FOR SHARE` and checks they are all `approved`. |
 | The same cleaned question points to two answers | Unique index on (scheme, semester, branch, cleaned_text) for valid variants. |
 | Memory grows without limit | Keep at most 5,000 answers in memory and drop the lowest `hit_count` first (section 7). The database keeps everything. |
-| Nobody can tell why a match happened | Write one `query_log` row per question: text, scheme, semester, branch, path (exact / same / new / fallback), number of Nemotron calls, best score, answer id, milliseconds. It is also the data for tuning thresholds. |
+| Nobody can tell why a match happened | Write one `query_log` row per question: text, scheme, semester, branch, path (exact / new / fallback / clarify / error), number of Nemotron calls, best score, answer id, milliseconds. It is also the data for tuning thresholds. |
 
 ### Router
 

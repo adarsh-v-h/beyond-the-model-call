@@ -7,11 +7,14 @@ from fastapi.responses import Response
 from psycopg import Connection
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.adapters.ports import UnsupportedFile
+from app.audience import ALL
 from app.config import Config
 from app.documents.approve import Action, ApprovalError, ApproveResult, approve, withdraw
 from app.documents.ingest import ingest
 
-MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+BYTES_PER_MB = 1024 * 1024
+MAX_UPLOAD_BYTES = 20 * BYTES_PER_MB
 END_OF_DAY_INDIA = time(23, 59, 59, tzinfo=timezone(timedelta(hours=5, minutes=30)))
 PIECE_KEYS = ("id", "page_no", "text", "scheme", "semester", "branch", "category", "status")
 MATCH_KEYS = ("id", "document_title", "text", "scheme", "semester", "branch", "similarity")
@@ -54,11 +57,11 @@ def _invalid(field: str, message: str, value: object) -> RequestValidationError:
 
 
 def _check_audience(config: Config, scheme: str | None, semester: str | None) -> None:
-    if scheme is not None and scheme != "all" and scheme not in config.schemes:
+    if scheme is not None and scheme != ALL and scheme not in config.schemes:
         raise _invalid("scheme", "unknown scheme", scheme)
     if (
         semester is not None
-        and semester != "all"
+        and semester != ALL
         and not (semester.isdigit() and int(semester) in config.semesters)
     ):
         raise _invalid("semester", "unknown semester", semester)
@@ -94,15 +97,19 @@ def upload(
     scheme: Annotated[str, Form()],
     semester: Annotated[str, Form()],
 ) -> dict:
-    _check_audience(request.app.state.config, scheme, semester)
+    config = request.app.state.config
+    _check_audience(config, scheme, semester)
     data = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
-        raise _invalid("file", "file is larger than 20 MB", file.filename)
+        raise _invalid(
+            "file", f"file is larger than {MAX_UPLOAD_BYTES // BYTES_PER_MB} MB", file.filename
+        )
     with request.app.state.pool.connection() as conn:
         try:
             document_id = ingest(
                 conn,
                 request.app.state.parts,
+                config,
                 data,
                 file.filename or "",
                 title,
@@ -111,7 +118,7 @@ def upload(
                 scheme,
                 semester,
             )
-        except ValueError as error:
+        except UnsupportedFile as error:
             raise HTTPException(415, "unsupported file") from error
         conn.commit()
         pieces = conn.execute(
@@ -176,7 +183,7 @@ def edit_piece(request: Request, chunk_id: int, edit: PieceEdit) -> dict:
         if status[0] != "pending":
             raise HTTPException(409, "only pending pieces can be edited")
         if (
-            edit.branch not in (None, "all")
+            edit.branch not in (None, ALL)
             and not conn.execute(
                 "select 1 from branches where code = %s", (edit.branch,)
             ).fetchone()
