@@ -14,6 +14,7 @@ MAX_PIECE_WORDS = 300
 SHORT_SPELLING_LEN = 3
 HEADING_MAX_WORDS = 8
 HEADING_BAD_ENDINGS = (*SENTENCE_ENDINGS, ":", ",", ";")
+BULLETS = ("•", "●", "▪", "◦", "-", "–", "*")
 MIN_LEADING_WORDS = 20
 
 
@@ -42,6 +43,7 @@ def _has_heading_shape(line: str) -> bool:
     return (
         len(line.split()) <= HEADING_MAX_WORDS
         and not line[0].islower()
+        and not line.startswith(BULLETS)
         and not line.endswith(HEADING_BAD_ENDINGS)
     )
 

@@ -37,7 +37,7 @@ The endpoint commits; `ingest` never does, so an error leaves nothing in the dat
 ### Splitting text: `split_text`
 
 - Lines are trimmed and blank lines end a paragraph.
-- A line has the heading shape when it has at most 8 words (`HEADING_MAX_WORDS`), does not start with a lower-case letter, and does not end with `.`, `?`, `!`, `:`, `,` or `;` (`HEADING_BAD_ENDINGS`). It may start with a digit.
+- A line has the heading shape when it has at most 8 words (`HEADING_MAX_WORDS`), does not start with a lower-case letter or a list mark (`BULLETS`), and does not end with `.`, `?`, `!`, `:`, `,` or `;` (`HEADING_BAD_ENDINGS`). It may start with a digit.
 - A line alone between blank lines is a heading when it has that shape.
 - Inside a paragraph, a line is a heading when it has that shape and all of these hold: more lines follow it in the paragraph; the next line does not start with a lower-case letter; and it is the first line of the paragraph, or the line before it ends with `.`, `?` or `!` (`SENTENCE_ENDINGS`).
 - A heading starts a new piece and is repeated at the top of each of its pieces.

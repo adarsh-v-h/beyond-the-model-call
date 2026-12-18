@@ -321,6 +321,16 @@ def test_a_line_in_lower_case_after_a_sentence_is_not_a_heading():
     ]
 
 
+@pytest.mark.parametrize("bullet", ["•", "●", "▪", "◦", "-", "–", "*"])
+def test_a_list_item_is_not_a_heading(bullet):
+    items = f"{bullet} Unpaid dues\n{bullet} An open case"
+    text = f"Withheld results\nIt is withheld for a reason.\n{items}"
+    assert split_text("Notice", text) == [
+        "Notice\nWithheld results\n\n"
+        f"It is withheld for a reason. {bullet} Unpaid dues {bullet} An open case"
+    ]
+
+
 def test_a_heading_and_the_line_after_it_may_start_with_a_digit():
     text = "Pay the fee first.\n2022 scheme students\n5 January is the last date."
     assert split_text("Notice", text) == [
