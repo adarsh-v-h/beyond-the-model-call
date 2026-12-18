@@ -38,3 +38,21 @@ def test_parse_drops_source_numbers_out_of_range():
 def test_parse_not_found_and_missing_sources():
     assert parse_reply("  NOT_FOUND\n", 3).kind == "not_found"
     assert parse_reply("The fee is Rs 500.", 3) == Reply("bad", "The fee is Rs 500.", [])
+
+
+def test_parse_a_source_at_the_end_of_the_last_line():
+    assert parse_reply("The fee is Rs 500. Source: 1", 2) == Reply(
+        "answer", "The fee is Rs 500.", [1]
+    )
+    assert parse_reply("Pay Rs 500.\nUse the portal. source: 2, 1", 2) == Reply(
+        "answer", "Pay Rs 500.\nUse the portal.", [2, 1]
+    )
+    assert parse_reply("Pay by 12 January. Source: 1 and 2.", 2) == Reply(
+        "answer", "Pay by 12 January.", [1, 2]
+    )
+
+
+def test_parse_keeps_the_word_source_inside_a_sentence():
+    text = "Cite each source: the report needs 2 of them."
+    assert parse_reply(text, 2) == Reply("bad", text, [])
+    assert parse_reply(f"{text} Source: 1", 2) == Reply("answer", text, [1])
