@@ -7,8 +7,9 @@ A college demo: students ask exam questions and get answers from approved docume
 - A test that looks wrong is reported to the lead, never worked around.
 
 ## Checks
-Quick checks, for workers and the lead, from the project folder (workers add `--tb=line` to pytest, so a failure shows no test code):
-- `cd backend && .venv/bin/pytest -q`
+Quick checks, from the project folder:
+- Lead: `cd backend && .venv/bin/pytest -q`
+- Workers: `cd backend && .venv/bin/pytest -v --tb=no -rN | grep -v PASSED`. It names each failing test and the count, and shows no test code and no expected value.
 - `cd backend && .venv/bin/ruff check . && .venv/bin/ruff format --check .`
 - `cd frontend && npx tsc --noEmit && npx oxlint src && npx vitest run`
 

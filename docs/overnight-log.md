@@ -46,7 +46,7 @@ Where the build stands, so it can continue after a pause. Newest last.
 
 ## Known limits
 
-- Digital PDFs: the PDF reader returns lines without blank lines between paragraphs, so a digital PDF is cut into pieces by word count (300 words), not by its headings. A short circular becomes one or two pieces. Fix later if search quality needs it: split on larger vertical gaps between text lines.
+- Digital PDFs: PR #10 cuts them at heading lines. Before it, they were cut only by word count.
 
 ## Questions for the owner
 
