@@ -262,23 +262,24 @@ describe("review view", () => {
     const branch = within(piece(2)).getByLabelText("Branch") as HTMLSelectElement;
     expect(branch.value).toBe("");
     expect(branch.getAttribute("aria-invalid")).toBe("true");
-    expect(within(piece(2)).getByText("Check the branch")).toBeTruthy();
+    expect(within(piece(2)).getByText("Pick a branch")).toBeTruthy();
     expect((within(piece(1)).getByLabelText("Branch") as HTMLSelectElement).value).toBe("all");
     const approve = screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement;
     expect(approve.disabled).toBe(true);
-    expect(screen.getByText("Fix the marked pieces before approving.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "1 piece to fix" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
 
-    const save = within(piece(2)).getByRole("button", { name: "Save changes" }) as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
+    await userEvent.click(within(piece(2)).getByRole("radio", { name: "Add" }));
     await userEvent.selectOptions(branch, "CS");
     expect(within(piece(2)).getByText("Not saved")).toBeTruthy();
     expect(approve.disabled).toBe(true);
-    await userEvent.click(save);
+    await userEvent.click(within(piece(2)).getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(within(piece(2)).queryByText("Not saved")).toBeNull());
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
     expect(jsonBody(callsTo(fetchMock, "PATCH", "/api/admin/chunks/12")[0])).toEqual({ branch: "CS" });
-    expect(within(piece(2)).queryByText("Check the branch")).toBeNull();
+    expect(within(piece(2)).queryByText("Pick a branch")).toBeNull();
     expect(approve.disabled).toBe(false);
-    expect(screen.queryByText("Fix the marked pieces before approving.")).toBeNull();
+    expect(screen.queryByRole("link", { name: /to fix$/ })).toBeNull();
   });
 
   it("sends one action per piece, with the chosen target, and reports the result", async () => {
@@ -297,13 +298,13 @@ describe("review view", () => {
     expect((within(piece(1)).getByRole("radio", { name: "Add" }) as HTMLInputElement).checked).toBe(true);
     const second = piece(2);
     expect(within(second).getByText("97% similar")).toBeTruthy();
-    expect(within(second).getByText("Scheme 2022, semester all, all")).toBeTruthy();
+    expect(within(second).getByText("Scheme 2022, all semesters, all branches")).toBeTruthy();
     await userEvent.click(within(second).getByRole("radio", { name: "Replace" }));
     const target = within(second).getByRole("radio", { name: /Fees circular/ }) as HTMLInputElement;
     expect(target.checked).toBe(true);
     expect(within(second).getByText("The chosen piece stops answering for this audience.")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Approve" }));
-    await screen.findByText("Approved. 2 saved answers updated.");
+    await screen.findByText("Approved. 2 saved answers cleared.");
     await screen.findByRole("button", { name: "Withdraw" });
     expect(jsonBody(callsTo(fetchMock, "POST", "/api/admin/documents/9/approve")[0])).toEqual({
       actions: [
@@ -328,11 +329,11 @@ describe("review view", () => {
     expect(approve.disabled).toBe(false);
     await userEvent.type(within(piece(1)).getByLabelText("Text"), " Watches too.");
     expect(approve.disabled).toBe(true);
-    expect(screen.getByText("Fix the marked pieces before approving.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "1 piece to fix" })).toBeTruthy();
     await userEvent.click(within(piece(1)).getByRole("radio", { name: "Skip" }));
     expect(approve.disabled).toBe(false);
     await userEvent.click(approve);
-    await screen.findByText("Approved. 0 saved answers updated.");
+    await screen.findByText("Approved.");
     expect(jsonBody(callsTo(fetchMock, "POST", "/api/admin/documents/9/approve")[0])).toEqual({
       actions: [
         { chunk_id: 11, action: "skip" },
@@ -363,7 +364,7 @@ describe("review view", () => {
     });
     renderAt("/admin/documents/9");
     await userEvent.click(await screen.findByRole("button", { name: "Withdraw" }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirm withdraw" }));
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw document" }));
     expect((await screen.findByRole("alert")).textContent).toContain(NO_RELOAD);
     expect(screen.getByRole("status").textContent).toMatch(/^Withdrawn\./);
     expect(screen.queryByRole("button", { name: /withdraw/i })).toBeNull();
@@ -443,7 +444,7 @@ describe("review view", () => {
     expect(screen.queryByText("Students will stop getting answers from this document.")).toBeNull();
     expect(callsTo(fetchMock, "POST", "/api/admin/documents/9/withdraw").length).toBe(0);
     await userEvent.click(screen.getByRole("button", { name: "Withdraw" }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirm withdraw" }));
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw document" }));
     await screen.findByText("Withdrawn.");
     expect(callsTo(fetchMock, "POST", "/api/admin/documents/9/withdraw").length).toBe(1);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Withdraw" })).toBeNull());
