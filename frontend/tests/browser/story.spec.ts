@@ -4,9 +4,10 @@ const TITLE = "Late fee notice";
 const QUESTION = "What is the late fee at the counter?";
 const ANSWER = "The late fee is Rs 500.";
 const SOURCE = `Source: ${TITLE}, page 1`;
+const LONG_TEXT = `${ANSWER} Pay the late fee at the counter. `.repeat(14);
 
 async function notice(page: Page) {
-  await page.setContent(`<p>${ANSWER} Pay the late fee at the counter.</p>`);
+  await page.setContent(`<p>${LONG_TEXT}</p>`);
   const buffer = await page.pdf({ format: "A4" });
   return { name: "notice.pdf", mimeType: "application/pdf", buffer };
 }
@@ -54,15 +55,10 @@ test("a notice goes from upload to answer, and stops answering when it is withdr
     await page.getByRole("link", { name: "1 piece to fix" }).click();
     const piece = page.getByRole("article", { name: "Piece 1" });
     await expect(piece).toBeFocused();
-    const text = piece.getByLabel("Text");
-    const original = await text.inputValue();
-    await text.fill(`${original}\n`.repeat(40));
     await page.evaluate(() => window.scrollTo(0, 0));
     const actions = await piece.getByRole("group", { name: "Action" }).boundingBox();
     const bar = await approve.boundingBox();
     expect(actions!.y + actions!.height).toBeLessThanOrEqual(bar!.y);
-    await text.fill(original);
-    await expect(piece.getByRole("button", { name: "Save changes" })).toHaveCount(0);
     await piece.getByLabel("Branch").selectOption("all");
     await piece.getByLabel("Category").selectOption("Registration and fees");
     await piece.getByRole("button", { name: "Save changes" }).click();

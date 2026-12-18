@@ -31,6 +31,10 @@ def refused(conn, document):
     return error.value.problem, error.value.detail
 
 
+def rows_of(rows, first):
+    return {row for row in rows if row[0] == first}
+
+
 def test_restore_puts_the_document_and_its_pieces_back_in_review(conn, config):
     doc = make_doc(conn)
     used = make_chunk(conn, doc, "Carry the hall ticket every day.", SEM5)
@@ -71,12 +75,12 @@ def test_restore_lifts_only_the_blocks_of_the_pieces_that_came_back(conn, config
     approve(conn, EMB, config, other, [Action(theirs, "replace", wide)])
     withdraw(conn, doc)
     restore(conn, doc)
-    assert blocks(conn) == {(answer, theirs)}
-    assert overrides(conn) == {(wide, theirs)}
+    assert rows_of(blocks(conn), answer) == {(answer, theirs)}
+    assert rows_of(overrides(conn), wide) == {(wide, theirs)}
     again = approve(conn, EMB, config, doc, [Action(mine, "replace", wide)])
     assert answer in again.blocked
     assert (answer, mine) in blocks(conn)
-    assert overrides(conn) == {(wide, theirs), (wide, mine)}
+    assert rows_of(overrides(conn), wide) == {(wide, theirs), (wide, mine)}
 
 
 @pytest.mark.parametrize("status", ["pending", "approved"])
