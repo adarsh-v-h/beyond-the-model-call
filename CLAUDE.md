@@ -7,7 +7,7 @@ A college demo: students ask exam questions and get answers from approved docume
 - A test that looks wrong is reported to the lead, never worked around.
 
 ## Checks
-Quick checks, for workers and the lead, from the project folder:
+Quick checks, for workers and the lead, from the project folder (workers add `--tb=line` to pytest, so a failure shows no test code):
 - `cd backend && .venv/bin/pytest -q`
 - `cd backend && .venv/bin/ruff check . && .venv/bin/ruff format --check .`
 - `cd frontend && npx tsc --noEmit && npx oxlint src && npx vitest run`

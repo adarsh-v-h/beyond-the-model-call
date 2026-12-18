@@ -5,11 +5,50 @@ Where the build stands, so it can continue after a pause. Newest last.
 ## 18 December
 
 - 03:45 Started. Usage: 5-hour window 0%, week 50%.
+- 03:48 The session closed by accident; the design worker had made nothing yet and was started again.
+- 03:55 Pull request 1: tests written (blind to workers), spec in the lead's scratch notes, Fable test review running. Design tokens (Fable) running on branch pr-5.
+- 03:58 Design tokens done on pr-5 (5 min). Pull request 1 opened (#1): 47 tests pass; lead fixed the password escaping, one timeout and removed unneeded cross-origin rules (the page uses the dev server's proxy).
+- 04:02 Pull request 2 (reading documents): spec and tests written, Fable test review running.
+- Pull request 2 opened (#2, stacked on #1): 90 tests pass; the real timetable page 3 is read with OCR and every code lands under its semester. Pull requests 3 to 5: tests written and reviewed; pull request 3 is being built.
+- Pull request 3 opened (#3, stacked on #2): 125 tests pass. Pull request 4 (asking) and pull request 5 (pages) are being built at the same time; they share no files.
+- Pull request 5 opened (based on main): 20 tests pass; both pages checked by screenshot on desktop and phone. For the UI loop: the selects use the browser's plain arrow, and the chat page has a large empty gap above the samples.
+- Pull request 4 (asking) opened (#5 on GitHub, stacked on #3): 177 tests pass three runs in a row; both model tests pass. Known small gap: when the admin marks a reported answer valid while memory holds other answers for the same wording, the next ask makes one extra model call.
+- 09:08 Resumed after the connection drop. Pull request 6 (admin page): branch `pr-6` starts from `pr-4` with `pr-5` merged in, so its GitHub diff also shows the frontend of #4 until #4 is merged. Spec and tests written; Fable test review running.
+- Pull request 6 (admin page) opened (#6, stacked on #5): 43 frontend and 177 backend tests pass; upload to approval run in a real browser against the test database. For the UI loop: the piece text box shows only two lines, the category select cuts long names, and there is no tab icon yet.
+- UI loop: the rounds should have started when the landing and chat pages were done; the lead missed it and the owner asked. Round 1 started on branch `pr-8` (from `pr-6`), Fable, at most 5 changes per round; the next round starts as soon as one ends, until a round finds nothing worth changing or usage runs low. Answers in screenshots are faked, so the loop makes no Nemotron calls.
+- The owner widened the UI loop: study the Nothing and Apple sites and public design markdown files, map every component of the product to them, question every text, and plan each screen by what the first viewport shows. A Fable research worker runs next to round 1 and writes the plan that later rounds build from. The no-comments rule is now "never" in the global rules too; a search found no comments in any branch.
+- UI round 1 committed and opened as #7 (stacked on #6): dot arrows on dropdowns, calmer field focus, no gap at the chat start, full piece text, a tab icon. Lead's mistake: the round shared the test database with a worker running the backend tests, which reset it mid-round. From round 2 the UI loop reads the real database after the demo load, read-only. For round 2: on the phone the first message touches the profile row; the question box focus ring looks doubled.
+- PR 7 (demo data and check scripts) opened as #8 on #6. Real load: the timetable's page 6 backlog column had no single semester, so approval stopped; the lead added a test and a small loader fix that fills missing labels from the document (semester all for that piece). Four search rows and one answer row pointed at text only in the replaced registration circular; the lead pointed them at the revised notice. Search: top 1 0.90, top 3 0.96; cut-off stays 0.55 (0.50 lets 4 of 10 off-topic questions through). Real model: 39 of 40, 29 calls. The miss, the ID card rule, sits in a one-piece circular and scores 0.51.
+- UI research done (Fable): plan for rounds 2 to 6 in the scratchpad (ui/research/research.md). Main findings: the chat first screen splits the selects from the input; the landing hero is larger than any working Apple page; the review page shows eight red marks for two pieces and Approve sits far down; no loading or waiting states. Round 2 (chat first screen) started on the real database, read only. Short option texts ("5", "CS - ...") are pinned by many tests, so they wait for a later round and the owner's yes.
+- UI round 2 pushed to #7: the empty chat is one block (heading, selects, input, chips), round send button, report flag on the source row, waiting dots, fade-in; no test changed. Round 3 (landing) started. The lead kept "Take a demo" (the owner's own words for the landing) and rejected the research's rename to "Ask a question"; cutting the duplicate nav pill needed one test edit (two demo links to one), committed by the lead as 83b00ab.
+- UI round 3 pushed to #7: one demo pill, hero 84px to 64px (two lines at 1280), the sample tile whole in the first viewport at 1280x800 and built from the real answer classes, four shorter landing texts, one swipeable chip row on the phone. Round 4 (review page) started: sticky approve bar, quieter errors, "Page" on the picker, phone image cap, loading dots; pinned texts unchanged, so no test edits.
+- UI round 4 pushed to #7: Approve in a bar stuck to the bottom (was 1,640px down), red marks on a two-piece page 6 to 2 (only the icon is red), "Page" on the picker, a piece badge only when it differs, phone image capped at 28svh (45% would push the text off screen; accepted), loading dots. Lead's setup gap: page images were saved in the pr-7 worktree that ran the load; pr-8's data/uploads is now a link to it. Round 5 (documents and questions) started; the lead changed two date asserts to "2 Nov 2026" (862021e).
+- UI round 5 pushed to #7: admin dates as "2 Nov 2026" (no time zone shift: the string is split, never parsed), a one-row upload area (table rows in the first viewport at 1280x800: 2 to 6), loading dots on every admin page, the report count leads the answer card with one filled button, the review image capped above the bar once stuck (at scroll 0 it still runs 126px under the bar; the lead accepted that). Round 6 (finish) started: tab titles, skip link, stacked phone table, review details, styled desktop select list. Left out: route cross-fades (they would move focus on every route change).
+- UI round 6 pushed to #7, with a follow-up: tab titles, skip link, stacked phone document rows (with the column word "Pieces"), the similar number on the match row (own line under 30rem), base-select list on desktop; keyboard focus ring measured on the restyled selects. All six planned rounds done. The loop pauses here: the next real gains change texts the tests pin, which needs the owner's yes.
+- Gap found by the lead: docs/build-plan.md lists a Playwright browser test once per pull request, but no test file exists. The browser checks were run as one-off scripts (the PR 6 upload-and-approve run, the screenshot runs of each UI round), not as a committed test. To raise with the owner: add one committed end-to-end test (landing, chat with a faked answer, admin upload and approve on the test database).
 
 ## Choices made alone
 
-None yet.
+- Separate working folders under `../faq-worktrees/` (one per branch), so parallel workers never share files.
+- The answer model's backup switch sits in the answer-model part (pull request 1), not in the asking flow (pull request 4). The asking flow only counts calls.
+- An answer with three reports from different students stays hidden (students get the "ask the exam section" reply, with no model call) until the admin edits it or marks it valid, as `design.md` section 16 says. Re-asking does not regenerate it.
+- Timetable codes written `B**501` are expanded into one piece per branch (`BCS501` for CS), with subject names from `data/subjects.csv`, so "When is Computer Networks?" finds the right code.
+- Profile choices (schemes, semesters 1 to 8) live in `backend/config.yaml`; branches live in the database with their spellings.
+- No category router before the search: the search covers every category at once, so a wrong category guess can never hide the right piece. For a few hundred pieces an exact scan is fast. `router_min` and `router_margin` were not added.
+- Memory of saved answers is filled on first use of each wording, not at start.
+- `GET /api/options` also lists the categories, so the admin page reads them from the database instead of a second copy in the frontend.
 
 ## Skipped, for the owner
 
-None yet.
+- The weekly halving of answer popularity (`hit_count`). It only matters after weeks of use.
+- A separate category step before the search; the search covers all categories, which is fast for a few hundred pieces.
+- Admin page: no valid-until date on pieces, no deleting of answers (hiding covers it), no login (the backend listens on this laptop only).
+
+## Known limits
+
+- Digital PDFs: the PDF reader returns lines without blank lines between paragraphs, so a digital PDF is cut into pieces by word count (300 words), not by its headings. A short circular becomes one or two pieces. Fix later if search quality needs it: split on larger vertical gaps between text lines.
+
+## Questions for the owner
+
+1. Withdrawing a correction. When a new circular replaces an old piece for the same students and the new circular is later withdrawn, the old piece stays retired, so neither text answers. Example: the revised late fee circular is withdrawn; students then get "ask the exam section" for the late fee. Recommendation: keep it so for the demo (the admin uploads the right circular again). Yes or no?
+2. Smaller pieces: each 300-word circular is one piece, so a single rule inside it can score under the cut-off (the ID card question). Recommendation: cut the text at headings and short sections in the documents step, in its own small PR with tests, after the current PRs are merged.
