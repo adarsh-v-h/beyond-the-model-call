@@ -5,6 +5,10 @@ import openai
 
 from app.adapters.ports import ModelError
 
+REQUEST_TIMEOUT = 20.0
+TEMPERATURE = 0.2
+MAX_ANSWER_TOKENS = 1024
+
 
 class NvidiaAnswerModel:
     def __init__(
@@ -20,7 +24,7 @@ class NvidiaAnswerModel:
             base_url=base_url,
             http_client=http_client,
             max_retries=0,
-            timeout=20.0,
+            timeout=REQUEST_TIMEOUT,
         )
         self._models = [model, fallback_model]
 
@@ -32,8 +36,8 @@ class NvidiaAnswerModel:
                 {"role": "user", "content": user},
             ],
             stream=True,
-            temperature=0.2,
-            max_tokens=1024,
+            temperature=TEMPERATURE,
+            max_tokens=MAX_ANSWER_TOKENS,
             extra_body={"chat_template_kwargs": {"enable_thinking": False}},
         )
         for chunk in response:

@@ -6,15 +6,9 @@ from psycopg import Connection
 from app.adapters.ports import Embedder
 from app.audience import Audience, narrower
 from app.config import Config
+from app.documents.errors import DocumentError, Problem
 
 TARGET_ACTIONS = ("replace", "update")
-
-
-class ApprovalError(Exception):
-    def __init__(self, status: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status = status
-        self.detail = detail
 
 
 @dataclass(frozen=True)
@@ -60,7 +54,7 @@ def _document_status(conn: Connection, document_id: int) -> str:
         "select status from documents where id = %s for update", (document_id,)
     ).fetchone()
     if row is None:
-        raise ApprovalError(404, "document not found")
+        raise DocumentError(Problem.NOT_FOUND, "document not found")
     return row[0]
 
 
@@ -69,21 +63,21 @@ def _check(
 ) -> tuple[dict[int, _Piece], dict[int, _Piece]]:
     pieces = _pieces(conn, "document_id = %s and status = 'pending'", document_id)
     if sorted(action.chunk_id for action in actions) != sorted(pieces):
-        raise ApprovalError(422, "every pending piece needs one action")
+        raise DocumentError(Problem.INVALID, "every pending piece needs one action")
     target_ids = [action.target_id for action in actions if action.target_id is not None]
     targets = _pieces(conn, "id = any(%s)", target_ids)
     for action in actions:
         piece = pieces[action.chunk_id]
         if action.action != "skip" and not piece.has_labels():
-            raise ApprovalError(422, f"piece {piece.id} has missing labels")
+            raise DocumentError(Problem.INVALID, f"piece {piece.id} has missing labels")
         if action.action in TARGET_ACTIONS:
             target = targets.get(action.target_id)
             if target is None or target.status != "approved" or target.document_id == document_id:
-                raise ApprovalError(422, f"piece {piece.id} needs an approved target")
+                raise DocumentError(Problem.INVALID, f"piece {piece.id} needs an approved target")
             if piece.audience != target.audience and not narrower(piece.audience, target.audience):
-                raise ApprovalError(422, f"piece {piece.id} is wider than its target")
+                raise DocumentError(Problem.INVALID, f"piece {piece.id} is wider than its target")
         elif action.target_id is not None:
-            raise ApprovalError(422, f"piece {piece.id} must not have a target")
+            raise DocumentError(Problem.INVALID, f"piece {piece.id} must not have a target")
     return pieces, targets
 
 
@@ -114,12 +108,29 @@ def _block(conn: Connection, answer_ids: list[int], chunk_id: int) -> set[int]:
     )
 
 
+def _inherit_hiding(conn: Connection, target_id: int, piece_id: int) -> set[int]:
+    conn.execute(
+        "insert into chunk_overrides (old_chunk_id, new_chunk_id) "
+        "select old_chunk_id, %s from chunk_overrides where new_chunk_id = %s "
+        "on conflict do nothing",
+        (piece_id, target_id),
+    )
+    return _ids(
+        conn,
+        "insert into answer_blocks (answer_id, chunk_id) "
+        "select answer_id, %s from answer_blocks where chunk_id = %s "
+        "on conflict do nothing returning answer_id",
+        (piece_id, target_id),
+    )
+
+
 def _replace(
     conn: Connection, piece: _Piece, target: _Piece, invalidated: set[int], blocked: set[int]
 ) -> None:
     if piece.audience == target.audience:
         conn.execute("update chunks set status = 'replaced' where id = %s", (target.id,))
         invalidated |= _invalidate_sourced(conn, [target.id])
+        blocked |= _inherit_hiding(conn, target.id, piece.id)
         return
     conn.execute(
         "insert into chunk_overrides (old_chunk_id, new_chunk_id) values (%s, %s) "
@@ -161,7 +172,7 @@ def approve(
     blocked: set[int] = set()
     with conn.transaction():
         if _document_status(conn, document_id) != "pending":
-            raise ApprovalError(409, "document is not pending")
+            raise DocumentError(Problem.CONFLICT, "document is not pending")
         pieces, targets = _check(conn, document_id, actions)
         approved: list[_Piece] = []
         for action in actions:
@@ -189,7 +200,7 @@ def approve(
 def withdraw(conn: Connection, document_id: int) -> ApproveResult:
     with conn.transaction():
         if _document_status(conn, document_id) != "approved":
-            raise ApprovalError(409, "document is not approved")
+            raise DocumentError(Problem.CONFLICT, "document is not approved")
         pieces = sorted(
             _ids(
                 conn,

@@ -98,7 +98,7 @@ Labels belong to each piece, not to the file. One timetable PDF can hold CS, EC 
 | Category | `bge-small`, by similarity to sample questions | Reviewer |
 | Branch | Word matching against a branch list | Reviewer |
 
-Branch is normally written in the document ("Dept. of CSE", "Computer Science"), so a word list can find it. If several branches are found, or none, the piece is marked "check branch". It is never set to `all` silently, because a wrong `all` would reach every student.
+Branch is normally written in the document ("Dept. of CSE", "Computer Science"), so a word list can find it. If several branches are found, or none, the piece is marked "check branch". It is never set to `all` silently, because a wrong `all` would reach every student. The one exception is a timetable column whose codes hold no branch mark (`**`): it is labelled for all branches, and the reviewer checks it like any label.
 
 ### What bge-small can and cannot do
 
@@ -214,7 +214,7 @@ An unneeded block costs one extra Nemotron call. A missed block is the real risk
 
 ## 12. Swappable parts
 
-Each sits behind one small interface and is chosen in one place: embedder, answer model, PDF reader, scan reader, vector search, cache, branch labeller, clock.
+Each sits behind one small interface and is chosen in one place: embedder, answer model, PDF reader, scan reader, file store, clock. Vector search and the cache are plain modules, not swappable parts.
 
 ## 13. Nemotron request
 
@@ -223,7 +223,7 @@ Each sits behind one small interface and is chosen in one place: embedder, answe
 | Instructions: answer only from the data, name the source, admit if unknown | 300 |
 | Top 10 pieces with scheme, semester, branch, source and date | 4,000 |
 | Question | 50 |
-| Room for the answer | 500 |
+| Room for the answer | 1,024 |
 
 - Reasoning is off and streaming is on.
 - If two pieces disagree, follow the narrower one, then the newer one.
@@ -288,8 +288,8 @@ One script prints the results at each threshold. Run it again after any model ch
 | Several processes or workers, each with its own memory | One backend process with one worker. Redis only if a second server is ever needed. |
 | Lookup returns an answer that is invalid, expired or blocked | Every lookup checks `is_valid`, `expires_at` and `answer_blocks`. Any failure counts as a miss, never as a hit. |
 | "Add" upload makes an old answer incomplete | Compare the new chunk with saved question vectors (`similar_question_min`) and show the matches to the reviewer. Matched answers for the same audience become invalid. Matched wider answers get a block (section 8). |
-| A document is withdrawn with no replacement | Document `status = withdrawn`; its chunks become `withdrawn`; all linked answers are invalidated. Those questions now get the fallback. Never delete chunks, so the action can be undone. |
-| A wrong approval has to be undone | Rollback flips the chunk statuses back and invalidates the affected answers again. This works because replaced chunks are kept. |
+| A document is withdrawn with no replacement | Document `status = withdrawn`; its chunks become `withdrawn`; all linked answers are invalidated. Those questions now get the fallback. There is no undo: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. Never delete chunks. |
+| A wrong approval has to be undone | There is no undo. The admin withdraws the wrong document and uploads the right one again. A replaced chunk stays `replaced`: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. |
 | Nemotron gives a wrong answer | "Report wrong answer" button writes to `answer_reports`. Three reports from different sessions hide the answer until an admin looks. Admin page: edit, mark invalid or delete. An edited answer has `is_manual = true` and is never rewritten automatically; the admin is told when its source changes. |
 | API fails or the stream stops halfway | Cache only when the stream ends with `finish_reason = stop`, the text is not empty, is not `NOT_FOUND` and contains a source. `length` (hit max_tokens), errors and fallback text are never cached. |
 | NOT_FOUND flashes on screen while streaming | Tell the model to output only `NOT_FOUND` in that case. Hold the first 12 characters before showing anything. |
@@ -297,7 +297,7 @@ One script prints the results at each threshold. Run it again after any model ch
 | An answer generated during an update caches old data | Insert the answer inside a transaction that locks its source chunks `FOR SHARE` and checks they are all `approved`. |
 | The same cleaned question points to two answers | Unique index on (scheme, semester, branch, cleaned_text) for valid variants. |
 | Memory grows without limit | Keep at most 5,000 answers in memory and drop the lowest `hit_count` first (section 7). The database keeps everything. |
-| Nobody can tell why a match happened | Write one `query_log` row per question: text, scheme, semester, branch, path (exact / same / new / fallback), number of Nemotron calls, best score, answer id, milliseconds. It is also the data for tuning thresholds. |
+| Nobody can tell why a match happened | Write one `query_log` row per question: text, scheme, semester, branch, path (exact / new / fallback / clarify / error), number of Nemotron calls, best score, answer id, milliseconds. It is also the data for tuning thresholds. |
 
 ### Router
 

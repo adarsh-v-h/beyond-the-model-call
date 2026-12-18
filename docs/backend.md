@@ -3,13 +3,14 @@
 All code is in `backend/app/`. It is sync Python.
 
 - `settings.py`: every value from `.env`, all required.
-- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` and `match_min` (both 0.75) and `retrieve_min` (0.55), and the asking limits: `top_k` (10 pieces per search), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). The thresholds are placeholders until the test sets of pull request 7 set them.
+- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` and `match_min` (both 0.75) and `retrieve_min` (0.55), and the asking limits: `top_k` (10 pieces per search), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). The thresholds are placeholders until the test sets of pull request 7 set them. No field has a default in the code: `config.yaml` is the one source, and a missing value stops the start-up.
 - `db.py`: `open_pool` opens the connection pool and registers the vector type. `migrate` applies the numbered files in `backend/migrations/` once each and records them in `schema_migrations`. Table changes are new numbered files.
-- `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Page` and `TextBox` shapes, and `ModelError`.
+- `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Parts` bundle, the `Page` and `TextBox` shapes, `ModelError`, `UnsupportedFile` and `check_key` (the file key check used by both file stores). `parts.py` imports `Parts` from there, so `documents/` never imports `parts.py`.
+- Another `EMBEDDING_MODEL` needs a new migration for the vector size, a new `EMBEDDING_DIM` in `adapters/ports.py`, and its own query prefix.
 - `adapters/clock.py`, `embedder.py`, `answer_model.py`, `pdf_reader.py`, `scan_reader.py`, `file_store.py`: the real parts. The embedder and the scan reader load their models on first use. The answer model tries the fallback model once if the main one fails before any text came out. The PDF reader is local and fast, so tests use the real one; it also takes a PNG or JPEG upload as one page.
 - `adapters/fakes.py`: the fake parts for tests. Fakes live only here.
 - `parts.py`: `build_parts(settings, fake)` is the one place that picks real or fake parts.
-- `main.py` and `api/`: `create_app` wires parts, pool and config into the web app. `build()` is the real start-up used by uvicorn. Routes so far: `GET /api/health`, `GET /api/options`, `POST /api/ask`, `POST /api/answers/{id}/report` and the admin routes in `api/admin.py`. `build()` also fills the vectors of the category sample questions once, after the migrations.
+- `main.py` and `api/`: `create_app` wires parts, pool and config into the web app. `build()` is the real start-up used by uvicorn. `run.py` starts uvicorn with the host and port from `.env`: `python -m app.run`. Routes so far: `GET /api/health`, `GET /api/options`, `POST /api/ask`, `POST /api/answers/{id}/report` and the admin routes in `api/admin.py`. `build()` also fills the vectors of the category sample questions once, after the migrations.
 
 ## Reading documents
 
@@ -17,17 +18,19 @@ The code is in `backend/app/documents/`. An admin uploads a file with `POST /api
 
 ### The flow of `ingest`
 
-1. The PDF reader turns the file into pages: the text layer and a picture at 200 dpi. A file that is neither a PDF nor a PNG or JPEG is refused (415), and nothing is saved.
-2. In one database transaction, the document row is written as pending, and the original file and a PNG of each page go to the file store under `documents/<id>/`.
+1. The PDF reader turns the file into pages: the text layer and a picture at 200 dpi. A file that is not a readable PDF, PNG or JPEG makes the reader raise `UnsupportedFile`, which the upload route turns into 415. Any other error passes through, and nothing is saved.
+2. In one database transaction, the document row is written as pending. The branches and the subject names are read once per document and passed down.
 3. A page with at least 30 characters of text is digital: its text is split into pieces.
 4. Any other page is a scan. The scan reader finds the words and their boxes. If the table finder sees a ruled table (at least 3 rows and 2 columns), the words are placed in its cells and turned into timetable pieces. Otherwise the words are joined in reading order and split like digital text.
 5. All pieces are embedded in one call and saved as pending chunks with their labels. Digital pieces get scheme and semester from the upload form, a branch from word matching and a category from the closest sample question. Timetable pieces get their labels from the table itself.
+
+6. Last, still inside the transaction, the original file and a PNG of each page go to the file store under `documents/<id>/`. If reading, embedding or a row fails, no file is written. If a file cannot be written, the error passes through and the rows are rolled back.
 
 The endpoint commits; `ingest` never does, so an error leaves nothing in the database.
 
 ### The table method
 
-`find_grid` looks for printed table lines in the page picture with OpenCV. It turns the picture black and white, keeps only long vertical strokes (at least 1/25 of the page height) and long horizontal strokes (at least 1/20 of the width), and counts a position as a line when the strokes there cover more than 35% of the height (vertical) or 50% of the width (horizontal). Lines closer than 12 pixels are merged. For each row it checks every inner vertical line; where the line is missing, the two cells are joined, as in a merged header such as "B.E. (2022 Scheme)" over four columns.
+`find_grid` looks for printed table lines in the page picture with OpenCV. It turns the picture black and white, keeps only long vertical strokes (at least 1/25 of the page height, `VERTICAL_STROKE_DIVISOR`) and long horizontal strokes (at least 1/20 of the width), and counts a position as a line when the strokes there cover more than 35% of the height (vertical) or 50% of the width (horizontal). Lines closer than 12 pixels are merged. For each row it checks every inner vertical line; where the line is missing, the two cells are joined, as in a merged header such as "B.E. (2022 Scheme)" over four columns.
 
 `place` puts each word box in the cell that holds its centre. A run of joined cells shares one text, so the scheme header reaches every column under it.
 
@@ -41,10 +44,10 @@ The endpoint commits; `ingest` never does, so an error leaves nothing in the dat
 ### Timetable pieces: `table_pieces`
 
 - Rows whose first cell holds a date are exam rows. The row just above the first exam row holds the exam times; the rows above that describe each column.
-- A column's scheme is the first 2021, 2022 or 2025 in its header. Its semester is the one Roman numeral (I to VIII) in its header; none or several gives no semester.
+- A column's scheme is the first scheme from `config.yaml` that appears as a whole word in its header. Its semester is the one Roman numeral (I to VIII) in its header; none or several gives no semester.
 - Each cell is split on `/` into subject codes; spaces and a lone `*` are removed. A code needs a letter (or `**`) and at least two digits; dashes and stray marks are dropped.
-- Codes such as `B**502` hold the branch as `**`. Such a column gives one piece per branch, with `**` replaced by the branch code (`BCS502`). Other columns give one piece for all branches.
-- Each piece lists the scheme, semester, branch and exam time, then one line per exam date with the codes and subject names from `data/subjects.csv`.
+- Codes such as `B**502` hold the branch as `**`. Such a column gives one piece per branch, with `**` replaced by the branch code (`BCS502`). Other columns, whose codes hold no `**`, give one piece labelled for all branches (`ALL` in `app/audience.py`).
+- Each piece lists the scheme, semester, branch and exam time, then one line per exam date with the codes and subject names from `data/subjects.csv`, looked up by the column's scheme and the code. A column with no scheme gets no names.
 
 ### Branch suggestion: `suggest_branch`
 
@@ -56,25 +59,31 @@ Migration 003 holds the sample questions of each category. `fill_sample_vectors`
 
 ## Review and approval
 
-The code is in `backend/app/audience.py`, `backend/app/documents/approve.py` and the admin routes in `backend/app/api/admin.py`. This is the part that decides which students see which answer; design sections 8 and 9 give the why.
+This is the part that decides which students see which answer; design sections 8 and 9 give the why. The code is in `backend/app/`:
+
+- `audience.py`: `Audience`, `within` and `narrower`.
+- `documents/review.py`: editing a pending piece, and the pieces of a document with their matches.
+- `documents/approve.py`: `approve` and `withdraw`.
+- `documents/errors.py`: `DocumentError` and its `Problem`, raised by the two files above.
+- `api/admin.py`: the admin routes. They read the request, call the functions above, commit, and turn errors into HTTP statuses.
 
 ### Audiences
 
-An audience is a scheme, a semester and a branch; each is a real value (`2022`, `5`, `CS`) or `all`. Audience A is within audience B when every field of B is `all` or equal to the field of A. A is narrower than B when it is within B and not the same. Narrowness counts the fields that are not `all`.
+An audience is a scheme, a semester and a branch; each is a real value (`2022`, `5`, `CS`) or `all`. Audience A is within audience B when every field of B is `all` or equal to the field of A. A is narrower than B when it is within B and not the same.
 
 ### Before approval
 
-- `PATCH /api/admin/chunks/{id}` edits a pending piece: its text, labels or `valid_until`. Branch and category are checked against their tables. New text is embedded again. `valid_until` is kept as 23:59:59 India time of that day.
-- The document detail shows, for each piece, up to 3 approved pieces of other documents whose embedding is at least `match_min` similar. The reviewer uses them to pick Replace or Update.
+- `PATCH /api/admin/chunks/{id}` edits a pending piece: its text, labels or `valid_until`. Branch and category are checked against their tables. New text is embedded again. `valid_until` is kept as 23:59:59 India time of that day. The reply is the piece with its matches.
+- The document detail shows, for each piece, up to 3 (`MATCH_LIMIT`) approved pieces of other documents whose embedding is at least `match_min` similar, closest first. One query reads the matches of all pieces. The reviewer uses them to pick Replace or Update.
 
 ### The actions
 
-`POST /api/admin/documents/{id}/approve` takes one action for every pending piece. All checks run first; if one fails, nothing changes.
+`POST /api/admin/documents/{id}/approve` takes exactly one action for every pending piece. All checks run first; if one fails, nothing changes.
 
 - **Skip**: the piece is withdrawn and never used.
 - **Add**: the piece is approved as a new fact.
 - **Replace**: the piece takes the place of an approved piece of another document (the target). Its audience must be the same as the target's or narrower.
-  - Same audience: the target is marked replaced, and every answer built from the target becomes invalid.
+  - Same audience: the target is marked replaced, and every answer built from the target becomes invalid. The new piece also takes over what the target hid: the target's `chunk_overrides` and `answer_blocks` rows are copied to it. Example: B (for CS) hides A (for everyone), then C, also for CS, replaces B. C hides A from CS too.
   - Narrower audience: the target stays for everyone else. A row in `chunk_overrides` hides it from the narrower audience, and every answer built from the target is blocked for the new piece's audience.
 - **Update**: like Replace, but the piece's text becomes the target's text followed by the piece's own text without its title lines. The piece is embedded again.
 
@@ -93,7 +102,17 @@ The call returns the ids of the answers made invalid and the answers that got a 
 
 `POST /api/admin/documents/{id}/withdraw` takes back an approved document. The document and its approved pieces become withdrawn, every answer built from them becomes invalid, and their `chunk_overrides` rows are deleted, so the wider piece they hid reaches everyone again. Blocks stay, but a block counts only while its piece is approved.
 
-Both functions work inside one transaction and never commit; the route commits. A refusal raises `ApprovalError` with its HTTP status before anything changes.
+There is no undo. A piece that was replaced stays `replaced` when its replacement is withdrawn: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. In the example above, withdrawing C leaves B replaced, so CS students see A again.
+
+### Errors
+
+`approve` and `withdraw` each work inside one transaction. They and `edit_piece` never commit; the route commits. A refusal raises `DocumentError(problem, detail)` before anything changes. The code in `documents/` knows no HTTP status: `PROBLEM_STATUS` in `api/admin.py` is the one place that maps a problem to a status, and the body is `{"detail": detail}`.
+
+| Problem | Status | Example |
+|---|---|---|
+| `NOT_FOUND` | 404 | document not found |
+| `CONFLICT` | 409 | document is not pending |
+| `INVALID` | 422 | unknown branch |
 
 ## Asking
 
