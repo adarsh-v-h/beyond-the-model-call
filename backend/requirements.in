@@ -11,5 +11,4 @@ rapidocr
 onnxruntime
 opencv-python-headless
 pypdfium2
-pillow
 numpy

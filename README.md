@@ -26,7 +26,7 @@ Create the two databases named in `.env`, with the user from `.env` as owner, an
 ## Run the backend
 
 ```
-cd backend && .venv/bin/uvicorn --factory app.main:build --host 127.0.0.1 --port 8000
+cd backend && .venv/bin/python -m app.run
 ```
 
-It applies the database migrations on start. How the parts fit: `docs/backend.md`.
+Host and port come from `.env`. It applies the database migrations on start. How the parts fit: `docs/backend.md`.

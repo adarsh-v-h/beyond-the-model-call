@@ -11,7 +11,8 @@ from reportlab.pdfgen import canvas
 from app.adapters.fakes import FakeEmbedder, FakeScanReader, InMemoryFileStore
 from app.adapters.file_store import LocalFileStore
 from app.adapters.pdf_reader import PdfiumReader
-from app.adapters.ports import TextBox
+from app.adapters.ports import TextBox, UnsupportedFile
+from app.config import load_config
 from app.documents.categories import fill_sample_vectors, suggest_category
 from app.documents.ingest import ingest
 from app.documents.subjects import load_subjects
@@ -55,8 +56,9 @@ def test_pdfium_reader_takes_an_image_as_one_scanned_page():
 
 
 def test_pdfium_reader_refuses_other_files():
-    with pytest.raises(ValueError, match="unsupported file"):
-        PdfiumReader().pages(b"just some text")
+    for data in (b"just some text", b"%PDF-1.7 but not really", b"\x89PNG\r\n\x1a\nbroken"):
+        with pytest.raises(UnsupportedFile):
+            PdfiumReader().pages(data)
 
 
 @pytest.mark.parametrize("store_kind", ["memory", "local"])
@@ -84,9 +86,9 @@ def test_fake_scan_reader_returns_scripted_pages_in_order():
 def test_subject_list_holds_the_real_codes():
     subjects = load_subjects()
     assert len(subjects) >= 120
-    assert subjects["BCS501"] == "Software Engineering and Project Management"
-    assert subjects["BCS502"] == "Computer Networks"
-    assert subjects["BCS503"] == "Theory of Computation"
+    assert subjects["2022", "BCS501"] == "Software Engineering and Project Management"
+    assert subjects["2022", "BCS502"] == "Computer Networks"
+    assert subjects["2022", "BCS503"] == "Theory of Computation"
 
 
 def test_category_samples_are_seeded_from_the_design(conn):
@@ -135,6 +137,7 @@ def test_ingest_a_digital_pdf(conn, settings):
     doc_id = ingest(
         conn,
         parts,
+        load_config(),
         data,
         "notice.pdf",
         "CS project notice",
@@ -196,6 +199,7 @@ def test_ingest_a_scanned_timetable_gives_one_piece_per_branch(conn, settings):
     doc_id = ingest(
         conn,
         parts,
+        load_config(),
         png_bytes(image),
         "tt.png",
         "Timetable",
@@ -228,6 +232,7 @@ def test_ingest_a_scan_without_a_table_reads_it_as_text(conn, settings):
     doc_id = ingest(
         conn,
         parts,
+        load_config(),
         png_bytes(image),
         "r.png",
         "Revaluation",
@@ -244,13 +249,39 @@ def test_ingest_a_scan_without_a_table_reads_it_as_text(conn, settings):
 
 def test_ingest_saves_nothing_when_reading_fails(conn, settings):
     image = np.full((200, 400, 3), 255, dtype=np.uint8)
+    parts = fake_parts(settings)
     before = conn.execute("select count(*) from documents").fetchone()[0]
     with pytest.raises(AssertionError):
         ingest(
             conn,
-            fake_parts(settings),
+            parts,
+            load_config(),
             png_bytes(image),
             "x.png",
+            "X",
+            date(2026, 12, 1),
+            "admin",
+            "all",
+            "all",
+        )
+    assert conn.execute("select count(*) from documents").fetchone()[0] == before
+    assert parts.file_store.files == {}
+
+
+def test_ingest_leaves_no_rows_when_a_file_cannot_be_written(conn, settings):
+    class FullDisk(InMemoryFileStore):
+        def save(self, key, data):
+            raise OSError("no space left")
+
+    parts = replace(fake_parts(settings), file_store=FullDisk())
+    before = conn.execute("select count(*) from documents").fetchone()[0]
+    with pytest.raises(OSError, match="no space left"):
+        ingest(
+            conn,
+            parts,
+            load_config(),
+            pdf_bytes(["Phones are not allowed in the examination hall."]),
+            "x.pdf",
             "X",
             date(2026, 12, 1),
             "admin",
@@ -278,6 +309,7 @@ def test_real_timetable_page_3_keeps_each_code_under_its_semester(conn, settings
     doc_id = ingest(
         conn,
         parts,
+        load_config(),
         out.getvalue(),
         "tt.pdf",
         "Time table",

@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from app.adapters.answer_model import NvidiaAnswerModel
@@ -13,19 +12,9 @@ from app.adapters.fakes import (
 )
 from app.adapters.file_store import LocalFileStore
 from app.adapters.pdf_reader import PdfiumReader
-from app.adapters.ports import AnswerModel, Clock, Embedder, FileStore, PdfReader, ScanReader
+from app.adapters.ports import Parts
 from app.adapters.scan_reader import RapidOcrReader
 from app.settings import PROJECT_DIR, Settings
-
-
-@dataclass(frozen=True)
-class Parts:
-    clock: Clock
-    embedder: Embedder
-    answer_model: AnswerModel
-    pdf_reader: PdfReader
-    scan_reader: ScanReader
-    file_store: FileStore
 
 
 def build_parts(settings: Settings, fake: bool) -> Parts:

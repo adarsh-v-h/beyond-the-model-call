@@ -1,11 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  type AskEvent,
-  ask,
-  getOptions,
-  getSessionId,
-  reportAnswer,
-} from "../src/api/client";
+import { ApiError, type AskEvent, ask, getOptions, reportAnswer } from "../src/api/client";
+import { getSessionId } from "../src/storage";
 import { OPTIONS, block, json, liveStream, stream } from "./helpers";
 
 const PROFILE = { scheme: "2022", semester: "5", branch: "CS" };
@@ -94,6 +89,29 @@ describe("ask", () => {
     await expect(ask("q", PROFILE, () => {})).rejects.toThrow("unknown branch");
     vi.stubGlobal("fetch", vi.fn(async () => new Response("oops", { status: 500 })));
     await expect(ask("q", PROFILE, () => {})).rejects.toThrow("Request failed");
+  });
+
+  it("keeps the status and says whether the message is the server's", async () => {
+    const failure = async (response: Response) => {
+      vi.stubGlobal("fetch", vi.fn(async () => response));
+      const error = await getOptions().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ApiError);
+      const { message, status, fromServer } = error as ApiError;
+      return { message, status, fromServer };
+    };
+    expect(await failure(json({ detail: "unknown branch" }, 422))).toEqual({
+      message: "unknown branch",
+      status: 422,
+      fromServer: true,
+    });
+    expect(await failure(json({ detail: [{ loc: ["body", "question"], msg: "too long" }] }, 422))).toEqual(
+      { message: "too long", status: 422, fromServer: true },
+    );
+    expect(await failure(new Response("oops", { status: 500 }))).toEqual({
+      message: "Request failed",
+      status: 500,
+      fromServer: false,
+    });
   });
 });
 

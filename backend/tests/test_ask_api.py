@@ -146,3 +146,55 @@ def test_approving_through_the_api_clears_memory(settings, pool):
         assert done["path"] == "new"
         assert done["answer_id"] != shared
     assert EMB.model_name == "fake-embedder"
+
+
+def test_a_withdrawn_branch_notice_gives_the_shared_answer_back(settings, pool):
+    seed(pool, "manxome viva slot list", SEM5)
+    replies = ["Slot list A.\nSource: 1", "CS slot list B.\nSource: 2"]
+    with make_client(settings, pool, replies) as client:
+        shared = events(ask(client, "manxome viva slot list"))[-1][1]["answer_id"]
+        doc, piece = seed(pool, "manxome viva slot list", CS5, "CS slots", "pending")
+        approve = {"actions": [{"chunk_id": piece, "action": "add", "target_id": None}]}
+        client.post(f"/api/admin/documents/{doc}/approve", json=approve)
+        assert events(ask(client, "manxome viva slot list"))[-1][1]["answer_id"] != shared
+        r = client.post(f"/api/admin/documents/{doc}/withdraw")
+        assert shared in r.json()["blocked"]
+        done = events(ask(client, "manxome viva slot list"))[-1][1]
+        assert (done["path"], done["answer_id"]) == ("exact", shared)
+
+
+def test_an_edit_cannot_write_and_hide_at_once(settings, pool):
+    seed(pool, "tulgey wood lab hours", SEM5)
+    with make_client(settings, pool, ["Nine to five.\nSource: 1"]) as client:
+        answer_id = events(ask(client, "tulgey wood lab hours"))[-1][1]["answer_id"]
+        body = {"answer_text": "Ten to four.", "is_valid": False}
+        assert client.patch(f"/api/admin/answers/{answer_id}", json=body).status_code == 422
+        listed = client.get("/api/admin/answers").json()
+        row = next(a for a in listed if a["id"] == answer_id)
+        assert (row["answer_text"], row["is_valid"]) == ("Nine to five.", True)
+        assert row["is_manual"] is False
+        done = events(ask(client, "tulgey wood lab hours"))[-1][1]
+        assert (done["path"], done["answer"]) == ("exact", "Nine to five.")
+
+
+def test_a_long_question_gets_the_message_and_a_huge_one_is_refused(settings, pool):
+    with make_client(settings, pool, []) as client:
+        (event,) = events(ask(client, "When is the exam " + "x" * 500))
+        assert (event[0], event[1]["kind"]) == ("fallback", "too_long")
+        assert ask(client, "x" * 2001).status_code == 422
+
+
+def test_a_bad_profile_value_is_refused_the_same_way_everywhere(settings, pool):
+    with make_client(settings, pool, []) as client:
+        _, piece = seed(pool, "bandersnatch note", CS5, status="pending")
+        form = {"title": "T", "issued_on": "2026-12-01", "scheme": "all", "semester": "all"}
+        file = {"file": ("a.pdf", b"%PDF", "application/pdf")}
+        for field, bad in (("scheme", "2019"), ("semester", 9)):
+            wanted = (422, {"detail": f"unknown {field}"})
+            asked = ask(client, "When is the exam?", **{field: bad})
+            sent = client.post("/api/admin/documents", data={**form, field: str(bad)}, files=file)
+            edited = client.patch(f"/api/admin/chunks/{piece}", json={field: str(bad)})
+            for r in (asked, sent, edited):
+                assert (r.status_code, r.json()) == wanted
+        assert ask(client, "When is the exam?", scheme="all").status_code == 422
+        assert ask(client, "When is the exam?", branch="all").status_code == 422
