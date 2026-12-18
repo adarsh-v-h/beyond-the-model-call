@@ -52,3 +52,36 @@ Where the build stands, so it can continue after a pause. Newest last.
 
 1. Withdrawing a correction. When a new circular replaces an old piece for the same students and the new circular is later withdrawn, the old piece stays retired, so neither text answers. Example: the revised late fee circular is withdrawn; students then get "ask the exam section" for the late fee. Recommendation: keep it so for the demo (the admin uploads the right circular again). Yes or no?
 2. Smaller pieces: each 300-word circular is one piece, so a single rule inside it can score under the cut-off (the ID card question). Recommendation: cut the text at headings and short sections in the documents step, in its own small PR with tests, after the current PRs are merged.
+
+## Owner's answers, 18 Dec (morning)
+- Withdrawing a correction: no. The owner: holding the history of every change, with caches updated, is not the right idea. Open concern from him: students who already got a wrong answer before a correction cannot be reached (no login).
+- Smaller pieces: yes.
+- UI: desktop and laptop only from now; phone work dropped (so the short dropdown options are dropped). Approved text changes: the profile line under a question only when it changed; a visible "Wrong answer?" by the flag; "Reported" instead of "Reported. Thank you.".
+- He asked for a word-by-word audit of every text by many agents, and to keep asking how the UI can be better. Five Fable auditors started, one per screen, read only, on the demo database.
+- Committed browser test: yes.
+- Lead's honest answer to him: the earlier research audited every text at sentence level, one agent, not word by word.
+- Text audit done: five reports in the scratchpad (ui/audit/landing.md, chat.md, documents.md, review.md, questions.md). Lead verified three claims in code and shots: the upload busy state breaks the field row; "N saved answers updated" is wrong (the count is invalidated plus blocked answers); the withdraw confirm keeps the old approve message. Lead rejected two proposals: shorter chips (they are sent to the model as they are) and the landing lead as a fragment (full sentences).
+
+## Plan after the owner's "yes to all" (18 Dec)
+Approved: the audit's text and layout changes; chat profile folds to one line with Change after the first question; source line opening the page waits; an Admin link on the landing; upload Scheme and Semester must be picked (no default All); pending documents first; a piece with a match of 90% or more must get an action picked; Restore for a withdrawn document; Done on an unanswered question; "Saved. Students see this answer now." after saving a hidden answer; smaller pieces by line-shaped headings (option A); a committed browser test; pieces work in parallel with the UI rounds.
+
+Units, in order:
+1. Pieces (backend, new branch pr-10 from pr-7, Opus, TDD): line-shaped headings in PDF text. Runs in parallel with units 2 to 4.
+2. Round 7 (pr-8, frontend plus the backend fallback texts): chat and landing.
+3. Round 8 (pr-8): documents and questions.
+4. Round 9 (pr-8): review.
+5. Restore and Done (new branch pr-11 from pr-8, Opus for the backend, TDD): needs new endpoints.
+6. Browser test (lead, on pr-11).
+
+Clash written down before starting: the UI rounds screenshot the demo database, and unit 1 ends with reloading that database. The pieces worker never reloads it; the lead reloads it between two UI rounds, when no round is shooting. Rounds 7 to 9 all touch frontend files in pr-8, so they run one after another, never together.
+
+
+## 18 Dec, later
+- Unit 1 done: smaller pieces, PR #10 (base pr-7). Tests reviewed (4 gaps closed), Opus built it, 216 backend tests pass. Demo database backed up to the scratchpad (demo-db-before-reload.dump), emptied and reloaded from pr-10: circulars now 5-8 pieces each. Retrieval top 1 0.84 (was 0.90), top 3 0.94 (0.96), top 10 1.00 (0.98). Real model 40 of 40 with 30 calls (was 39 of 40). The ID card question now answers. retrieve_min stays 0.55.
+- The backend on port 8000 now runs from pr-10 on the demo database; UI rounds read it.
+- Round 7 (chat and landing): tests written and reviewed (5 gaps closed), Fable worker started.
+- The owner asked to update exam_chatbot_pipeline.html (not in git) to show the built flow, flow part only. Backup in the scratchpad; Opus worker started from a checked facts file (flow/FACTS.md).
+- Flow page done: exam_chatbot_pipeline.html redrawn from the built code (35 edges, 8 modes, check script clean). Lead fixed two sub-lines (splitter at headings, labeller "marked").
+- Round 7 done and pushed (pr-8 up to 3b2a711). Round 8 done and pushed (up to c5413d2): tests reviewed twice by mutants, ApiError in admin.ts, counts in the text font.
+- Next, after the usage reset: round 9 (review page), unit 5 Restore and Done (pr-11), unit 6 browser test, design.md known limit (students who saw a wrong answer cannot be reached), PR #7 body update for rounds 7 and 8.
+- The backend on port 8000 runs from pr-10 (smaller pieces) on the demo database; it still sends the old "Please" texts until pr-8 and pr-10 meet.
