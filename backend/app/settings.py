@@ -24,4 +24,3 @@ class Settings(BaseSettings):
     db_password: SecretStr
     backend_host: str
     backend_port: int
-    frontend_port: int
