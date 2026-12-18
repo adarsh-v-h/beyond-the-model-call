@@ -114,12 +114,29 @@ def _block(conn: Connection, answer_ids: list[int], chunk_id: int) -> set[int]:
     )
 
 
+def _inherit_hiding(conn: Connection, target_id: int, piece_id: int) -> set[int]:
+    conn.execute(
+        "insert into chunk_overrides (old_chunk_id, new_chunk_id) "
+        "select old_chunk_id, %s from chunk_overrides where new_chunk_id = %s "
+        "on conflict do nothing",
+        (piece_id, target_id),
+    )
+    return _ids(
+        conn,
+        "insert into answer_blocks (answer_id, chunk_id) "
+        "select answer_id, %s from answer_blocks where chunk_id = %s "
+        "on conflict do nothing returning answer_id",
+        (piece_id, target_id),
+    )
+
+
 def _replace(
     conn: Connection, piece: _Piece, target: _Piece, invalidated: set[int], blocked: set[int]
 ) -> None:
     if piece.audience == target.audience:
         conn.execute("update chunks set status = 'replaced' where id = %s", (target.id,))
         invalidated |= _invalidate_sourced(conn, [target.id])
+        blocked |= _inherit_hiding(conn, target.id, piece.id)
         return
     conn.execute(
         "insert into chunk_overrides (old_chunk_id, new_chunk_id) values (%s, %s) "

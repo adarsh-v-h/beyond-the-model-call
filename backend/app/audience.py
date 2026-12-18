@@ -16,7 +16,3 @@ def within(a: Audience, b: Audience) -> bool:
 
 def narrower(a: Audience, b: Audience) -> bool:
     return within(a, b) and a != b
-
-
-def narrowness(a: Audience) -> int:
-    return sum(getattr(a, f.name) != ALL for f in fields(Audience))
