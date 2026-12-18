@@ -1,4 +1,13 @@
+from dataclasses import replace
+
+import pytest
+from fastapi.testclient import TestClient
 from test_documents import pdf_bytes
+
+from app.adapters.fakes import InMemoryFileStore
+from app.config import load_config
+from app.main import create_app
+from app.parts import build_parts
 
 PDF = pdf_bytes(["Phones are not allowed in the examination hall.", "Carry your ID card."])
 FORM = {"title": "Exam day rules", "issued_on": "2026-12-01", "scheme": "all", "semester": "all"}
@@ -85,3 +94,21 @@ def test_a_file_that_is_not_a_pdf_or_image_is_refused(client):
     r = upload(client, data=b"hello", name="notes.txt")
     assert r.status_code == 415
     assert r.json() == {"detail": "unsupported file"}
+
+
+def test_a_fault_of_ours_is_not_reported_as_an_unsupported_file(settings, pool):
+    class BrokenStore(InMemoryFileStore):
+        def save(self, key, data):
+            raise ValueError("bad file key")
+
+    parts = replace(build_parts(settings, fake=True), file_store=BrokenStore())
+    app = create_app(parts=parts, pool=pool, config=load_config())
+    with TestClient(app) as c, pytest.raises(ValueError, match="bad file key"):
+        upload(c)
+
+
+def test_a_file_over_the_limit_is_refused_with_the_limit_in_the_message(client):
+    r = upload(client, data=b"%PDF" + b"0" * (20 * 1024 * 1024))
+    assert r.status_code == 422
+    assert r.json()["detail"][0]["msg"] == "file is larger than 20 MB"
+    assert r.json()["detail"][0]["loc"] == ["body", "file"]

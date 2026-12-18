@@ -2,7 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.config import Config, load_config
-from app.settings import Settings
+from app.settings import PROJECT_DIR, Settings
 
 FIELDS = {
     "nvidia_api_key": "k",
@@ -18,7 +18,6 @@ FIELDS = {
     "db_password": "secret-pass-123",
     "backend_host": "127.0.0.1",
     "backend_port": 8000,
-    "frontend_port": 5173,
 }
 
 
@@ -47,6 +46,15 @@ def test_settings_refuse_a_missing_value(clean_env, missing):
     values = {k: v for k, v in FIELDS.items() if k != missing}
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **values)
+
+
+def test_the_sample_env_file_names_every_setting():
+    lines = (PROJECT_DIR / ".env.example").read_text().splitlines()
+    sample = dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
+    assert {name.upper() for name in Settings.model_fields} <= set(sample)
+    assert sample["NVIDIA_MODEL"] and sample["NVIDIA_FALLBACK_MODEL"]
+    assert sample["NVIDIA_MODEL"] != sample["NVIDIA_FALLBACK_MODEL"]
+    assert sample["NVIDIA_API_KEY"] == sample["DB_PASSWORD"] == ""
 
 
 def test_secrets_do_not_show_when_printed(clean_env):

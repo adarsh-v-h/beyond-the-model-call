@@ -76,14 +76,15 @@ ROWS = [
     ["04-02-2027, Thursday", "", "BESK508/ BCS508", "", ""],
     ["03-02-2027, Wednesday", "…", "", "", ""],
 ]
+SCHEMES = ["2022", "2025"]
 SUBJECTS = {
-    "BCS501": "Software Engineering and Project Management",
-    "BCS502": "Computer Networks",
+    ("2022", "BCS501"): "Software Engineering and Project Management",
+    ("2022", "BCS502"): "Computer Networks",
 }
 
 
 def test_table_pieces_make_one_piece_per_branch_for_branch_codes():
-    pieces = table_pieces("Timetable", ROWS, 3, ["CS", "EC"], SUBJECTS)
+    pieces = table_pieces("Timetable", ROWS, 3, ["CS", "EC"], SUBJECTS, SCHEMES)
     labels = [(p.scheme, p.semester, p.branch) for p in pieces]
     assert labels == [
         ("2025", "3", "CS"),
@@ -97,7 +98,7 @@ def test_table_pieces_make_one_piece_per_branch_for_branch_codes():
 
 
 def test_table_piece_text_names_codes_subjects_and_times():
-    pieces = table_pieces("Timetable", ROWS, 3, ["CS", "EC"], SUBJECTS)
+    pieces = table_pieces("Timetable", ROWS, 3, ["CS", "EC"], SUBJECTS, SCHEMES)
     assert pieces[2].text == (
         "Timetable\n"
         "B.E. 2022 scheme, semester 5, CS. Exam time: 2.00pm to 5.00pm.\n"
@@ -119,14 +120,37 @@ def test_table_piece_text_names_codes_subjects_and_times():
 
 
 def test_table_without_date_rows_gives_nothing():
-    assert table_pieces("T", [["a", "b"], ["c", "d"]], 1, ["CS"], {}) == []
+    assert table_pieces("T", [["a", "b"], ["c", "d"]], 1, ["CS"], {}, SCHEMES) == []
 
 
 def test_a_column_header_without_a_scheme_is_unknown():
     rows = [["", "III"], ["Date", "9.30am"], ["04-01-2027, Monday", "BCS301"]]
-    (piece,) = table_pieces("T", rows, 1, ["CS"], {})
+    (piece,) = table_pieces("T", rows, 1, ["CS"], {}, SCHEMES)
     assert (piece.scheme, piece.semester, piece.branch) == (None, "3", "all")
     assert "B.E. unknown scheme, semester 3, all branches." in piece.text
+
+
+def test_table_schemes_come_from_the_given_list():
+    rows = [["", "B.E. (2031 Scheme)"], ["", "III"], ["Date", "9.30am"], ["04-01-2027", "BCS301"]]
+    (known,) = table_pieces("T", rows, 1, ["CS"], {("2031", "BCS301"): "Maths"}, ["2031"])
+    assert known.scheme == "2031"
+    assert known.text.endswith("04-01-2027: BCS301 Maths")
+    (unknown,) = table_pieces("T", rows, 1, ["CS"], {("2031", "BCS301"): "Maths"}, ["2022"])
+    assert unknown.scheme is None
+    assert unknown.text.endswith("04-01-2027: BCS301")
+
+
+def test_a_subject_name_is_taken_from_the_scheme_of_the_column():
+    rows = [
+        ["", "2022 Scheme", "2025 Scheme"],
+        ["", "III", "III"],
+        ["Date", "9.30am", "9.30am"],
+        ["04-01-2027", "BCS301", "BCS301"],
+    ]
+    names = {("2022", "BCS301"): "Old maths", ("2025", "BCS301"): "New maths"}
+    old, new = table_pieces("T", rows, 1, ["CS"], names, SCHEMES)
+    assert old.text.endswith("BCS301 Old maths")
+    assert new.text.endswith("BCS301 New maths")
 
 
 @pytest.mark.parametrize(

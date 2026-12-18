@@ -1,6 +1,10 @@
+from contextlib import asynccontextmanager
+
+import uvicorn
 from fastapi.testclient import TestClient
 
-from app.config import Config
+from app import run
+from app.config import Config, load_config
 from app.main import create_app
 from app.parts import build_parts
 
@@ -31,3 +35,35 @@ def test_options_follow_the_config(settings, pool):
         body = c.get("/api/options").json()
     assert body["schemes"] == ["2022"]
     assert body["semesters"] == [5]
+
+
+def test_the_app_runs_the_lifespan_it_is_given(settings, pool):
+    seen = []
+
+    @asynccontextmanager
+    async def lifespan(_):
+        seen.append("start")
+        yield
+        seen.append("stop")
+
+    app = create_app(
+        parts=build_parts(settings, fake=True),
+        pool=pool,
+        config=load_config(),
+        lifespan=lifespan,
+    )
+    with TestClient(app) as c:
+        assert c.get("/api/health").status_code == 200
+        assert seen == ["start"]
+    assert seen == ["start", "stop"]
+
+
+def test_the_run_command_uses_the_host_and_port_from_the_settings(settings, monkeypatch):
+    started = []
+    monkeypatch.setenv("BACKEND_HOST", "127.0.0.9")
+    monkeypatch.setenv("BACKEND_PORT", "8123")
+    monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: started.append((args, kwargs)))
+    run.main()
+    assert started == [
+        (("app.main:build",), {"factory": True, "host": "127.0.0.9", "port": 8123}),
+    ]
