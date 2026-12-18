@@ -54,7 +54,7 @@ Ideas are taken as patterns. No logo, font, image or product name of Apple or No
 | Layout | `--page-wide` 70rem, `--page-narrow` 52rem, `--page-gutter`, `--measure` |
 | Shadow | `--shadow-raised` |
 | Motion | `--dur-fast` 120ms press, `--dur` 180ms hover, `--dur-slow` 900ms caret blink, `--ease-out` |
-| Focus | `--focus-ring` 3px red outline, `--focus-offset` |
+| Focus | `--focus-ring` 3px red outline, `--focus-offset`; `--focus-ring-field` 2px ink outline for text fields and dropdowns, `--focus-offset-field` |
 
 ## Components
 
@@ -106,8 +106,8 @@ Disabled buttons use the `disabled` attribute or `aria-disabled="true"`.
 | `.field` | Wraps one label, one control and an optional hint or error. |
 | `.field-row` | Fields side by side that wrap when narrow: the three profile dropdowns, the four label fields of a piece. |
 | `.label` | The visible label above a control. |
-| `.input` | Text input. On a `<textarea>` it becomes a tall box that resizes downward. |
-| `.select` | A native dropdown. |
+| `.input` | Text input. On a `<textarea>` it becomes a tall box that grows with its text (`field-sizing: content`) up to 20 lines, then scrolls. Browsers without `field-sizing` keep the fixed box, which the user can drag taller. |
+| `.select` | A native dropdown with our own arrow: five dots in a V, drawn with gradients in the text colour. A long value ends in an ellipsis. The list of options stays the browser's own. |
 | `.input-pill` | Add to `.input` for the question box. |
 | `.hint`, `.error` | Help text and error text under a control. Link it with `aria-describedby`. An error also needs an icon or words, not only red. |
 | `.file-drop` | The upload area. It is a `<label>` around a `.visually-hidden` file input. Set `data-dragging="true"` while a file is dragged over it. |
@@ -135,11 +135,18 @@ A control turns red after a wrong entry (`:user-invalid`) or when it has `aria-i
 | `.table-wrap`, `.table` | Data tables: documents, unanswered questions, reported answers. Give the wrapper `tabindex="0"`, `role="region"` and a name. Cells stay on one line and the wrapper scrolls sideways; put `.wrap` on a cell with long text and `.num` on a number cell. |
 | `.badge` | A document status. Add `.badge-pending` (outline, hollow dot), `.badge-approved` (black), `.badge-replaced` (grey) or `.badge-withdrawn` (red outline). The word is always shown. |
 
+### Page rules
+
+- Chat, before the first question: the heading and its line sit at the bottom of the log, directly above the sample questions and the question box, so the start of the page reads as one group.
+- Chat, under 30rem: scheme and semester share a row and branch takes a full row, so every chosen value can be read.
+- Review: the category dropdown of a piece takes a full row, because category names are long.
+- The tab icon is a three by three dot grid on ink with one red dot, the same idea as the red full stop of the brand.
+
 ### States
 
 - Hover: the surface or border gets darker.
 - Press: the control shrinks a little (`scale`).
-- Keyboard focus: a 3px red ring, the same on every control.
+- Keyboard focus: a 3px red ring on buttons, links and choices. A text field or dropdown gets a 2px ink ring instead, because a field shows its ring on every click and a red ring there reads as an error. Red on a field always means "fix this".
 - With "reduce motion" on, nothing moves and the caret does not blink.
 
 ## Contrast
@@ -158,6 +165,8 @@ Measured with the WCAG 2 formula. Text needs 4.5 to 1. Borders and the focus rin
 | `--red` on `--bg` | Error text, withdrawn badge, focus ring | 4.85 |
 | `--red` on `--card` | Error text, withdrawn badge, focus ring | 5.29 |
 | `--red` on `--line` | Focus ring on the segmented control | 3.75 |
+| `--ink` on `--bg` | Field focus ring, dropdown arrow on the page | 16.45 |
+| `--ink` on `--card` | Dropdown arrow inside the field | 17.94 |
 | `--field` on `--bg` | Field and file drop border | 3.63 |
 | `--field` on `--card` | Field border | 3.95 |
 
@@ -167,4 +176,5 @@ Measured with the WCAG 2 formula. Text needs 4.5 to 1. Borders and the focus rin
 
 - The Doto font is loaded from `node_modules` by a relative path in `base.css`. If the styles folder moves, that path must change.
 - Narrow tables scroll sideways. They do not turn into stacked cards.
-- `.select` keeps the browser's own arrow.
+- The dropdown arrow sits on the right edge. A right-to-left layout would need it mirrored.
+- `frontend/public/favicon.svg` cannot read the tokens, so it repeats the values of `--ink`, `--card` and `--red`. Change them there too if the tokens change. Red on ink is 3.39 to 1, enough for a graphic.

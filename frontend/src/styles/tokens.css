@@ -63,4 +63,6 @@
 
   --focus-ring: 3px solid var(--red);
   --focus-offset: 3px;
+  --focus-ring-field: 2px solid var(--ink);
+  --focus-offset-field: 2px;
 }

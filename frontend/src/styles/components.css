@@ -267,6 +267,29 @@
     font-size: max(1rem, 1em);
   }
 
+  .select {
+    --dot: radial-gradient(circle, currentColor 1.3px, transparent 1.8px);
+    appearance: none;
+    padding-inline-end: calc(var(--space-3) + 1.5rem);
+    background-image: var(--dot), var(--dot), var(--dot), var(--dot), var(--dot);
+    background-repeat: no-repeat;
+    background-size: 4px 4px;
+    background-position:
+      right calc(var(--space-3) + 12px) top calc(50% - 3px),
+      right calc(var(--space-3) + 9px) top 50%,
+      right calc(var(--space-3) + 6px) top calc(50% + 3px),
+      right calc(var(--space-3) + 3px) top 50%,
+      right var(--space-3) top calc(50% - 3px);
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+
+  .input:focus-visible,
+  .select:focus-visible {
+    outline: var(--focus-ring-field);
+    outline-offset: var(--focus-offset-field);
+  }
+
   .input:hover,
   .select:hover {
     border-color: var(--ink);
@@ -289,7 +312,9 @@
   }
 
   textarea.input {
+    field-sizing: content;
     min-block-size: 6rem;
+    max-block-size: 20lh;
     padding-block: var(--space-3);
     resize: vertical;
   }

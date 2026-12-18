@@ -20,6 +20,10 @@
   --stack-gap: var(--space-4);
 }
 
+.piece .field-row > :last-child {
+  grid-column: 1 / -1;
+}
+
 .piece-meta,
 .piece-actions {
   display: flex;
