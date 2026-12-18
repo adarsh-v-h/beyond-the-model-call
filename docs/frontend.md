@@ -29,11 +29,9 @@ Unsaved edits and the chosen action of each piece live in the review page, so th
 
 `src/api/client.ts` holds every request: `getOptions`, `ask`, `reportAnswer` and `getSessionId` (a random id kept in `localStorage["exam.session"]`). A response that is not ok becomes an `Error` with the `detail` of the JSON body, or "Request failed".
 
-`src/api/admin.ts` holds the admin requests with the same error rule, and also reads the first message of a 422 list. It adds `listDocuments`, `getDocument`, `pageUrl`, `editPiece`, `approveDocument`, `withdrawDocument`, `listUnanswered`, `listReported` and `editAnswer`.
+`src/api/admin.ts` holds the admin requests with the same error rule, and also reads the first message of a 422 list. A reply that is not ok becomes an `ApiError`: an `Error` with the same message as before, plus `status` and `fromServer` (true when the server sent a message, false for the "Request failed" fallback). It adds `listDocuments`, `uploadDocument` (form data), `getDocument`, `pageUrl`, `editPiece`, `approveDocument`, `withdrawDocument`, `listUnanswered`, `listReported` and `editAnswer`.
 
-`src/api/upload.ts` holds `uploadDocument` (form data). A reply that is not ok becomes an `UploadFailure` that carries the status, because the Documents page picks its text by the status alone: 415 gives "Use a PDF, PNG or JPG.", anything else "Upload failed. Try again.".
-
-The admin pages never show "Request failed". They set their own texts: "Documents did not load. Reload the page.", "Could not load. Reload the page." on the Questions page, and in an answer card the server's message or "Not saved. Try again.".
+The Documents and Questions pages never show "Request failed"; they set their own texts. An upload failure is picked by `status` alone: 415 gives "Use a PDF, PNG or JPG.", anything else "Upload failed. Try again.". The lists give "Documents did not load. Reload the page." and "Could not load. Reload the page.". An answer card shows the message when `fromServer` is true and "Not saved. Try again." otherwise, which also covers a network failure.
 
 ## How the stream is read
 

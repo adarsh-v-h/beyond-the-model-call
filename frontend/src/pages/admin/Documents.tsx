@@ -1,8 +1,7 @@
 import { UploadCloud } from "lucide-react";
 import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
-import { listDocuments, type DocumentRow } from "../../api/admin";
-import { UploadFailure, uploadDocument } from "../../api/upload";
+import { ApiError, listDocuments, uploadDocument, type DocumentRow } from "../../api/admin";
 import {
   AdminPage,
   FieldError,
@@ -34,7 +33,7 @@ const pendingFirst = (documents: DocumentRow[]) => [
 ];
 
 const failureText = (error: unknown) =>
-  error instanceof UploadFailure && error.status === 415
+  error instanceof ApiError && error.status === 415
     ? "Use a PDF, PNG or JPG."
     : "Upload failed. Try again.";
 

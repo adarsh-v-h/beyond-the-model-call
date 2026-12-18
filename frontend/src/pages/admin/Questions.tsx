@@ -10,6 +10,8 @@ import { AdminPage, Waiting } from "../../components/admin/shared";
 
 const UNANSWERED_HEADING = "unanswered-heading";
 
+const valueInWords = (value: string) => (value === "all" ? "All" : value);
+
 function Section({
   title,
   headingId,
@@ -24,7 +26,7 @@ function Section({
   return (
     <section className="admin-section stack">
       <h2 id={headingId} className="admin-section-head">
-        {title} <span className="dots">{count}</span>
+        {title} <span className="soft">{count}</span>
       </h2>
       {children}
       {count === 0 && <p className="soft">None.</p>}
@@ -98,9 +100,9 @@ export function Questions() {
                   {unanswered.map((item) => (
                     <tr key={item.id}>
                       <td className="wrap">{item.question_text}</td>
-                      <td>{item.scheme}</td>
-                      <td>{item.semester}</td>
-                      <td>{item.branch}</td>
+                      <td>{valueInWords(item.scheme)}</td>
+                      <td>{valueInWords(item.semester)}</td>
+                      <td>{valueInWords(item.branch)}</td>
                       <td className="num">{item.asked_count}</td>
                     </tr>
                   ))}

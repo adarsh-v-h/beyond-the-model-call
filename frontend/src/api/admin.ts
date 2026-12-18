@@ -61,12 +61,22 @@ export type SavedAnswer = {
   is_manual: boolean;
 };
 
-async function failure(response: Response): Promise<Error> {
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly fromServer: boolean,
+  ) {
+    super(message);
+  }
+}
+
+async function failure(response: Response): Promise<ApiError> {
   const body = await response.json().catch(() => null);
   const detail = body?.detail;
-  if (typeof detail === "string" && detail) return new Error(detail);
-  const first = Array.isArray(detail) ? detail[0]?.msg : undefined;
-  return new Error(typeof first === "string" && first ? first : "Request failed");
+  const sent = Array.isArray(detail) ? detail[0]?.msg : detail;
+  const fromServer = typeof sent === "string" && sent !== "";
+  return new ApiError(fromServer ? sent : "Request failed", response.status, fromServer);
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {

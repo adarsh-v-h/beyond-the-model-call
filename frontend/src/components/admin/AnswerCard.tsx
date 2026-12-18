@@ -1,14 +1,11 @@
 import { useState } from "react";
-import { editAnswer, type SavedAnswer } from "../../api/admin";
+import { ApiError, editAnswer, type SavedAnswer } from "../../api/admin";
 import { audienceInShort } from "./shared";
 
 const NO_QUESTION = "No question saved";
-const NO_REASON = "Request failed";
 
 const failureText = (error: unknown) =>
-  error instanceof TypeError || (error as Error).message === NO_REASON
-    ? "Not saved. Try again."
-    : (error as Error).message;
+  error instanceof ApiError && error.fromServer ? error.message : "Not saved. Try again.";
 
 export function AnswerCard({
   answer,

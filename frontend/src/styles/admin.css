@@ -53,13 +53,6 @@
   letter-spacing: -0.01em;
 }
 
-.admin-section-head .dots {
-  font-size: var(--text-xl);
-  font-weight: 900;
-  line-height: 1;
-  letter-spacing: 0;
-}
-
 .admin-section .table .wrap {
   inline-size: 100%;
 }
