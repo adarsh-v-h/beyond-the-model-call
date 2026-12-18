@@ -9,12 +9,16 @@ from reportlab.pdfgen import canvas
 from app.adapters.fakes import FakeEmbedder
 from app.adapters.pdf_reader import PdfiumReader
 from app.documents.categories import fill_sample_vectors
-from scripts.demo.documents import DemoDocument, read_all, read_document, to_pdf
-from scripts.demo.load import label_fixes, load
-from scripts.eval.answers import check
+from scripts.demo.documents import SAMPLE_LINE, DemoDocument, read_all, read_document, to_pdf
+from scripts.demo.load import (
+    TIMETABLE_ISSUED_ON,
+    TIMETABLE_PAGES,
+    TIMETABLE_TITLE,
+    label_fixes,
+    load,
+)
+from scripts.eval.answers import check, counts_as_call
 from scripts.eval.retrieval import Row, read_rows, score
-
-SAMPLE_LINE = "Sample document, made up for a college project demo."
 
 
 def write(folder: Path, name: str, front: str, body: str) -> Path:
@@ -156,7 +160,7 @@ def test_load_uploads_patches_and_approves(client, tmp_path, category_samples):
 
     rows = documents_by_title(client)
     titles = [
-        "B.E. time table, December 2026 to January 2027 (pages 1 to 6)",
+        TIMETABLE_TITLE,
         "Frabjous fee reminder",
         "Frabjous fee notice",
         "Revised frabjous fee notice",
@@ -165,11 +169,12 @@ def test_load_uploads_patches_and_approves(client, tmp_path, category_samples):
     assert approved == [rows[title]["id"] for title in titles]
     assert all(rows[title]["status"] == "approved" for title in titles)
     timetable_detail = client.get(f"/api/admin/documents/{rows[titles[0]]['id']}").json()
-    assert timetable_detail["pages"] == 6
-    assert timetable_detail["issued_on"] == "2026-11-20"
+    assert f"pages 1 to {TIMETABLE_PAGES}" in TIMETABLE_TITLE
+    assert timetable_detail["pages"] == TIMETABLE_PAGES
+    assert timetable_detail["issued_on"] == TIMETABLE_ISSUED_ON.isoformat()
     timetable_text = " ".join(piece["text"] for piece in timetable_detail["pieces"])
-    assert all(f"page {n}," in timetable_text for n in range(1, 7))
-    assert "page 7," not in timetable_text
+    assert all(f"page {n}," in timetable_text for n in range(1, TIMETABLE_PAGES + 1))
+    assert f"page {TIMETABLE_PAGES + 1}," not in timetable_text
     assert {piece["branch"] for piece in timetable_detail["pieces"]} == {"all"}
     reminder = client.get(f"/api/admin/documents/{rows['Frabjous fee reminder']['id']}").json()
     assert {piece["status"] for piece in reminder["pieces"]} == {"approved"}
@@ -186,6 +191,56 @@ def test_load_uploads_patches_and_approves(client, tmp_path, category_samples):
     count = len(client.get("/api/admin/documents").json())
     assert load(client, [decoy, original, revised, lab], timetable) == []
     assert len(client.get("/api/admin/documents").json()) == count
+
+
+def upload(client, document: DemoDocument) -> int:
+    response = client.post(
+        "/api/admin/documents",
+        data={
+            "title": document.title,
+            "issued_on": document.issued_on.isoformat(),
+            "scheme": document.scheme,
+            "semester": document.semester,
+        },
+        files={"file": ("left.pdf", to_pdf(document), "application/pdf")},
+    )
+    assert response.status_code == 201
+    return response.json()["id"]
+
+
+def test_load_finishes_a_document_that_a_failed_run_left_pending(client, category_samples):
+    old = demo(
+        "Borogove fee notice",
+        "Ref: EXAM/2026/021\n\nThe borogove late fee is Rs 300 and must be paid by 5 January "
+        "at the bursar counter with the receipt kept safe.",
+    )
+    new = demo(
+        "Revised borogove fee notice",
+        "Ref: EXAM/2026/022\n\nThe borogove late fee is Rs 350 and must be paid by 9 January "
+        "at the bursar counter with the receipt kept safe.",
+        replaces="Borogove fee notice",
+    )
+    (first,) = load(client, [old], None)
+    left = upload(client, new)
+    count = len(client.get("/api/admin/documents").json())
+
+    assert load(client, [old, new], None) == [left]
+
+    assert len(client.get("/api/admin/documents").json()) == count
+    detail = client.get(f"/api/admin/documents/{left}").json()
+    assert detail["status"] == "approved"
+    assert {piece["branch"] for piece in detail["pieces"]} == {"all"}
+    replaced = client.get(f"/api/admin/documents/{first}").json()["pieces"]
+    assert {piece["status"] for piece in replaced} == {"replaced"}
+
+
+def test_load_skips_a_withdrawn_document(client, category_samples):
+    document = demo("Tove hall notice", "Ref: EXAM/2026/031\n\nThe tove hall opens at 9 am.")
+    (loaded,) = load(client, [document], None)
+    assert client.post(f"/api/admin/documents/{loaded}/withdraw").status_code == 200
+    assert load(client, [document], None) == []
+    rows = [row for row in client.get("/api/admin/documents").json() if row["id"] >= loaded]
+    assert [row["status"] for row in rows] == ["withdrawn"]
 
 
 def test_load_stops_on_a_refused_upload(client):
@@ -229,9 +284,9 @@ def test_score():
         [("nothing", 0.7)],
         [("cricket", 0.47)],
     ]
-    report = score(rows, results)
+    report = score(rows, results, (1, 3, 5))
     assert (report["on_topic"], report["off_topic"]) == (3, 1)
-    assert report["hit_at"] == {1: 0.333, 3: 0.667, 10: 0.667}
+    assert report["hit_at"] == {1: 0.333, 3: 0.667, 5: 0.667}
     assert sorted(report["thresholds"]) == [
         0.4,
         0.45,
@@ -250,8 +305,8 @@ def test_score():
 
 
 def test_score_with_no_rows_of_a_kind():
-    report = score([Row("q", "2022", "5", "CS", "")], [[]])
-    assert report["hit_at"] == {1: 0.0, 3: 0.0, 10: 0.0}
+    report = score([Row("q", "2022", "5", "CS", "")], [[]], (1, 7))
+    assert report["hit_at"] == {1: 0.0, 7: 0.0}
     assert report["thresholds"][0.4] == {"kept": 0.0, "noise": 0.0}
 
 
@@ -269,6 +324,21 @@ def test_check():
     assert check("Rs 750", []) is False
     busy = [("fallback", {"kind": "error", "message": "Busy.", "path": "error"})]
     assert check("NOT_FOUND", busy) is False
+
+
+@pytest.mark.parametrize(
+    ("path", "counts"),
+    [
+        ("new", True),
+        ("fallback", True),
+        ("error", True),
+        ("", True),
+        ("exact", False),
+        ("clarify", False),
+    ],
+)
+def test_every_question_that_may_reach_the_model_counts_as_a_call(path, counts):
+    assert counts_as_call(path) is counts
 
 
 def test_label_fixes_fill_only_missing_labels_from_the_document():

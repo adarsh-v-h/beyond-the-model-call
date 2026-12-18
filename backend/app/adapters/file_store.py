@@ -1,10 +1,6 @@
 from pathlib import Path
 
-
-def check_key(key: str) -> str:
-    if key.startswith("/") or ".." in Path(key).parts:
-        raise ValueError("bad file key")
-    return key
+from app.adapters.ports import check_key
 
 
 class LocalFileStore:

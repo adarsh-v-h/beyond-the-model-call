@@ -46,6 +46,12 @@ def test_find_grid_gives_none_without_a_table():
     assert find_grid(image) is None
 
 
+def test_find_grid_needs_three_rows_and_two_columns():
+    assert find_grid(table_image([50, 200, 350, 500], [50, 120, 190])) is None
+    assert find_grid(table_image([50, 500], [50, 120, 190, 260])) is None
+    assert find_grid(table_image([50, 200, 500], [50, 120, 190, 260])) is not None
+
+
 def test_place_puts_each_box_in_its_cell_and_fills_merged_runs():
     grid = Grid(xs=[0, 100, 200, 300], ys=[0, 50, 100], joined=frozenset({(0, 1)}))
     boxes = [

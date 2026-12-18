@@ -1,13 +1,17 @@
 import re
 from dataclasses import dataclass
 
+from app.audience import ALL
+
 DATE = re.compile(r"\d{2}-\d{2}-\d{4}")
-SCHEME = re.compile(r"\b(2021|2022|2025)\b")
 ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8}
-ROMAN_WORD = re.compile(r"\b(VIII|VII|VI|V|IV|III|II|I)\b")
+ROMAN_WORD = re.compile(rf"\b({'|'.join(sorted(ROMAN, key=len, reverse=True))})\b")
 LONE_STAR = re.compile(r"(?<!\*)\*(?!\*)")
 SENTENCE_END = re.compile(r"(?<=[.?!]) ")
 TIMETABLE_CATEGORY = "Timetable and hall ticket"
+MAX_PIECE_WORDS = 300
+SHORT_SPELLING_LEN = 3
+HEADING_MAX_WORDS = 8
 
 
 @dataclass
@@ -32,7 +36,11 @@ def _paragraphs(text: str) -> list[list[str]]:
 
 
 def _is_heading(lines: list[str]) -> bool:
-    return len(lines) == 1 and len(lines[0].split()) <= 8 and not lines[0].endswith((".", ":", ","))
+    return (
+        len(lines) == 1
+        and len(lines[0].split()) <= HEADING_MAX_WORDS
+        and not lines[0].endswith((".", ":", ","))
+    )
 
 
 def _starts_section(lines: list[str], i: int) -> bool:
@@ -69,7 +77,7 @@ def _cut(paragraph: str, max_words: int) -> list[str]:
     return _pack(sentences, max_words, " ")
 
 
-def split_text(title: str, text: str, max_words: int = 300) -> list[str]:
+def split_text(title: str, text: str, max_words: int = MAX_PIECE_WORDS) -> list[str]:
     sections: list[tuple[str | None, list[str]]] = [(None, [])]
     for lines in _paragraphs(text):
         if _is_heading(lines):
@@ -103,8 +111,14 @@ def _semester(header: str) -> str | None:
     return str(ROMAN[found.pop()]) if len(found) == 1 else None
 
 
-def _line(date: str, items: list[str], subjects: dict[str, str]) -> str:
-    named = [f"{item} {subjects[item]}" if subjects.get(item) else item for item in items]
+def _scheme(header: str, schemes: list[str]) -> str | None:
+    pattern = "|".join(re.escape(scheme) for scheme in schemes)
+    match = re.search(rf"\b({pattern})\b", header)
+    return match.group(1) if match else None
+
+
+def _line(date: str, items: list[str], names: dict[str, str]) -> str:
+    named = [f"{item} {names[item]}" if names.get(item) else item for item in items]
     return f"{date}: {'; '.join(named)}"
 
 
@@ -113,7 +127,8 @@ def table_pieces(
     rows: list[list[str]],
     page_no: int,
     branches: list[str],
-    subjects: dict[str, str],
+    subjects: dict[tuple[str, str], str],
+    schemes: list[str],
 ) -> list[PieceDraft]:
     first = next((i for i, row in enumerate(rows) if DATE.search(row[0])), None)
     if first is None:
@@ -123,16 +138,16 @@ def table_pieces(
     pieces = []
     for col in range(1, len(rows[0])):
         header = " ".join(row[col] for row in rows[: max(first - 1, 0)])
-        scheme_match = SCHEME.search(header)
-        scheme = scheme_match.group(1) if scheme_match else None
+        scheme = _scheme(header, schemes)
+        names = {code: name for (key, code), name in subjects.items() if key == scheme}
         semester = _semester(header)
         dated = [(row[0], _items(row[col])) for row in data]
         dated = [(date, items) for date, items in dated if items]
         if not dated:
             continue
         shared = any("**" in item for _, items in dated for item in items)
-        for branch in branches if shared else ["all"]:
-            label = "all branches" if branch == "all" else branch
+        for branch in branches if shared else [ALL]:
+            label = "all branches" if branch == ALL else branch
             lines = [
                 title,
                 f"B.E. {scheme or 'unknown'} scheme, semester {semester or 'unknown'}, "
@@ -140,7 +155,7 @@ def table_pieces(
             ]
             for date, items in dated:
                 codes = [item.replace("**", branch) for item in items] if shared else items
-                lines.append(_line(date, codes, subjects))
+                lines.append(_line(date, codes, names))
             pieces.append(
                 PieceDraft("\n".join(lines), page_no, scheme, semester, branch, TIMETABLE_CATEGORY)
             )
@@ -151,7 +166,7 @@ def suggest_branch(text: str, spellings: dict[str, list[str]]) -> str | None:
     found = set()
     for code, words in spellings.items():
         for word in words:
-            if len(word) <= 3:
+            if len(word) <= SHORT_SPELLING_LEN:
                 match = re.search(rf"\b{re.escape(word.upper())}\b", text)
             else:
                 match = re.search(rf"\b{re.escape(word)}\b", text, re.IGNORECASE)

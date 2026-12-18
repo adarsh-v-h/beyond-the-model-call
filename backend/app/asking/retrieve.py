@@ -4,11 +4,11 @@ from datetime import date
 import numpy as np
 from psycopg import Connection
 
-from app.audience import Audience
+from app.audience import ALL, Audience
 
 FITS = (
-    "{p}.scheme in ('all', %(scheme)s) and {p}.semester in ('all', %(semester)s) "
-    "and {p}.branch in ('all', %(branch)s)"
+    "{p}.scheme in (%(all)s, %(scheme)s) and {p}.semester in (%(all)s, %(semester)s) "
+    "and {p}.branch in (%(all)s, %(branch)s)"
 )
 
 
@@ -28,7 +28,12 @@ def fits(alias: str) -> str:
 
 
 def audience_params(student: Audience) -> dict:
-    return {"scheme": student.scheme, "semester": student.semester, "branch": student.branch}
+    return {
+        "all": ALL,
+        "scheme": student.scheme,
+        "semester": student.semester,
+        "branch": student.branch,
+    }
 
 
 def search(
