@@ -2,10 +2,12 @@
 
 Answers exam questions from approved documents only, and says so when they do not hold the answer. A college project, not an official exam service.
 
-Status: design and setup are done. The app is not built yet.
+Status: the app is built in stacked pull requests. The landing page and the student chat page are the first part.
 
 - Design: `docs/design.md`
 - Why each tool: `docs/stack-research.md`
+- Frontend: `docs/frontend.md`
+- Design system: `docs/design-system.md`
 - Look: open `mockup/landing.html` in a browser
 
 ## Setup
@@ -20,5 +22,7 @@ uv pip sync --require-hashes requirements.txt requirements-dev.txt
 cd ../frontend
 npm ci
 ```
+
+Start the frontend with `cd frontend && npm run dev`.
 
 Create the two databases named in `.env`, with the user from `.env` as owner, and run `create extension vector` in each as a superuser.

@@ -2,7 +2,7 @@
 
 Updated 18 December 2026. This file is the one place for the design. The reasons for each tool are in `stack-research.md`.
 
-The chatbot is not built yet. `mockup/` shows the look of the landing page and the chat page, with made-up answers.
+The chatbot is being built in stacked pull requests. `mockup/` shows the look of the landing page and the chat page, with made-up answers.
 
 ## 1. What it is
 
