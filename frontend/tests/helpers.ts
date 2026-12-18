@@ -9,7 +9,7 @@ export const OPTIONS = {
   ],
 };
 
-export function sseBody(chunks: string[]): ReadableStream<Uint8Array> {
+function sseBody(chunks: string[]): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   return new ReadableStream({
     start(controller) {
@@ -49,7 +49,7 @@ export function stream(chunks: string[]): Response {
   return new Response(sseBody(chunks), { headers: { "Content-Type": "text/event-stream" } });
 }
 
-export type Route = (url: string, init?: RequestInit) => Response | Promise<Response>;
+type Route = (url: string, init?: RequestInit) => Response | Promise<Response>;
 
 export function mockFetch(askResponses: Array<() => Response>, extra?: Route) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
