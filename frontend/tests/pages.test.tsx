@@ -56,7 +56,8 @@ describe("landing", () => {
     expect(screen.getByText("College project. Not an official exam service.")).toBeTruthy();
     expect(screen.getByText("Sample")).toBeTruthy();
     expect(screen.getByText("Your branch comes first.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Admin" }).getAttribute("href")).toBe("/admin");
+    const footer = screen.getByRole("contentinfo");
+    expect(within(footer).getByRole("link", { name: "Admin" }).getAttribute("href")).toBe("/admin");
   });
 
   it("shows a not found page for unknown paths", () => {
@@ -108,12 +109,13 @@ describe("chat profile", () => {
     expect(screen.queryByText(/Pick your scheme/)).toBeNull();
     await userEvent.selectOptions(select("Scheme"), "2022");
     await userEvent.selectOptions(select("Semester"), "5");
+    expect(screen.getByText("Answers depend on scheme, semester and branch.")).toBeTruthy();
     await userEvent.selectOptions(select("Branch"), "CS");
     expect(screen.queryByText("Answers depend on scheme, semester and branch.")).toBeNull();
   });
 
   it("folds the profile into one line after the first question and opens it on Change", async () => {
-    const fetchMock = mockFetch([ANSWER, ANSWER, ANSWER]);
+    const fetchMock = mockFetch([ANSWER, ANSWER, ANSWER, ANSWER]);
     setProfile();
     renderAt("/demo");
     await screen.findByRole("option", { name: "Computer Science and Engineering" });
@@ -135,6 +137,8 @@ describe("chat profile", () => {
     expect(select("Scheme").value).toBe("2022");
     expect(document.activeElement).toBe(select("Scheme"));
     await userEvent.selectOptions(select("Branch"), "EC");
+    expect(select("Scheme")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
     await userEvent.type(screen.getByLabelText("Your question"), "And for EC?");
     await userEvent.click(screen.getByRole("button", { name: /send/i }));
     await waitFor(() => expect(within(log).getAllByText("Rs 500").length).toBe(3));
@@ -142,6 +146,11 @@ describe("chat profile", () => {
     expect(screen.queryByLabelText("Scheme")).toBeNull();
     expect(screen.getByText("2022 · Semester 5 · EC")).toBeTruthy();
     expect(askBody(fetchMock, 2).branch).toBe("EC");
+
+    await userEvent.type(screen.getByLabelText("Your question"), "And the revaluation fee?");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await waitFor(() => expect(within(log).getAllByText("Rs 500").length).toBe(4));
+    expect(within(log).getAllByText("Scheme 2022, semester 5, EC").length).toBe(1);
   });
 
   it("does nothing for a blank question", async () => {
@@ -212,6 +221,7 @@ describe("chat answers", () => {
     await userEvent.type(screen.getByLabelText("Your question"), "What is the late fee?");
     await userEvent.click(screen.getByRole("button", { name: /send/i }));
     const report = await screen.findByRole("button", { name: "Wrong answer?" });
+    expect(screen.getByText("Wrong answer?")).toBeTruthy();
     await userEvent.click(report);
     await screen.findByText("Reported");
     expect(screen.queryByRole("button", { name: "Wrong answer?" })).toBeNull();
