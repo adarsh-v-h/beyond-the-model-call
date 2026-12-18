@@ -7,6 +7,8 @@ from app.asking.retrieve import Hit
 from app.audience import Audience
 
 NOT_FOUND = "NOT_FOUND"
+SOURCE_LINE = re.compile(r"source:", re.IGNORECASE)
+SOURCE_END = re.compile(r"\ssource:(?:and|[^a-z])*$", re.IGNORECASE)
 SYSTEM = """You answer exam questions from B.E. students using only the numbered pieces below.
 Today's date is {today}. The student is in scheme {scheme}, semester {semester}, branch {branch}.
 Answer in plain, short English.
@@ -55,9 +57,12 @@ def parse_reply(text: str, count: int) -> Reply:
     lines = stripped.splitlines()
     for index in range(len(lines) - 1, -1, -1):
         line = lines[index].strip()
-        if line.lower().startswith("source:"):
-            answer = "\n".join(lines[:index]).strip()
-            numbers = dict.fromkeys(int(n) for n in re.findall(r"\d+", line))
+        match = SOURCE_LINE.match(line)
+        if match is None and index == len(lines) - 1:
+            match = SOURCE_END.search(line)
+        if match is not None:
+            answer = "\n".join([*lines[:index], line[: match.start()]]).strip()
+            numbers = dict.fromkeys(int(n) for n in re.findall(r"\d+", line[match.start() :]))
             sources = [n for n in numbers if 1 <= n <= count]
             return Reply("answer" if sources else "bad", answer, sources)
     return Reply("bad", stripped, [])
