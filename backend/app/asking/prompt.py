@@ -2,6 +2,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 from html import escape
+from os.path import commonprefix
 
 from app.asking.retrieve import Hit
 from app.audience import Audience
@@ -9,6 +10,11 @@ from app.audience import Audience
 NOT_FOUND = "NOT_FOUND"
 SOURCE_LINE = re.compile(r"source:", re.IGNORECASE)
 SOURCE_END = re.compile(r"\ssource:(?:and|[^a-z])*$", re.IGNORECASE)
+SOURCE_START = re.compile(
+    r"^source:.*$|(?:^|\s)(?:source:(?:and|[^a-z])*(?:an?)?|source|sourc|sour|sou|so|s)$",
+    re.IGNORECASE,
+)
+HOLD_CHARACTERS = 12
 SYSTEM = """You answer exam questions from B.E. students using only the numbered pieces below.
 Today's date is {today}. The student is in scheme {scheme}, semester {semester}, branch {branch}.
 Answer in plain, short English.
@@ -34,7 +40,7 @@ def _piece(number: int, hit: Hit) -> str:
     return (
         f'<piece n="{number}" scheme="{escape(hit.audience.scheme)}" '
         f'semester="{escape(hit.audience.semester)}" branch="{escape(hit.audience.branch)}" '
-        f'title="{escape(hit.title)}" issued="{issued}">{hit.text}</piece>'
+        f'title="{escape(hit.title)}" issued="{issued}">{escape(hit.text, quote=False)}</piece>'
     )
 
 
@@ -48,6 +54,21 @@ def build_prompt(question: str, hits: list[Hit], student: Audience, today: date)
     )
     pieces = "\n".join(_piece(number, hit) for number, hit in enumerate(hits, start=1))
     return system, f"{pieces}\n\nQuestion: {question}"
+
+
+def sendable(text: str) -> str:
+    head = text.strip()
+    if len(text) < HOLD_CHARACTERS or head.startswith(NOT_FOUND) or NOT_FOUND.startswith(head):
+        return ""
+    known = commonprefix([head, "\n".join(head.splitlines())])
+    *closed, last = known.split("\n")
+    for index, line in enumerate(closed):
+        if SOURCE_LINE.match(line.strip()):
+            return "\n".join(closed[:index]).rstrip()
+    if last[:1].isspace():
+        return "\n".join(closed).rstrip()
+    match = SOURCE_START.search(last)
+    return "\n".join([*closed, last[: match.start()] if match else last]).rstrip()
 
 
 def parse_reply(text: str, count: int) -> Reply:

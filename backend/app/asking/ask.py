@@ -9,14 +9,13 @@ from app.asking.cache import AnswerCache, CachedAnswer, load, pick, usable
 from app.asking.clean import clean
 from app.asking.events import Event, Outcome, Path, answered, fallback, token
 from app.asking.flight import SingleFlight
-from app.asking.prompt import NOT_FOUND, build_prompt, parse_reply
+from app.asking.prompt import build_prompt, parse_reply, sendable
 from app.asking.retrieve import audience_params, fits, search
 from app.asking.screen import screen
 from app.asking.store import Asked, Store, Trace
 from app.audience import Audience, within
 from app.config import INDIA, Config
 
-HOLD_CHARACTERS = 12
 NO_DOCUMENTS = fallback(
     "no_documents",
     "There are no documents for your semester yet. Please ask the exam section.",
@@ -40,15 +39,6 @@ def _source(title: str, issued_on: date | None, page_no: int | None) -> dict:
 
 def _from_memory(answer: CachedAnswer, path: Path) -> Outcome:
     return answered(answer.id, answer.text, [_source(**source) for source in answer.sources], path)
-
-
-def _ready(text: str) -> bool:
-    head = text.strip()
-    return (
-        len(text) >= HOLD_CHARACTERS
-        and not head.startswith(NOT_FOUND)
-        and not NOT_FOUND.startswith(head)
-    )
 
 
 class Asker:
@@ -146,21 +136,22 @@ class Asker:
         today = self._parts.clock.now().astimezone(INDIA).date()
         system, user = build_prompt(asked.question, asked.sent, asked.student, today)
         text = ""
-        streaming = False
+        shown = 0
         try:
             for piece in self._parts.answer_model.stream(system, user, calls):
                 text += piece
-                if streaming:
-                    yield token(piece)
-                elif _ready(text):
-                    streaming = True
-                    yield token(text)
+                safe = sendable(text)
+                if len(safe) > shown:
+                    yield token(safe[shown:])
+                    shown = len(safe)
         except ModelError:
             return BUSY
         reply = parse_reply(text, len(asked.sent))
         if reply.kind == "not_found":
             self._store.unanswered(asked.question, asked.student)
             return NOT_IN_DOCUMENTS
+        if len(reply.answer) > shown:
+            yield token(reply.answer[shown:])
         if reply.kind == "bad":
             return answered(None, reply.answer, [], Path.NEW)
         cited = sorted(
