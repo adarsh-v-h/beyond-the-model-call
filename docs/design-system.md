@@ -70,7 +70,7 @@ Ideas are taken as patterns. No logo, font, image or product name of Apple or No
 | `.stack` | Even vertical gaps between children. Set `--stack-gap` to change the gap. |
 | `.nav`, `.nav-inner` | The sticky top bar. Put `.page` and `.nav-inner` on the inner element. |
 | `.nav-links`, `.nav-link` | Links in the bar (admin sections). Mark the open one with `aria-current="page"`. |
-| `.tiles` | The six-column grid of the landing page. A child takes one of two equal columns; `.tile-wide` takes the full row. One column under 44rem. |
+| `.tiles` | The two-column grid of the landing page. A child takes one column; `.tile-wide` takes the full row. One column under 44rem. |
 | `.split` | Two equal columns that fall to one when narrow. Use for the scanned page beside its text pieces. Add `.split-sticky` to the side that should stay in view. |
 | `.frame` | A hairline frame around the scanned page image. |
 
