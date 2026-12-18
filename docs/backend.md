@@ -63,7 +63,7 @@ This is the part that decides which students see which answer; design sections 8
 
 - `audience.py`: `Audience`, `within`, `narrower` and `narrowness` (how many of the three fields are not `all`).
 - `documents/review.py`: editing a pending piece, and the pieces of a document with their matches.
-- `documents/approve.py`: `approve` and `withdraw`.
+- `documents/approve.py`: `approve`, `withdraw` and `restore`.
 - `documents/errors.py`: `DocumentError` and its `Problem`, raised by the two files above.
 - `api/admin.py`: the admin routes. They read the request, call the functions above, commit, and turn errors into HTTP statuses.
 - `api/audience.py`: `check_audience`, the one check of scheme, semester and branch.
@@ -83,7 +83,7 @@ An audience is a scheme, a semester and a branch; each is a real value (`2022`, 
 
 `POST /api/admin/documents/{id}/approve` takes exactly one action for every pending piece. All checks run first; if one fails, nothing changes.
 
-- **Skip**: the piece is withdrawn and never used.
+- **Skip**: the piece is withdrawn and not used. It comes back for review only if the whole document is withdrawn and restored.
 - **Add**: the piece is approved as a new fact.
 - **Replace**: the piece takes the place of an approved piece of another document (the target). Its audience must be the same as the target's or narrower.
   - Same audience: the target is marked replaced, and every answer built from the target becomes invalid. The new piece also takes over what the target hid: the target's `chunk_overrides` and `answer_blocks` rows are copied to it. Example: B (for CS) hides A (for everyone), then C, also for CS, replaces B. C hides A from CS too.
@@ -105,11 +105,21 @@ The call returns the ids of the answers made invalid and the answers that got a 
 
 `POST /api/admin/documents/{id}/withdraw` takes back an approved document. The document and its approved pieces become withdrawn, every answer built from them becomes invalid, and their `chunk_overrides` rows are deleted, so the wider piece they hid reaches everyone again. Blocks stay, but a block counts only while its piece is approved. `withdraw` returns the answers made invalid and, as `blocked`, every answer that has a block for a piece it withdrew. The route makes memory forget both, so a shared answer reaches the narrower audience again at once.
 
-There is no undo. A piece that was replaced stays `replaced` when its replacement is withdrawn: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. In the example above, withdrawing C leaves B replaced, so CS students see A again.
+Correcting or replacing has no undo. A piece that was replaced stays `replaced` when its replacement is withdrawn: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. In the example above, withdrawing C leaves B replaced, so CS students see A again.
+
+### Restoring
+
+`POST /api/admin/documents/{id}/restore` puts a withdrawn document back into review. The document and its withdrawn pieces become pending, also the pieces that were skipped at approval. The reply is `{"pieces": <number back in review>}`.
+
+- Nothing reaches a student until the admin approves the document again, with the usual checks and actions.
+- A replaced piece stays `replaced`. A document whose pieces are all replaced has nothing to bring back: the call is refused and the document stays withdrawn.
+- Each piece keeps its text. A piece approved with Update keeps the merged text, and the admin sees it in the review.
+- The `answer_blocks` rows of the pieces that came back are deleted, because the new approval may use other labels or actions and makes its own blocks.
+- Answers that became invalid stay invalid. No answer changes, so memory has nothing to forget.
 
 ### Errors
 
-`approve` and `withdraw` each work inside one transaction. They and `edit_piece` never commit; the route commits. A refusal raises `DocumentError(problem, detail)` before anything changes. The code in `documents/` knows no HTTP status: `PROBLEM_STATUS` in `api/admin.py` is the one place that maps a problem to a status, and the body is `{"detail": detail}`.
+`approve`, `withdraw` and `restore` each work inside one transaction. They and `edit_piece` never commit; the route commits. A refusal raises `DocumentError(problem, detail)` and changes nothing. The code in `documents/` knows no HTTP status: `PROBLEM_STATUS` in `api/admin.py` is the one place that maps a problem to a status, and the body is `{"detail": detail}`.
 
 | Problem | Status | Example |
 |---|---|---|
@@ -189,6 +199,7 @@ Only one model call runs at a time for the same student audience and cleaned wor
 
 - `POST /api/answers/{id}/report` with `{"session_id"}` counts one report per session. At `report_limit` reports the answer becomes invalid and leaves memory.
 - `GET /api/admin/unanswered` lists the questions with no answer, most asked first.
+- `DELETE /api/admin/unanswered/{id}` removes one of them: 204 with no body, or 404 `question not found`. If a student asks it again and there is still no answer, it comes back with a count of 1.
 - `GET /api/admin/answers` lists all answers, newest first; with `?reported=true` only reported ones, most reported first.
 - `PATCH /api/admin/answers/{id}` takes `answer_text` or `is_valid`; both together are a 422 and change nothing. New text makes the answer manual and valid. New text or `is_valid` true deletes its reports. The answer leaves memory.
 
