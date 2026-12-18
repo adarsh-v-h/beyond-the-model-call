@@ -24,7 +24,7 @@ const MISSING: Record<ProfileKey, string> = {
   branch: "Pick a branch",
 };
 
-const EMPTY_OPTIONS: Options = { schemes: [], semesters: [], branches: [] };
+const EMPTY_OPTIONS: Options = { schemes: [], semesters: [], branches: [], categories: [] };
 
 function applyEvent(answer: Answer, event: AskEvent): Answer {
   if (event.type === "token") {

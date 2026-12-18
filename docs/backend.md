@@ -9,7 +9,7 @@ All code is in `backend/app/`. It is sync Python.
 - `adapters/clock.py`, `embedder.py`, `answer_model.py`, `pdf_reader.py`, `scan_reader.py`, `file_store.py`: the real parts. The embedder and the scan reader load their models on first use. The answer model tries the fallback model once if the main one fails before any text came out. The PDF reader is local and fast, so tests use the real one; it also takes a PNG or JPEG upload as one page.
 - `adapters/fakes.py`: the fake parts for tests. Fakes live only here.
 - `parts.py`: `build_parts(settings, fake)` is the one place that picks real or fake parts.
-- `main.py` and `api/`: `create_app` wires parts, pool and config into the web app. `build()` is the real start-up used by uvicorn. Routes so far: `GET /api/health`, `GET /api/options`, `POST /api/ask`, `POST /api/answers/{id}/report` and the admin routes in `api/admin.py`. `build()` also fills the vectors of the category sample questions once, after the migrations.
+- `main.py` and `api/`: `create_app` wires parts, pool and config into the web app. `build()` is the real start-up used by uvicorn. Routes so far: `GET /api/health`, `GET /api/options` (schemes, semesters, branches and the category names), `POST /api/ask`, `POST /api/answers/{id}/report` and the admin routes in `api/admin.py`. `build()` also fills the vectors of the category sample questions once, after the migrations.
 
 ## Reading documents
 
