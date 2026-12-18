@@ -201,3 +201,15 @@ html:has(.approve-bar) {
     object-fit: contain;
   }
 }
+
+@media (width < 30rem) {
+  .match-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .match-similar {
+    text-align: end;
+  }
+}
