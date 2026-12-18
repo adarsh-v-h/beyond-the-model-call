@@ -221,7 +221,7 @@ def test_a_short_line_ending_with_punctuation_is_not_a_heading():
         "Read it twice.",
     ]:
         text = f"Bring the hall ticket.\n{line}\nThe exam section checks it at the door."
-        assert len(split_text("Notice", text)) == 1, line
+        assert split_text("Notice", text) == ["Notice\n\n" + text.replace("\n", " ")], line
 
 
 def test_a_line_of_nine_words_is_not_a_heading():
@@ -229,7 +229,7 @@ def test_a_line_of_nine_words_is_not_a_heading():
         "Bring the hall ticket.\nThis line has exactly nine words in it today\n"
         "The exam section checks it at the door."
     )
-    assert len(split_text("Notice", text)) == 1
+    assert split_text("Notice", text) == ["Notice\n\n" + text.replace("\n", " ")]
 
 
 def test_a_line_of_eight_words_after_a_question_mark_is_a_heading():
