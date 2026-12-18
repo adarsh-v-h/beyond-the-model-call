@@ -69,10 +69,6 @@
   padding-block: var(--space-5) var(--space-6);
 }
 
-.chat-intro h1 {
-  font-size: var(--text-2xl);
-}
-
 .msg-actions {
   display: flex;
   align-items: center;
