@@ -235,14 +235,13 @@ Links: [bge-small](https://huggingface.co/BAAI/bge-small-en-v1.5), [NVIDIA key](
 
 ## 14. Test set and thresholds
 
-All thresholds live in `config.yaml` and come from tests, not guesses: `similar_question_min`, `router_min`, `router_margin`, `retrieve_min`, `dedupe_max`.
+All thresholds live in `config.yaml` and come from tests, not guesses: `similar_question_min`, `retrieve_min`, `dedupe_max`.
 
 | File | Holds | Sets |
 |---|---|---|
 | `eval/retrieval.csv` | 50 questions with the piece that should be found | `retrieve_min` |
-| `eval/router.csv` | 30 questions with the right category | `router_min`, `router_margin` |
-| `eval/branch_labels.csv` | About 30 real pieces with the right branch | Which branch labeller to use |
 | `eval/audience.csv` | Same question from different branches, before and after a branch document is added | `similar_question_min` |
+| `eval/answers.csv` | 40 questions with the fact the answer must hold, or `NOT_FOUND`; run against the real model | Whether the answers are right |
 
 One script prints the results at each threshold. Run it again after any model change.
 
@@ -277,7 +276,7 @@ One script prints the results at each threshold. Run it again after any model ch
 | Fee tables and timetables lose their headings when split | Repeat the document title, section heading and table header row at the top of every chunk. Count tokens with the model's tokenizer, not words, and keep under 512. |
 | Model changes later | Add `embedding_model` to `chunks` and `question_variants`. The app refuses to start if the model in the database differs from the config. Re-embed everything in one job, then switch. |
 | Typos, abbreviations, local words: reval, sem, hall tkt, IA, CIE, SEE, arrear | One `clean()` function used everywhere (questions, saved phrasings, chunks, category samples): Unicode NFKC, lowercase, collapse spaces, expand words from `glossary.json`. Add real typos (revalution, hallticket) and your college's own words. |
-| Scores are bunched: bge-small gives high cosine even for unrelated text | Do not guess thresholds. Normalise vectors, use cosine, and keep separate thresholds in config (similar question, router, retrieval). Set them from the test set (section 14). |
+| Scores are bunched: bge-small gives high cosine even for unrelated text | Do not guess thresholds. Normalise vectors, use cosine, and keep separate thresholds in config (similar question, retrieval). Set them from the test set (section 14). |
 | Model loading blocks the server or fails offline | Load at startup, pin the model revision, download once and then set `HF_HUB_OFFLINE=1`. Run embedding in a thread pool. Warm up with one dummy question. Not ready until loaded. |
 
 ### Cache
@@ -303,21 +302,21 @@ One script prints the results at each threshold. Run it again after any model ch
 
 | Edge case | Fix |
 |---|---|
-| Two categories fit: revaluation fee (Revaluation or Registration and fees), supplementary fee | Compare the best two categories. If the gap is under `router_margin`, search both. |
-| Averaging sample questions hides the best match | Score each category by its single best sample (max), not the average. |
+| Two categories fit: revaluation fee (Revaluation or Registration and fees), supplementary fee | The search covers all categories at once, so both are found. |
+| Averaging sample questions hides the best match | The search covers all categories at once; the category only labels a piece and is never used to filter. |
 | Only 5 to 7 sample questions per category | Write 15 to 20 per category from real student questions, including short ones. Add reviewer-approved phrasings later, never unreviewed ones. |
-| Router is confident but wrong | The second pass is triggered by retrieval too: if the best chunk is below `retrieve_min`, search all categories once. Log the router's suggestion and the final category for tuning. |
-| Off-topic or small talk: cricket, "who are you" | Best category score below `router_min` and best chunk below `retrieve_min`: fallback with no LLM call. Greetings use the canned reply. |
+| A wrong category guess hides the right chunk | The search covers all categories at once, so a wrong category label never hides a chunk. |
+| Off-topic or small talk: cricket, "who are you" | Best chunk below `retrieve_min`: fallback with no LLM call. Greetings use the canned reply. |
 | "What is my result?", "Am I eligible?" | The bot has no student data. Route to the topic, retrieve the rule or the steps to check, and tell the model to explain how to check and never guess the outcome. |
 | Categories change later | Store `categories` and `category_samples` in tables, not in code. Adding a category only embeds its samples; old chunk labels do not change. |
-| Scheme, semester or branch missing | The router never guesses the profile. Nothing is sent without all three dropdown values. |
+| Scheme, semester or branch missing | The search never guesses the profile. Nothing is sent without all three dropdown values. |
 | Extra latency | Reuse the question vector already made for the cache. Keep the category sample vectors in memory, computed at startup. |
 
 ### Retriever
 
 | Edge case | Fix |
 |---|---|
-| A hard category filter hides the right chunk | Pass 1 filters by category. If router confidence is low or the best chunk is below `retrieve_min`, run pass 2 without the category filter, once. |
+| A hard category filter hides the right chunk | There is no category filter: the search covers all categories at once. |
 | A narrower chunk and a wider chunk both match | `chunk_overrides(old_chunk_id, new_chunk_id)`. Retrieval skips the wider chunk for students in the audience of the new chunk. Other students still see it. |
 | An old circular is uploaded after a newer one | Priority uses `documents.issued_on` (entered by the reviewer), not `uploaded_at`. Warn the reviewer when the new document is older than a matching approved chunk. |
 | Unapproved text is searched | Every query, including the similar-question check, has `status = 'approved'`. Pending, replaced and withdrawn are never searched. |

@@ -1,0 +1,99 @@
+import argparse
+import csv
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from app.asking.retrieve import search
+from app.audience import Audience
+from app.db import open_pool
+from app.parts import build_parts
+from app.settings import Settings
+
+THRESHOLDS = [round(0.40 + 0.05 * step, 2) for step in range(9)]
+RANKS = (1, 3, 10)
+KEEP_TARGET = 0.95
+
+
+@dataclass(frozen=True)
+class Row:
+    question: str
+    scheme: str
+    semester: str
+    branch: str
+    expected: str
+
+
+def read_rows(path: Path) -> list[Row]:
+    with path.open(encoding="utf-8", newline="") as file:
+        return [Row(**record) for record in csv.DictReader(file)]
+
+
+def _flat(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip().lower()
+
+
+def _share(count: int, total: int) -> float:
+    return round(count / total, 3) if total else 0.0
+
+
+def _found_rank(row: Row, ranked: list[tuple[str, float]]) -> int | None:
+    needle = _flat(row.expected)
+    return next((k for k, (text, _) in enumerate(ranked, start=1) if needle in _flat(text)), None)
+
+
+def score(rows: list[Row], results: list[list[tuple[str, float]]]) -> dict:
+    on = [(row, ranked) for row, ranked in zip(rows, results, strict=True) if row.expected]
+    off = [ranked for row, ranked in zip(rows, results, strict=True) if not row.expected]
+    ranks = [_found_rank(row, ranked) for row, ranked in on]
+    found_scores = [
+        ranked[rank - 1][1] if rank else None for (_, ranked), rank in zip(on, ranks, strict=True)
+    ]
+    best_off = [ranked[0][1] for ranked in off if ranked]
+    return {
+        "on_topic": len(on),
+        "off_topic": len(off),
+        "hit_at": {
+            k: _share(sum(rank is not None and rank <= k for rank in ranks), len(on)) for k in RANKS
+        },
+        "thresholds": {
+            t: {
+                "kept": _share(sum(s is not None and s >= t for s in found_scores), len(on)),
+                "noise": _share(sum(s >= t for s in best_off), len(off)),
+            }
+            for t in THRESHOLDS
+        },
+    }
+
+
+def suggest(report: dict) -> float | None:
+    kept = [t for t, share in report["thresholds"].items() if share["kept"] >= KEEP_TARGET]
+    return max(kept) if kept else None
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Score retrieval and suggest retrieve_min.")
+    parser.add_argument("--file", type=Path, default=Path("../eval/retrieval.csv"))
+    args = parser.parse_args()
+    rows = read_rows(args.file)
+    settings = Settings()
+    embedder = build_parts(settings, fake=False).embedder
+    results = []
+    with open_pool(settings, settings.db_name) as pool, pool.connection() as conn:
+        for row in rows:
+            vector = embedder.embed_query(row.question)
+            student = Audience(row.scheme, row.semester, row.branch)
+            hits = search(conn, vector, student, embedder.model_name, 10)
+            results.append([(hit.text, hit.score) for hit in hits])
+    report = score(rows, results)
+    print(f"on-topic rows {report['on_topic']}, off-topic rows {report['off_topic']}")
+    for k, share in report["hit_at"].items():
+        print(f"found in top {k}: {share:.3f}")
+    print("threshold  kept   noise")
+    for t, share in report["thresholds"].items():
+        print(f"{t:.2f}       {share['kept']:.3f}  {share['noise']:.3f}")
+    print(f"suggested retrieve_min: {suggest(report)}")
+
+
+if __name__ == "__main__":
+    main()
