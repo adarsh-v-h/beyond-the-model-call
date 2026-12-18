@@ -6,16 +6,16 @@ The app is React, Vite and TypeScript in `frontend/`. The look comes from `docs/
 
 | Route | File | What it is |
 |---|---|---|
-| `/` | `src/pages/Landing.tsx` | Hero, the three sample tiles, footer. Matches `mockup/landing.html`. |
+| `/` | `src/pages/Landing.tsx` | A two-column hero (text and the sample answer), two tiles, and a footer with the "Admin" link. Matches `mockup/landing.html`. |
 | `/demo` | `src/pages/Chat.tsx` | Profile selects, sample questions, the conversation and the question form. |
 | `/admin` | `src/pages/admin/Documents.tsx` | Upload form with its own field checks, and the table of uploaded documents. |
 | `/admin/documents/:id` | `src/pages/admin/Review.tsx` | The scanned page beside one card per piece. Edit labels, pick an action, approve; or withdraw an approved document after a confirm step. |
 | `/admin/questions` | `src/pages/admin/Questions.tsx` | Reported answers (edit, mark correct, hide) and the table of unanswered questions. |
-| anything else | `src/pages/NotFound.tsx` | "Page not found" and a link home. No nav. |
+| anything else | `src/pages/NotFound.tsx` | The shared nav, "Page not found" and a link home. |
 
 Routes are set in `src/App.tsx`. The admin pages share the `Nav` with a Documents and a Questions link (`AdminPage` in `src/components/admin/shared.tsx`). Their extra styles are in `src/styles/admin.css`, with tokens only.
 
-Shared pieces in `src/components/`: `Nav` (brand and the links a page gives it), `ProfileFields` (the three selects and their errors), `Turn` (one question, its answer, the source line and the report button). Admin pieces are in `src/components/admin/`: `PieceCard` (one piece to review, with its draft changes and its action) and `AnswerCard` (one reported answer).
+Shared pieces in `src/components/`: `Nav` (brand and the links a page gives it), `ProfileFields` (the three selects and their errors), `ProfileLine` (the folded profile and its "Change" button, shown after the first question), `Turn` (one question, its answer, the source line and the report button). Admin pieces are in `src/components/admin/`: `PieceCard` (one piece to review, with its draft changes and its action) and `AnswerCard` (one reported answer).
 
 ## Admin review rules
 
@@ -35,7 +35,7 @@ Unsaved edits and the chosen action of each piece live in the review page, so th
 
 `ask` posts the question and reads the response body with a stream reader and one `TextDecoder` in streaming mode, so a character split across two reads stays whole. The text is cut into server-sent event blocks at each blank line. A block with no `data:` line (the keep-alive `: ping`) is skipped. Every other block becomes `{type: <event name>, ...<data JSON>}` and goes to `onEvent` as soon as the block is complete. Text after the last blank line waits for the next read.
 
-The chat page shows `token` text as it arrives, with the red caret. `done` replaces the text with the final answer and adds the source line. `fallback` shows the fallback box. A failed request, or a stream that ends with neither, shows "Something went wrong. Please try again."
+The chat page shows `token` text as it arrives, with the red caret. `done` replaces the text with the final answer and adds the source line. `fallback` shows the fallback box, neutral unless its `kind` is `error`. A failed request, or a stream that ends with neither, shows "Something went wrong. Try again." in the red form of the box.
 
 ## Run the dev server
 

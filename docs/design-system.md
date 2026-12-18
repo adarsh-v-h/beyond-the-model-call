@@ -35,9 +35,9 @@ Ideas are taken as patterns. No logo, font, image or product name of Apple or No
 
 | Principle | Rule in the CSS |
 |---|---|
-| Dot-matrix accents | The Doto dot font (`.dots`, with `ROND` at 100) is used only for the brand, the big display number (`.dots-number`) and short labels (`.dots-label`). The streaming caret and the badge mark are dots too. |
+| Dot-matrix accents | The Doto dot font (`.dots`, with `ROND` at 100) is used only for the brand and short labels (`.dots-label`). The streaming caret and the badge mark are dots too. |
 | Monochrome with one red | All surfaces and text are warm black, grey and off-white. `--red` is the only colour. It marks one thing at a time: the accent dot, the focus ring, an error, the fallback, a withdrawn document. |
-| Precise grids | `.tiles` is a strict six-column grid with one gap (`--space-4`). `.stat` and the table head use a hard ink rule line. `.table .num` uses tabular figures so numbers line up. |
+| Precise grids | `.tiles` is a strict six-column grid with one gap (`--space-4`). The table head uses a hard ink rule line. `.table .num` uses tabular figures so numbers line up. |
 
 ## Tokens
 
@@ -46,7 +46,7 @@ Ideas are taken as patterns. No logo, font, image or product name of Apple or No
 | Colour | `--bg` page, `--card` surface, `--ink` text and primary buttons, `--ink-hover` primary button on hover, `--soft` secondary text, `--line` hairlines and quiet fills, `--field` field borders, `--red` the one accent |
 | Font | `--font-text`, `--font-dots` |
 | Text size | `--text-xs` 13px, `--text-s` 14px, `--text-m` 16px, `--text-body` 17px, `--text-l` answer and lead text, `--text-xl` section heading, `--text-2xl` page heading, `--text-3xl` landing hero, 40px on a phone up to 64px from 1280px wide. The last four grow with the screen through `clamp()`. Each step is about 1.3 to 1.45 times the one below it (44px page heading, 64px hero), so the hero is the largest text on the page without filling the first screen. |
-| Dot size | `--text-dots-s` brand, `--text-dots-m` label, `--text-dots-l` display number |
+| Dot size | `--text-dots-m`, for the brand and for labels. At 36px and weight 900 the dots of the font are large enough to read at a glance; at 24px they rendered thin and grey. |
 | Line and tracking | `--leading-body`, `--leading-heading`, `--tracking-heading` |
 | Space | `--space-1` 4px, `--space-2` 8px, `--space-3` 12px, `--space-4` 16px, `--space-5` 24px, `--space-6` 32px, `--space-7` 48px, `--space-8` 72px, `--space-card` |
 | Radius | `--radius-s` 8px, `--radius-m` 14px fields, `--radius-l` 20px bubbles and small cards, `--radius-xl` 28px cards, `--radius-pill` |
@@ -68,7 +68,7 @@ Ideas are taken as patterns. No logo, font, image or product name of Apple or No
 | `.stack` | Even vertical gaps between children. Set `--stack-gap` to change the gap. |
 | `.nav`, `.nav-inner` | The sticky top bar. Put `.page` and `.nav-inner` on the inner element. |
 | `.nav-links`, `.nav-link` | Links in the bar (admin sections). Mark the open one with `aria-current="page"`. |
-| `.tiles` | The six-column grid of the landing page. A child takes half; `.tile-wide` takes the full row; `.tile-third` takes a third. One column under 44rem. |
+| `.tiles` | The six-column grid of the landing page. A child takes half; `.tile-third` takes a third. One column under 44rem. |
 | `.split` | Two equal columns that fall to one when narrow. Use for the scanned page beside its text pieces. Add `.split-sticky` to the side that should stay in view. |
 | `.frame` | A hairline frame around the scanned page image. |
 
@@ -79,11 +79,9 @@ Ideas are taken as patterns. No logo, font, image or product name of Apple or No
 | `.soft` | Secondary text. |
 | `.visually-hidden` | Text or inputs for screen readers only. |
 | `.dots` | The dot font. Always with a size class or `.brand`. Keep it to a few large words or numbers. |
-| `.dots-number` | The big display number, such as an exam date. Decorative: give it `aria-hidden="true"` and say the same in plain text. |
 | `.dots-label` | A short dot label, such as a branch code. |
 | `.dots-accent` | One red character inside dot text, such as the full stop. |
-| `.brand` | The "exam help." link in the bar. Use with `.dots`. |
-| `.stat` | A fact under a hard ink rule: a `.dots-label` and one soft line. |
+| `.brand` | The "exam help." link in the bar. Use with `.dots`. The red full stop is decoration and has `aria-hidden="true"`, so the link is read as "exam help". |
 
 ### Buttons
 
@@ -95,7 +93,7 @@ Ideas are taken as patterns. No logo, font, image or product name of Apple or No
 | `.pill.pill-small` | 44px high, for table rows. |
 | `.pill.pill-large` | 56px high, beside `.input-pill`. |
 | `.pill.pill-large.pill-round` | A 56px circle with one icon and no word: the chat's send button. Always give it an `aria-label`. |
-| `.icon-button` | A round 44px button with one icon, such as "report this answer". Always give it an `aria-label`. `aria-pressed="true"` shows the on state. |
+| `.quiet-button` | A small underlined text button in the soft colour, 44px high, with an optional icon before the text: "Change" beside the folded profile, "Wrong answer?" under an answer. For a second-rank action that must not compete with the one filled button of the view. |
 | `.chip`, `.chips` | A sample question the student can tap. `.chips` is the wrapping row. Under 37.5rem (600px) it is one row that scrolls sideways: no wrap, no visible scrollbar, each chip snaps to the start edge, and the row runs to both screen edges so a cut chip shows there is more. The row has 8px of padding above and below so the focus ring of a chip is not clipped. |
 
 Disabled buttons use the `disabled` attribute or `aria-disabled="true"`.
@@ -122,9 +120,9 @@ A control turns red after a wrong entry (`:user-invalid`) or when it has `aria-i
 | `.msg` | Every message. Sets the width and the gap. |
 | `.msg.msg-student` | The student's question, in a card bubble on the right. |
 | `.msg.msg-answer` | The answer, as plain text on the left. Its first paragraph is larger. |
-| `.msg-note` | A small soft line inside a message, such as the profile under a question. |
-| `.msg-source` | The row under an answer, below a hairline: a document icon, the source text in `.msg-source-text`, and the report flag (an `.icon-button`) at the right end. "Reported. Thank you." appears beside the flag. An answer with no source keeps the row for the flag alone. |
-| `.msg.msg-fallback` | "Please ask the exam section". A hairline box with a red edge and an icon. |
+| `.msg-note` | A small soft line inside a message: the profile under a question. It shows only when that question's profile differs from the question before it, so it marks a change and is not repeated noise. |
+| `.msg-source` | The row under an answer, below a hairline: a document icon, the source text in `.msg-source-text`, and at the right end the report button, a `.quiet-button` with the flag icon and the text "Wrong answer?". The button is disabled while the report is sent. After a good report it is replaced by `.report-done`: a check icon and "Reported". A failed report keeps the button and adds "Not reported. Try again." (`.error.report-failed`) on its own line under the row. An answer with no source keeps the row for the button alone. |
+| `.msg.msg-fallback` | A reply that is not an answer, such as "I could not find this in the exam documents. Ask the exam section." A hairline box with a soft info icon and normal text: saying "not in the documents" is the product keeping its promise, so it must not look like a crash. Add `.msg-error` only for a real failure (the request failed, or the backend sent the kind `error`): a red edge and a red alert icon. |
 | `.waiting` | Three dots shown between Send and the first word of the answer. The red one steps from dot to dot. A `<span aria-hidden="true">` holding three empty spans: it has no text and screen readers skip it. |
 | `.caret` | The red dot at the end of an answer while it streams. An empty `<span aria-hidden="true">`. It takes the place of `.waiting` at the first word. Remove it when the answer is done. |
 
@@ -142,9 +140,12 @@ A control turns red after a wrong entry (`:user-invalid`) or when it has `aria-i
 ### Page rules
 
 - Landing: one `.pill` in the whole page, the hero's "Take a demo". The bar holds only the brand. A second copy of the same pill in the bar put two identical black buttons in one screen and broke the rule of one primary action per view.
-- Landing hero: the heading uses `--text-3xl` and is at most 20ch wide, so it is two lines from 1280px wide and three on a phone. At 1280 by 800 the whole sample tile, with its source line, is in the first screen (the tile ends at 757px). The source line is the proof of the heading's claim, so it must not fall below the fold.
-- Landing sample tile: it is built from the chat's own classes (`.msg.msg-student`, `.msg.msg-answer`, `.msg-source` with the document icon), so the tile and a real answer look the same. It has no report flag, because nothing can be reported. Inside the tile the question bubble takes the page colour (`--bg`), because the tile itself is a card.
-- Chat, before the first question: one block in this order: heading, one line, the three profile dropdowns, the question box with the round send button, the sample questions. The free space of the screen is split two parts above the block and one part below, so the block sits in the lower middle and nothing but the brand is at the top. The bar has no links; the brand is the way home.
+- Landing hero: two columns from 60rem wide, in the ratio 5 to 6: the heading (`--text-3xl`), the lead and "Take a demo" on the left; the sample answer card on the right, centred on the text. The right column is the wider one so the sample answer stays on one line. At 1280 by 800 the hero ends at 565px, so the claim, the proof and the action are all in the first screen, with the headings of both tiles under them. Under 60rem the card moves below the text.
+- Landing sample tile: it is built from the chat's own classes (`.msg.msg-student`, `.msg.msg-answer`, `.msg-source` with the document icon), so the tile and a real answer look the same. It has no report button, because nothing can be reported. Inside the tile the question bubble takes the page colour (`--bg`), because the tile itself is a card.
+- Chat, before the first question: one block in this order: heading, the three profile dropdowns, the question box with the round send button, the sample questions. The line "Answers depend on scheme, semester and branch." shows under the heading only while one of the three is empty; it gives the reason the dropdowns are there, and with a full profile it would say nothing. The Branch column is three times as wide as the other two and a dropdown never wraps its value, so the row stays one height. The free space of the screen is split two parts above the block and one part below, so the block sits in the lower middle and nothing but the brand is at the top. The bar has no links; the brand is the way home.
+- Chat, after the first question: the moment the question appears in the log, the dropdowns are removed and `ProfileLine` shows one soft line in their place, such as "2022 · Semester 5 · CS", with a "Change" `.quiet-button` beside it (`.profile-line`). The profile is touched once, so it should not take a quarter of the screen from the answers. "Change" puts the dropdowns back and moves focus to Scheme; they stay until the next question is sent, then fold again with the new values.
+- Landing footer: the disclaimer on the left and a quiet "Admin" link to `/admin` on the right. The link is on the landing page only, not in the shared bar, so a student in the chat never sees it.
+- Not found: the shared bar, then the heading and "Go home" centred in the rest of the screen, so the page reads as part of the site.
 - Chat, after the first question: the heading, its line and the sample questions go. The dropdowns and the question box stay at the bottom, and the log above them takes all the other space and scrolls.
 - The dropdowns sit directly above the question box because they decide what the question means. Sending with an empty profile moves focus to the first empty dropdown.
 - Chat, under 37.5rem: the three sample questions are one row that scrolls sideways, so the empty chat is shorter (the row is 60px high at 390px, where three wrapped rows took 148px).

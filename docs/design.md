@@ -52,7 +52,7 @@ It is a prototype for a college project, with clean, swappable parts.
 1. Clean the text: lowercase, single spaces, short forms expanded (`reval` to `revaluation`).
 2. Look for the same cleaned wording in the cache. Found: answer at once. **No Nemotron call.**
 3. Otherwise `bge-small` makes the vector. With it, find the category and the best 10 pieces this student may see.
-4. If no piece is good enough, show the fallback: "Please ask the exam section". **No Nemotron call.**
+4. If no piece is good enough, show the fallback: "Ask the exam section". **No Nemotron call.**
 5. Otherwise make **one** Nemotron call with the question and the pieces. It replies with an answer and its source, or with `NOT_FOUND`.
 6. An answer is shown as it arrives, then saved. `NOT_FOUND` shows the fallback and saves nothing.
 
@@ -290,7 +290,7 @@ One script prints the results at each threshold. Run it again after any model ch
 | "Add" upload makes an old answer incomplete | Compare the new chunk with saved question vectors (`similar_question_min`) and show the matches to the reviewer. Matched answers for the same audience become invalid. Matched wider answers get a block (section 8). |
 | A document is withdrawn with no replacement | Document `status = withdrawn`; its chunks become `withdrawn`; all linked answers are invalidated. Those questions now get the fallback. Never delete chunks, so the action can be undone. |
 | A wrong approval has to be undone | Rollback flips the chunk statuses back and invalidates the affected answers again. This works because replaced chunks are kept. |
-| Nemotron gives a wrong answer | "Report wrong answer" button writes to `answer_reports`. Three reports from different sessions hide the answer until an admin looks. Admin page: edit, mark invalid or delete. An edited answer has `is_manual = true` and is never rewritten automatically; the admin is told when its source changes. |
+| Nemotron gives a wrong answer | "Wrong answer?" button writes to `answer_reports`. Three reports from different sessions hide the answer until an admin looks. Admin page: edit, mark invalid or delete. An edited answer has `is_manual = true` and is never rewritten automatically; the admin is told when its source changes. |
 | API fails or the stream stops halfway | Cache only when the stream ends with `finish_reason = stop`, the text is not empty, is not `NOT_FOUND` and contains a source. `length` (hit max_tokens), errors and fallback text are never cached. |
 | NOT_FOUND flashes on screen while streaming | Tell the model to output only `NOT_FOUND` in that case. Hold the first 12 characters before showing anything. |
 | Many students ask the same new question at once | Single flight per (scheme, semester, branch, cleaned text): one LLM call, the others wait for it. If it fails, all get the fallback and nothing is cached. |
