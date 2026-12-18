@@ -8,7 +8,7 @@ Status: the app is built in stacked pull requests. The landing page and the stud
 - Why each tool: `docs/stack-research.md`
 - Frontend: `docs/frontend.md`
 - Design system: `docs/design-system.md`
-- Look: open `mockup/landing.html` in a browser
+- Look: open `mockup/landing.html` in a browser. It is the first sketch; the built page has since become simpler.
 
 ## Setup
 
