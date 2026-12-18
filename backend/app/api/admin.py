@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.adapters.ports import UnsupportedFile
 from app.api.audience import check_audience
 from app.documents import review
-from app.documents.approve import Action, ApproveResult, approve, withdraw
+from app.documents.approve import Action, ApproveResult, approve, restore, withdraw
 from app.documents.errors import DocumentError, Problem
 from app.documents.ingest import ingest
 
@@ -208,6 +208,15 @@ def withdraw_document(request: Request, document_id: int) -> dict:
         conn.commit()
     request.app.state.cache.forget(result.invalidated | result.blocked)
     return _result(result)
+
+
+@router.post("/documents/{document_id}/restore")
+@_problems_as_http()
+def restore_document(request: Request, document_id: int) -> dict:
+    with request.app.state.pool.connection() as conn:
+        pieces = restore(conn, document_id)
+        conn.commit()
+    return {"pieces": pieces}
 
 
 @router.get("/unanswered")

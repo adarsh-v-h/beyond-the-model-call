@@ -49,13 +49,14 @@ def _pieces(conn: Connection, where: str, value: object) -> dict[int, _Piece]:
     }
 
 
-def _document_status(conn: Connection, document_id: int) -> str:
+def _lock_document(conn: Connection, document_id: int, expected: str) -> None:
     row = conn.execute(
         "select status from documents where id = %s for update", (document_id,)
     ).fetchone()
     if row is None:
         raise DocumentError(Problem.NOT_FOUND, "document not found")
-    return row[0]
+    if row[0] != expected:
+        raise DocumentError(Problem.CONFLICT, f"document is not {expected}")
 
 
 def _check(
@@ -171,8 +172,7 @@ def approve(
     invalidated: set[int] = set()
     blocked: set[int] = set()
     with conn.transaction():
-        if _document_status(conn, document_id) != "pending":
-            raise DocumentError(Problem.CONFLICT, "document is not pending")
+        _lock_document(conn, document_id, "pending")
         pieces, targets = _check(conn, document_id, actions)
         approved: list[_Piece] = []
         for action in actions:
@@ -197,22 +197,33 @@ def approve(
     return ApproveResult(frozenset(invalidated), frozenset(blocked))
 
 
+def _move_document(conn: Connection, document_id: int, old: str, new: str) -> list[int]:
+    _lock_document(conn, document_id, old)
+    conn.execute("update documents set status = %s where id = %s", (new, document_id))
+    return sorted(
+        _ids(
+            conn,
+            "update chunks set status = %s where document_id = %s and status = %s returning id",
+            (new, document_id, old),
+        )
+    )
+
+
 def withdraw(conn: Connection, document_id: int) -> ApproveResult:
     with conn.transaction():
-        if _document_status(conn, document_id) != "approved":
-            raise DocumentError(Problem.CONFLICT, "document is not approved")
-        pieces = sorted(
-            _ids(
-                conn,
-                "update chunks set status = 'withdrawn' "
-                "where document_id = %s and status = 'approved' returning id",
-                (document_id,),
-            )
-        )
+        pieces = _move_document(conn, document_id, "approved", "withdrawn")
         invalidated = _invalidate_sourced(conn, pieces)
         blocked = _ids(
             conn, "select answer_id from answer_blocks where chunk_id = any(%s)", (pieces,)
         )
         conn.execute("delete from chunk_overrides where new_chunk_id = any(%s)", (pieces,))
-        conn.execute("update documents set status = 'withdrawn' where id = %s", (document_id,))
     return ApproveResult(frozenset(invalidated), frozenset(blocked))
+
+
+def restore(conn: Connection, document_id: int) -> int:
+    with conn.transaction():
+        pieces = _move_document(conn, document_id, "withdrawn", "pending")
+        if not pieces:
+            raise DocumentError(Problem.CONFLICT, "document has no pieces to restore")
+        conn.execute("delete from answer_blocks where chunk_id = any(%s)", (pieces,))
+    return len(pieces)
