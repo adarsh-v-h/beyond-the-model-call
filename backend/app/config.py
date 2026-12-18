@@ -1,9 +1,11 @@
+from datetime import timedelta, timezone
 from pathlib import Path
 
 import yaml
 from pydantic import BaseModel, Field
 
 DEFAULT_PATH = Path(__file__).resolve().parents[1] / "config.yaml"
+INDIA = timezone(timedelta(hours=5, minutes=30))
 
 
 class Config(BaseModel):

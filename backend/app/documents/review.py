@@ -1,16 +1,16 @@
 from collections import defaultdict
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, time
 
 from psycopg import Connection
 
 from app.adapters.ports import Embedder
 from app.audience import ALL
-from app.config import Config
+from app.config import INDIA, Config
 from app.documents.errors import DocumentError, Problem
 
 MATCH_LIMIT = 3
 SIMILARITY_DECIMALS = 3
-END_OF_DAY_INDIA = time(23, 59, 59, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+END_OF_DAY_INDIA = time(23, 59, 59, tzinfo=INDIA)
 PIECE_KEYS = ("id", "page_no", "text", "scheme", "semester", "branch", "category", "status")
 MATCH_KEYS = ("id", "document_title", "text", "scheme", "semester", "branch", "similarity")
 
