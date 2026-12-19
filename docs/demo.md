@@ -51,3 +51,21 @@ It asks each row through `POST /api/ask`. A row passes when its `expect` text is
 | `retrieval.csv` | `question,scheme,semester,branch,expected` | 60 rows: 50 on-topic with a phrase (or a subject code for the timetable) the right piece must hold, 10 off-topic with `expected` empty |
 | `audience.csv` | same | 10 rows: five questions from a CS 2022 semester 5 student, then the same five from an EC 2022 semester 5 student |
 | `answers.csv` | `question,scheme,semester,branch,expect` | 40 rows for the real model check: a short fact the answer must hold, or `NOT_FOUND` for 10 questions the documents do not answer |
+
+## What happens when a document changes
+
+```
+.venv/bin/python -m scripts.eval.changes --url http://127.0.0.1:8100 --out changes.json
+```
+
+It needs an empty database of its own and stops if the server already has any document. It loads the circulars that replace nothing, asks every row of `eval/changes/questions.csv`, loads the changed circulars (the replacing demo circular and `eval/changes/documents`), and asks every row again. A saved answer (path `exact`) after the change means it was kept; any other path means it was cleared. It prints each row whose second answer is wrong or whose saved answer was wrongly kept or cleared, then a summary with the model calls of each round, and two comparisons: never clearing (old answers that are right before and wrong after, served as they are) and clearing everything (distinct questions that would need a new call). `--out FILE` also writes the summary and rows as JSON.
+
+## Speed
+
+Run it right after the change check, against the same server, with `DB_NAME` in the environment pointing at the server's database:
+
+```
+.venv/bin/python -m scripts.eval.speed --url http://127.0.0.1:8100 --out speed.json
+```
+
+It needs the same empty database of its own, now filled by the change check. It sends 1,000 requests for saved answers, 20 at a time (median, 95th percentile, slowest, requests per second), 50 off-topic questions one at a time, and 50 identical new questions released together. For the last one it reads `query_log` and prints the model calls, the log rows and the number of different answers. The sizes are constants at the top of the script.
