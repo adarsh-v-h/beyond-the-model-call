@@ -26,6 +26,8 @@ npm ci
 
 Start the frontend with `cd frontend && npm run dev`.
 
+The browser test needs Google Chrome and the test database. It starts its own two servers on ports 8100 and 5273, uses fake parts (no model call), and never runs at the same time as pytest. Run it without `--headed`: `cd frontend && npx playwright test`.
+
 Create the two databases named in `.env`, with the user from `.env` as owner, and run `create extension vector` in each as a superuser.
 
 ## Run the backend

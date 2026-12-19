@@ -48,7 +48,9 @@ The owner, 18 December: people mostly judge a college project by its UI, so an a
 | `PATCH /api/admin/chunks/{id}` | Correct a pending piece's text, labels or `valid_until`. Returns the piece with its matches |
 | `POST /api/admin/documents/{id}/approve` | Exactly one action for every pending piece: add, replace, update or skip |
 | `POST /api/admin/documents/{id}/withdraw` | Withdraw a document |
+| `POST /api/admin/documents/{id}/restore` | Put a withdrawn document back into review. Returns the number of pieces back in review |
 | `GET /api/admin/unanswered`, `GET /api/admin/answers?reported=true`, `PATCH /api/admin/answers/{id}` | Gaps and reports; edit or hide an answer |
+| `DELETE /api/admin/unanswered/{id}` | Remove a question from the unanswered list |
 
 ## Checks
 

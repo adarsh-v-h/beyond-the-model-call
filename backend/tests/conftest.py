@@ -2,10 +2,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import load_config
-from app.db import migrate, open_pool
 from app.main import create_app
 from app.parts import build_parts
 from app.settings import Settings
+from tests.database import fresh_database
 
 
 @pytest.fixture(scope="session")
@@ -15,17 +15,7 @@ def settings():
 
 @pytest.fixture(scope="session")
 def pool_and_applied(settings):
-    assert settings.db_test_name != settings.db_name
-    pool = open_pool(settings, settings.db_test_name)
-    with pool.connection() as conn:
-        tables = conn.execute(
-            "select tablename from pg_tables where schemaname = 'public' "
-            "and tableowner = current_user"
-        ).fetchall()
-        for (name,) in tables:
-            conn.execute(f'drop table if exists "{name}" cascade')
-        conn.commit()
-        applied = migrate(conn)
+    pool, applied = fresh_database(settings)
     yield pool, applied
     pool.close()
 

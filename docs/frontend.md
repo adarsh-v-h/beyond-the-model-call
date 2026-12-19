@@ -9,8 +9,8 @@ The app is React, Vite and TypeScript in `frontend/`. The look comes from `docs/
 | `/` | `src/pages/Landing.tsx` | A two-column hero (text and the sample answer), two tiles, and a footer with the "Admin" link. `mockup/landing.html` is the first sketch; the built page has since become simpler. |
 | `/demo` | `src/pages/Chat.tsx` | Profile selects, sample questions, the conversation and the question form. |
 | `/admin` | `src/pages/admin/Documents.tsx` | Upload form with its own field checks (file, title, date, scheme and semester must all be given; scheme and semester start on "Pick"), and the table of uploaded documents, pending ones first. |
-| `/admin/documents/:id` | `src/pages/admin/Review.tsx` | The scanned page beside one card per piece. Edit labels, pick an action, approve; or withdraw an approved document after a confirm step. |
-| `/admin/questions` | `src/pages/admin/Questions.tsx` | Two sections, each with its count in the heading: reported answers (edit, mark correct, hide) and the table of unanswered questions. |
+| `/admin/documents/:id` | `src/pages/admin/Review.tsx` | The scanned page beside one card per piece. Edit labels, pick an action, approve; withdraw an approved document after a confirm step; restore a withdrawn one. |
+| `/admin/questions` | `src/pages/admin/Questions.tsx` | Two sections, each with its count in the heading: reported answers (edit, mark correct, hide) and the table of unanswered questions, each row with a Done button. |
 | anything else | `src/pages/NotFound.tsx` | The shared nav, "Page not found" and a link home. |
 
 Routes are set in `src/App.tsx`. The admin pages share the `Nav` with a Documents and a Questions link (`AdminPage` in `src/components/admin/shared.tsx`). Their extra styles are in `src/styles/admin.css`, with tokens only.
@@ -19,7 +19,7 @@ Shared pieces in `src/components/`: `Nav` (brand and the links a page gives it),
 
 ## Admin review rules
 
-Unsaved edits and the chosen action of each piece live in the review page, so the Approve button can see them. A piece set to Skip never blocks Approve. `takesTarget(action)` in `PieceCard.tsx` says that Replace and Update need a target. Approve or Withdraw is a call and then a reload. The notice shows as soon as the call works, and Approve, Withdraw, Confirm withdraw and Cancel stay disabled until the reload ends. If only the reload fails, the old document stays with its notice and "Could not load the new state. Reload the page.", and those four buttons are removed so the action cannot be sent twice. A refused call shows its message and leaves the buttons in place. The audience line of a read-only piece is left out when its scheme, semester or branch is empty.
+Unsaved edits and the chosen action of each piece live in the review page, so the Approve button can see them. A piece set to Skip never counts as a piece to fix. `needsFix` in `PieceCard.tsx` is the one rule for a piece to fix (a label not picked, an unsaved change, no action picked, or a Replace or Update without a target); the approve bar counts these pieces and links to the first. A piece with a match of 90% or more (`NEAR_IDENTICAL_PERCENT`, compared on the percentage the page shows) starts with no action picked (`startChoice`), and the start choice is worked out on each render, never stored, so a restored document asks again. The Save button of a piece shows only while it has an unsaved change, and after a save the focus moves to the piece. `takesTarget(action)` in `PieceCard.tsx` says that Replace and Update need a target. Approve or Withdraw is a call and then a reload. The notice shows as soon as the call works, and Approve, Withdraw, Withdraw document, Cancel and Restore stay disabled until the reload ends. Approve says "Approved." with the number of saved answers cleared (the different ids in `invalidated` and `blocked`). Pressing Withdraw clears the old notice. Restore (shown for a withdrawn document) clears the unsaved text and the chosen actions of the page and shows "Back in review. Approve it again to use it.". If only the reload fails, the old document stays with its notice and "Could not load the new state. Reload the page.", and those buttons are removed so the action cannot be sent twice. A refused call shows its message and leaves the buttons in place. The audience line of a read-only piece is left out when its scheme, semester or branch is empty.
 
 ## Profile
 
@@ -33,7 +33,7 @@ When the options arrive, a saved scheme, semester or branch that they do not off
 
 A question refused with a status from 400 to 499 and a message from the server shows that message in the fallback box. Every other failure shows "Something went wrong. Try again."
 
-`src/api/admin.ts` holds the admin requests, built on the same `request` and `jsonInit`, so the same error rule applies. It adds `listDocuments`, `uploadDocument` (form data), `getDocument`, `pageUrl`, `editPiece`, `approveDocument`, `withdrawDocument`, `listUnanswered`, `listReported` and `editAnswer`.
+`src/api/admin.ts` holds the admin requests, built on the same `request` and `jsonInit`, so the same error rule applies. It adds `listDocuments`, `uploadDocument` (form data), `getDocument`, `pageUrl`, `editPiece`, `approveDocument`, `withdrawDocument`, `restoreDocument`, `listUnanswered`, `removeUnanswered`, `listReported` and `editAnswer`. `request` returns `undefined` for a 204 reply, which has no body.
 
 The Documents and Questions pages never show "Request failed"; they set their own texts. An upload failure is picked by `status` alone: 415 gives "Use a PDF, PNG or JPG.", anything else "Upload failed. Try again.". The lists give "Documents did not load. Reload the page." and "Could not load. Reload the page.". An answer card shows the message when `fromServer` is true and "Not saved. Try again." otherwise, which also covers a network failure.
 
@@ -59,3 +59,5 @@ The page is at `http://127.0.0.1:5173`. Requests to `/api` go to the backend thr
 cd frontend && npx tsc --noEmit && npx oxlint src && npx vitest run
 cd frontend && npx vite build
 ```
+
+The browser test (Playwright) walks the whole story with fake parts, so no model is called: `cd frontend && npx playwright test`. It needs Google Chrome and the test database, and starts its own two servers on ports 8100 and 5273. It never runs at the same time as pytest, because both use the test database, and it works only without `--headed`.

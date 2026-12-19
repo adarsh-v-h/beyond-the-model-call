@@ -1,4 +1,4 @@
-from collections.abc import Generator, Iterator
+from collections.abc import Generator, Iterable, Iterator
 from datetime import date
 
 from psycopg import Connection
@@ -29,16 +29,20 @@ NOT_IN_DOCUMENTS = fallback(
 BUSY = fallback("error", "The answer service is busy. Try again in a minute.", Path.ERROR)
 
 
-def _source(title: str, issued_on: date | None, page_no: int | None) -> dict:
-    return {
-        "title": title,
-        "issued_on": issued_on.isoformat() if issued_on else None,
-        "page_no": page_no,
-    }
+def _sources(found: Iterable[tuple[str, date | None, int | None]]) -> list[dict]:
+    return [
+        {
+            "title": title,
+            "issued_on": issued_on.isoformat() if issued_on else None,
+            "page_no": page_no,
+        }
+        for title, issued_on, page_no in dict.fromkeys(found)
+    ]
 
 
 def _from_memory(answer: CachedAnswer, path: Path) -> Outcome:
-    return answered(answer.id, answer.text, [_source(**source) for source in answer.sources], path)
+    found = ((s["title"], s["issued_on"], s["page_no"]) for s in answer.sources)
+    return answered(answer.id, answer.text, _sources(found), path)
 
 
 class Asker:
@@ -158,5 +162,5 @@ class Asker:
             {asked.sent[number - 1] for number in reply.sources}, key=lambda hit: hit.chunk_id
         )
         answer_id = self._store.save(asked, cited, reply.answer)
-        sources = [_source(hit.title, hit.issued_on, hit.page_no) for hit in cited]
+        sources = _sources((hit.title, hit.issued_on, hit.page_no) for hit in cited)
         return answered(answer_id, reply.answer, sources, Path.NEW)

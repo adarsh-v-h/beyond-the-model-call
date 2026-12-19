@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.adapters.ports import UnsupportedFile
 from app.api.audience import check_audience
 from app.documents import review
-from app.documents.approve import Action, ApproveResult, approve, withdraw
+from app.documents.approve import Action, ApproveResult, approve, restore, withdraw
 from app.documents.errors import DocumentError, Problem
 from app.documents.ingest import ingest
 
@@ -210,6 +210,15 @@ def withdraw_document(request: Request, document_id: int) -> dict:
     return _result(result)
 
 
+@router.post("/documents/{document_id}/restore")
+@_problems_as_http()
+def restore_document(request: Request, document_id: int) -> dict:
+    with request.app.state.pool.connection() as conn:
+        pieces = restore(conn, document_id)
+        conn.commit()
+    return {"pieces": pieces}
+
+
 @router.get("/unanswered")
 def list_unanswered(request: Request) -> list[dict]:
     with request.app.state.pool.connection() as conn:
@@ -219,6 +228,15 @@ def list_unanswered(request: Request) -> list[dict]:
         ).fetchall()
     keys = ("id", "question_text", "scheme", "semester", "branch", "asked_count")
     return [dict(zip(keys, row, strict=True)) for row in rows]
+
+
+@router.delete("/unanswered/{question_id}", status_code=204)
+def remove_unanswered(request: Request, question_id: int) -> None:
+    with request.app.state.pool.connection() as conn:
+        removed = conn.execute("delete from unanswered where id = %s", (question_id,)).rowcount
+        conn.commit()
+    if not removed:
+        raise HTTPException(404, "question not found")
 
 
 @router.get("/answers")
