@@ -22,7 +22,7 @@ It is a prototype for a college project, with clean, swappable parts.
 | Nemotron calls | As few as possible: one for a new question, none for a repeat |
 | Student profile | Scheme, semester and branch, from dropdowns. No USN |
 | Embedding model | `bge-small-en-v1.5`, runs locally |
-| Answer model | Nemotron 3 Ultra through the NVIDIA API, reasoning off; Nemotron 3.5 Super VL if it fails |
+| Answer model | Nemotron 3 Ultra through the NVIDIA API, reasoning off; Nemotron 3.5 Super VL if it fails or is silent for 4 seconds |
 
 ## 2. Words used here
 
@@ -52,11 +52,22 @@ It is a prototype for a college project, with clean, swappable parts.
 1. Clean the text: lowercase, single spaces, short forms expanded (`reval` to `revaluation`).
 2. Look for the same cleaned wording in the cache. Found: answer at once. **No Nemotron call.**
 3. Otherwise `bge-small` makes the vector. With it, find the best 10 pieces this student may see, across all categories.
-4. If no piece is good enough, show the fallback: "Ask the exam section". **No Nemotron call.**
-5. Otherwise make **one** Nemotron call with the question and the pieces. It replies with an answer and its source, or with `NOT_FOUND`. The source line names each page once, even when the answer uses two pieces of that page.
-6. An answer is shown as it arrives, then saved. `NOT_FOUND` shows the fallback and saves nothing.
+4. If no piece is good enough, there is no answer (see below). **No Nemotron call.**
+5. Otherwise make **one** Nemotron call with the question and the pieces. The reply has a fixed JSON format (section 13). The source line names each page once, even when the answer uses two pieces of that page.
+6. The whole reply is checked first. Then the answer is shown at once and saved. Nothing of an unchecked reply is ever shown.
 
-The first characters are held back until it is clear that the reply is an answer.
+### Two kinds of "no answer"
+
+| Kind | When | The student sees | Recorded in `unanswered` |
+|---|---|---|---|
+| Missing document (`not_found`) | The question is about exams, but no approved document answers it | "I could not find this in the exam documents. Ask the exam section." | Yes, with a topic. The list tells the college which document to upload |
+| Not about exams (`off_topic`) | Cricket, the weather | "This assistant only answers questions about college exams." | No |
+
+A question names exams when its cleaned text holds one of the `exam_words` in `config.yaml` as a whole word or phrase.
+
+- No piece is good enough: a question that names exams is a missing document, any other is off topic.
+- Nemotron says that no piece states the answer: a missing document.
+- Nemotron says that the question is not about exams: off topic, unless the question names exams. The word list wins, because a lost exam question costs the college more than one extra row in the list.
 
 ### How calls stay low
 
@@ -66,7 +77,7 @@ The first characters are held back until it is clear that the reply is an answer
 | Nothing relevant in the documents | 0 |
 | Many students ask the same new question at once | 1 for all |
 | New wording or new question | 1 |
-| Nemotron 3 Ultra fails or is too slow | 1 more, to Super VL |
+| Nemotron 3 Ultra fails or is silent for 4 seconds | 1 more, to Super VL |
 | Document approved, answers become invalid | 0. Each is rewritten only when a student asks again |
 | Labelling an uploaded document | 0 |
 
@@ -190,7 +201,7 @@ An unneeded block costs one extra Nemotron call. A missed block is the real risk
 - The category is stored on the answer but is never part of the key. It is not known when the cache is checked.
 - `expires_at` is the earliest `valid_until` of the source pieces. Questions with words such as "today", "next" or "upcoming" expire at midnight IST. Expired means miss.
 - Today's date goes into every Nemotron request.
-- `NOT_FOUND`, errors and cut-off answers are never saved.
+- Only a reply that passes the check is saved. Both kinds of no answer, errors and cut-off replies are never saved.
 - The model name is stored next to every vector.
 
 ## 11. Database
@@ -206,9 +217,10 @@ An unneeded block costs one extra Nemotron call. A missed block is the real risk
 | `answer_sources` | Pieces behind an answer | answer_id, chunk_id |
 | `answer_blocks` | Who must not get an answer | answer_id, chunk_id |
 | `chunk_overrides` | A narrower piece that hides a wider one | old_chunk_id, new_chunk_id |
-| `unanswered` | Questions with no answer | id, question_text (first wording typed), cleaned_text, scheme, semester, branch, asked_count; unique on (cleaned_text, scheme, semester, branch) |
+| `unanswered` | Exam questions that no document answers | id, question_text (first wording typed), cleaned_text, scheme, semester, branch, category (suggested when it is first asked), asked_count; unique on (cleaned_text, scheme, semester, branch) |
 | `answer_reports` | Wrong-answer reports | answer_id, session_id, reported_at; unique on (answer_id, session_id) |
-| `query_log` | One row per question | id, asked_at, question_text, scheme, semester, branch, path, model_calls, best_score, answer_id, ms |
+| `query_log` | One row per question | id, asked_at, question_text, scheme, semester, branch, path, kind (which message the student got; null for an answer), model_calls, best_score, answer_id, ms |
+| `events` | One row per admin action, report and model call | id, occurred_at, event_name, outcome (success / failure), actor_type (admin / student / system), target_type, target_id, data |
 | `categories`, `category_samples` | Router data | name; category, sample question, embedding |
 | `branches` | Branch list and its spellings | code, name, spellings |
 
@@ -220,16 +232,25 @@ Each sits behind one small interface and is chosen in one place: embedder, answe
 
 | Part | Rough tokens |
 |---|---|
-| Instructions: answer only from the data, name the source, admit if unknown | 300 |
+| Instructions: answer only from the data, say what the question is about, name the sources | 300 |
 | Top 10 pieces with scheme, semester, branch, source and date | 4,000 |
 | Question | 50 |
 | Room for the answer | 1,024 |
 
-- Reasoning is off and streaming is on.
+- The service is told to reply in one of three JSON shapes, so the program reads fields and never guesses from free text:
+
+| Reply | Meaning |
+|---|---|
+| `{"about_exams": false}` | Not about exams |
+| `{"about_exams": true, "found": false}` | About exams, but no piece states the answer |
+| `{"about_exams": true, "found": true, "sources": [1, 3], "answer": "..."}` | An answer. The sources come first, so the model picks the pieces before it writes |
+
+- The reply is checked again on our side: the types, an answer that is not blank, and at least one source among the numbers that were sent.
+- Reasoning is off. The reply is streamed to the server, only so that silence is noticed. The student gets it whole.
 - If two pieces disagree, follow the narrower one, then the newer one.
 - Whole documents, chat history and other students' questions are not sent.
 - The free key is for prototypes and testing, not for real users. About 40 requests a minute is reported by users; NVIDIA publishes no number.
-- Main model: `nvidia/nemotron-3-ultra-550b-a55b`. If a call to it fails before any text came out, the fallback model `nvidia/nemotron-3.5-super-vl-120b-a12b` is tried once.
+- Main model: `nvidia/nemotron-3-ultra-550b-a55b`. If it fails, or sends nothing for 4 seconds at the start or halfway, its text is dropped and the fallback model `nvidia/nemotron-3.5-super-vl-120b-a12b` gets the same request once, with 20 seconds.
 - `.env` holds both IDs (`NVIDIA_MODEL`, `NVIDIA_FALLBACK_MODEL`) and the key (`NVIDIA_API_KEY`), and stays out of Git.
 
 Links: [bge-small](https://huggingface.co/BAAI/bge-small-en-v1.5), [NVIDIA key and models](https://build.nvidia.com).
@@ -243,6 +264,7 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 | `eval/retrieval.csv` | 60 questions: 50 on topic with the piece that should be found, 10 off topic | `retrieve_min` |
 | `eval/audience.csv` | The same five questions from two branches; read by hand | Nothing; it informs the hand-set `similar_question_min` and `match_min` |
 | `eval/answers.csv` | 40 questions with the fact the answer must hold, or `NOT_FOUND`; run against the real model | Whether the answers are right |
+| `eval/topics.csv` | 38 questions with no answer in the documents: 20 about exams (`NOT_FOUND`), 18 about something else (`OFF_TOPIC`); run against the real model | Whether the two kinds of no answer are told apart |
 
 `eval/router.csv` and `eval/branch_labels.csv` do not exist, because the router and branch-label tests are not built. `scripts.eval.retrieval` prints the results at each threshold. Run it again after any model change.
 
@@ -292,13 +314,14 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 | A wrong approval has to be undone | Correcting or replacing has no undo. The admin withdraws the wrong document, then restores it to review it again with other labels or actions, or uploads the right one. A replaced chunk stays `replaced`: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. |
 | Nemotron gives a wrong answer | "Wrong answer?" button writes to `answer_reports`. Three reports from different sessions hide the answer until an admin looks. Admin page: edit, mark correct or hide. Deleting an answer is not built. An edited answer has `is_manual = true` and is never rewritten automatically. Telling the admin when its source changes is not built. |
 | A student saw a wrong answer before it was corrected | Known limit: there is no login, so the student cannot be told. Each answer names its source, so the student can check it, and has a "Wrong answer?" button. |
-| API fails or the stream stops halfway | Cache only when the stream ends with `finish_reason = stop`, the text is not empty, is not `NOT_FOUND` and contains a source. `length` (hit max_tokens), errors and fallback text are never cached. |
-| NOT_FOUND flashes on screen while streaming | Tell the model to output only `NOT_FOUND` in that case. Hold the first 12 characters before showing anything. |
-| Many students ask the same new question at once | Single flight per (scheme, semester, branch, cleaned text): one LLM call, the others wait for it. If it fails, all get the fallback and nothing is cached. Each question has a thread of its own, so the waiting students cannot take the one that the running call needs. |
+| API fails or the stream stops halfway | The backup model gets the same request once. If it fails too, the student gets the busy message, and nothing is saved or recorded in `unanswered`. |
+| The reply is cut off, has no source or breaks the format | It is never shown and never saved. The student gets the busy message. |
+| Many students ask the same new question at once | Single flight per (scheme, semester, branch, cleaned text): one LLM call, the others wait for it. If it fails, all get the busy message and nothing is cached. Each question has a thread of its own, so the waiting students cannot take the one that the running call needs. |
 | An answer generated during an update caches old data | Insert the answer inside a transaction that locks its source chunks `FOR SHARE` and checks they are all `approved`. |
 | The same cleaned question points to two answers | Unique index on (scheme, semester, branch, cleaned_text) for valid variants. |
 | Memory grows without limit | Keep at most 5,000 answers in memory and drop the lowest `hit_count` first (section 7). The database keeps everything. |
-| Nobody can tell why a match happened | Write one `query_log` row per question: text, scheme, semester, branch, path (exact / new / fallback / clarify / error), number of Nemotron calls, best score, answer id, milliseconds. It is also the data for tuning thresholds. |
+| Nobody can tell why a match happened | Write one `query_log` row per question: text, scheme, semester, branch, path (exact / new / fallback / clarify / error), kind of message, number of Nemotron calls, best score, answer id, milliseconds. It is also the data for tuning thresholds. |
+| Nobody can tell who changed what, or why a call was slow | Write one `events` row per admin action, report and model call, also when it is refused or fails. It never holds the text of a question, an answer or a piece. |
 
 ### Router
 
@@ -306,7 +329,7 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 |---|---|
 | Two categories fit, averaging sample questions hides the best match, or a wrong category guess hides the right chunk | The router is not built. The search covers all categories at once; the category only labels a piece and is never used to filter, so a wrong label never hides a chunk. |
 | Only 5 to 7 sample questions per category | Write 15 to 20 per category from real student questions, including short ones. Add reviewer-approved phrasings later, never unreviewed ones. |
-| Off-topic or small talk: cricket, "who are you" | Best chunk below `retrieve_min`: fallback with no LLM call. Greetings use the canned reply. |
+| Off-topic or small talk: cricket, "who are you" | Best chunk below `retrieve_min`: the off-topic message with no LLM call, unless the question names exams. When a chunk scores above it by chance, the model says that the question is not about exams. Greetings use the canned reply. |
 | "What is my result?", "Am I eligible?" | The bot has no student data. Retrieve the rule or the steps to check (there is no topic router), and tell the model to explain how to check and never guess the outcome. |
 | Categories change later | `categories` and `category_samples` are tables, not code. The sample vectors are computed at startup and are used only to suggest a category for a piece on upload, never to route a question. Adding a category only embeds its samples; old chunk labels do not change. |
 | Scheme, semester or branch missing | The search never guesses the profile. Nothing is sent without all three dropdown values. |
@@ -320,8 +343,8 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 | A narrower chunk and a wider chunk both match | `chunk_overrides(old_chunk_id, new_chunk_id)`. Retrieval skips the wider chunk for students in the audience of the new chunk. Other students still see it. |
 | An old circular is uploaded after a newer one | Priority uses `documents.issued_on` (entered by the reviewer), not `uploaded_at`. The warning to the reviewer when the new document is older than a matching approved chunk is not built. |
 | Unapproved text is searched | Every query, including the similar-question check, has `status = 'approved'`. Pending, replaced and withdrawn are never searched. |
-| Nothing relevant exists | Best score below `retrieve_min`: skip Nemotron, show the fallback, log in `unanswered`. This saves an API call and about a second. |
-| Borderline match | Send to Nemotron, which may return `NOT_FOUND`. Do not cache it. |
+| Nothing relevant exists | Best score below `retrieve_min`: skip Nemotron and show one of the two messages of section 4. Only a question that names exams goes into `unanswered`. This saves an API call and about a second. |
+| Borderline match | Send to Nemotron, which may say that no piece states the answer. Do not cache that. |
 | No documents yet | If no approved chunk fits the student's scheme, semester and branch, say "no documents for your semester yet" instead of a generic fallback. The admin coverage view by semester, branch and category is not built. |
 | The vector index drops rows when a filter is added | With a few thousand chunks, skip the ANN index; an exact scan takes milliseconds and misses nothing. If an HNSW index is added later, enable `hnsw.iterative_scan` (pgvector 0.8 or newer), raise `ef_search`, and test recall. |
 | Exact words: circular numbers, subject codes, form numbers, rupee amounts | Embeddings are weak here. If the test questions with such words fail, add a `tsvector` full-text search next to the vector search and merge by rank. Do not add it before the test shows the need. |
