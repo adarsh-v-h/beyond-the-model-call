@@ -32,15 +32,15 @@ flowchart TD
 
 **"I don't know" has two meanings.** "Will it rain today?" and "Can I write the exam in Hindi?" both have no answer in the documents. The first gets "This assistant only answers questions about college exams." The second sends the student to the exam section and is recorded with a count and a topic, so the college can see which document to upload next.
 
-**The model is the slow part.** Our own steps take about 10 ms. The model usually takes a second, and sometimes much longer. If the main model is silent for 4 seconds, the same question goes to a second model.
+**The model is the slow part.** On a new question our own steps take about 20 ms. The model takes about two seconds, and sometimes much longer. If the main model is silent for 4 seconds, the same question goes to a second model.
 
-**Similar questions are not the same question.** We wanted to reuse an answer when the wording was close. "2 backlogs" and "3 backlogs" scored 0.954 in similarity. Real rewordings scored 0.869 in the middle. No cut-off separates those, and nine embedding models did not fix it. So a saved answer is reused only for the same wording, after cleaning up spaces, capitals and short forms.
+**Similar questions are not the same question.** We wanted to save each answer and reuse it when another student asks the same thing in other words. The usual way is to let an embedding model score how alike two questions are, from 0 to 1, and reuse the answer above a chosen score. But "Can I go to the next year with 4 backlogs?" and the same question with 5 backlogs scored 0.981, and the answers are yes and no, because the limit is 4. Two wordings of one question usually scored about 0.869. So a limit low enough to accept most rewordings also accepts the wrong pair. We tried nine embedding models and none of them fixed it. A saved answer is now reused only for the same wording, after cleaning up spaces, capitals and short forms.
 
 **One notice can apply to one branch.** When CS gets its own date, the general answer must stop for CS students and stay for everyone else. Every piece and every answer has a scheme, a semester and a branch, and the narrower one wins.
 
 **A class asks at the same moment.** Identical new questions share one model call. Our first version passed its tests with two students. With 50 it failed: the waiting students held all the server's threads, the running call could not finish, and 11 of them got an error after 60 seconds. Each question now has its own thread, and a test with 60 students keeps it that way.
 
-**Real documents are messy.** Timetables are tables, and some circulars are scans. The reader finds the ruled lines of a table so that each subject code stays under its semester, and reads scans with OCR. A person checks every piece next to the page before any student can see it.
+**Real documents are messy.** Timetables are tables, and some circulars are scans. The reader finds the ruled lines of a table so that each subject code stays under its semester. PDFs with text are read directly, and scans and images are read with RapidOCR. A person checks every piece next to the page before any student can see it.
 
 ## Results
 
@@ -147,7 +147,7 @@ cd backend && .venv/bin/python -m scripts.demo.load
 | Upload and approve documents | http://127.0.0.1:5173/admin |
 | Reported answers and missing documents | http://127.0.0.1:5173/admin/questions |
 
-Try "What is the late fee for exam registration?", then ask it again. The first answer takes about a second and the second a few milliseconds.
+Try "What is the late fee for exam registration?", then ask it again. The first answer takes about two seconds and the second a few milliseconds.
 
 ## Change it
 
