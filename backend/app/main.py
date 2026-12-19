@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from anyio import Semaphore
 from fastapi import FastAPI
 from psycopg_pool import ConnectionPool
 from starlette.types import Lifespan
@@ -27,6 +28,7 @@ def create_app(
     app.state.config = config
     app.state.cache = AnswerCache(config.cache_size)
     app.state.asker = Asker(pool, parts, config, app.state.cache)
+    app.state.ask_slots = Semaphore(config.ask_slots)
     app.include_router(health.router)
     app.include_router(options.router)
     app.include_router(admin.router)

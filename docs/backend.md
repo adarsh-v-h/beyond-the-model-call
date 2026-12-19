@@ -173,6 +173,10 @@ The `token` texts, joined, are exactly the `answer` of the `done` event for the 
 
 Only one model call runs at a time for the same student audience and cleaned wording. Another student asking the same while it runs waits up to `flight_wait_seconds` and gets the same result: one `token` with the whole answer and the same `done`, or the same message. Its `query_log` row has 0 model calls. A student who arrives just after the call ended finds the saved answer in memory instead of calling again. If the call fails or the wait runs out, the waiting students get the busy message.
 
+### Many students at once
+
+A question holds one of `ask_slots` (200) places from its first step to its last, and runs in a thread of its own, not in the web server's shared pool of 40. The student whose model call is running therefore never loses its thread to the students who wait for that call. Question 201 waits for a free place. `backend/tests/test_ask_load.py` checks 60 students at once, and `backend/scripts/eval/speed.py` checks 50 on a running server.
+
 ### Events
 
 `POST /api/ask` takes `{"question", "scheme", "semester", "branch"}`. Scheme, semester and branch are checked before the stream starts, so a bad value is a 422 and never a broken stream. There are two length limits: over 500 characters (`MAX_LENGTH`) the student gets the friendly message, and over 2000 (`MAX_REQUEST_LENGTH`) the request is a 422, which keeps a huge text out of `query_log`. The response is server-sent events; each event's name is its kind and its data is JSON:

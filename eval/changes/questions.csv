@@ -1,0 +1,61 @@
+question,scheme,semester,branch,before,after
+My exam fee payment is not showing on the portal. What should I do?,2022,3,CS,48 hours,48 hours
+Money was deducted but the portal says payment pending. What now?,2022,3,CS,48 hours,48 hours
+What is the exam fee for regular subjects?,2021,7,ME,Rs 900,Rs 900
+How much is the exam fee for all regular subjects in a semester?,2021,7,ME,Rs 900,Rs 900
+What is the late fee for exam registration?,2022,5,EC,Rs 500,Rs 750
+How much extra do I pay if I register late for the exams?,2022,5,EC,Rs 500,Rs 750
+What is the last date to register with the late fee?,2025,3,IS,14 November 2026,18 November 2026
+Until which date can I still register by paying the late fee?,2025,3,IS,14 November 2026,18 November 2026
+Last date to register without a late fee?,2022,5,EE,10 November 2026,10 November 2026
+By when must I register to avoid the late fee?,2022,5,EE,10 November 2026,10 November 2026
+How much do I pay for each backlog subject at registration?,2022,7,CV,Rs 250,Rs 250
+What is the registration fee for one backlog subject?,2022,7,CV,Rs 250,Rs 250
+How early must I reach the exam hall?,2022,5,ME,20 minutes,30 minutes
+How many minutes before the paper should I report at the hall?,2022,5,ME,20 minutes,30 minutes
+How late can I enter after the paper starts?,2021,7,IS,30 minutes,15 minutes
+Till how many minutes after the start can a late student enter the hall?,2021,7,IS,30 minutes,15 minutes
+Which calculator can I use in the exam?,2022,4,EC,non-programmable,non-programmable
+What type of calculator is allowed in the exam hall?,2022,4,EC,non-programmable,non-programmable
+"I forgot my ID card, what can I show instead?",2022,5,EE,another photo ID,another photo ID
+Can I write the paper without my college ID card?,2022,5,EE,another photo ID,another photo ID
+When will hall tickets be released?,2022,5,CV,14 December 2026,14 December 2026
+On which date do hall tickets come out?,2022,5,CV,14 December 2026,14 December 2026
+What is the fee for a duplicate hall ticket?,2025,3,CS,Rs 100,Rs 100
+I lost my hall ticket. How much is a duplicate?,2025,3,CS,Rs 100,Rs 100
+What is the minimum attendance?,2022,4,ME,85%,85%
+How much attendance do I need in each subject?,2022,4,ME,85%,85%
+Down to what attendance can I get condonation?,2022,6,IS,75%,75%
+What is the lowest attendance for which condonation is possible?,2022,6,IS,75%,75%
+What is the condonation fee per subject?,2022,5,EC,Rs 450,Rs 450
+How much does condonation cost for one subject?,2022,5,EC,Rs 450,Rs 450
+How many internal marks do I need to be eligible?,2022,3,EE,20 marks,20 marks
+What is the minimum CIE score to write the exam?,2022,3,EE,20 marks,20 marks
+How many marks do I need to pass in SEE?,2022,5,CV,18 marks,18 marks
+What is the SEE passing mark out of 50?,2022,5,CV,18 marks,18 marks
+How do I convert CGPA to percentage?,2022,6,CS,0.75,0.75
+What is the formula to change CGPA into percentage?,2022,6,CS,0.75,0.75
+How many grace marks can I get?,2022,5,ME,5 grace marks,5 grace marks
+What is the maximum number of grace marks?,2022,5,ME,5 grace marks,5 grace marks
+When are the results expected?,2022,5,IS,30 April 2027,14 May 2027
+By which date will the results be out?,2022,5,IS,30 April 2027,14 May 2027
+What is the revaluation fee?,2022,5,EC,Rs 800,Rs 850
+How much does it cost to get one paper revalued?,2022,5,EC,Rs 800,Rs 850
+What is the retotalling fee?,2021,7,EE,Rs 300,Rs 300
+How much do I pay for retotalling one subject?,2021,7,EE,Rs 300,Rs 300
+How much is a photocopy of the answer script?,2022,3,CV,Rs 400,Rs 400
+What does it cost to get a copy of my answer script?,2022,3,CV,Rs 400,Rs 400
+How many days do I have to apply for revaluation?,2022,5,CS,7 days,10 days
+What is the time limit to apply for revaluation after the result?,2022,5,CS,7 days,10 days
+When is the supplementary exam?,2022,5,ME,July 2027,July 2027
+In which month are supplementary exams held?,2022,5,ME,July 2027,July 2027
+How many backlogs can I carry to the next year?,2022,4,IS,4 backlogs,4 backlogs
+What is the maximum number of backlogs for promotion to the next year?,2022,4,IS,4 backlogs,4 backlogs
+What is the fee to improve a passed subject?,2022,6,EC,Rs 650,Rs 650
+How much does an improvement exam cost for one subject?,2022,6,EC,Rs 650,Rs 650
+What is the fee for a duplicate marks card?,2022,5,EE,Rs 275,Rs 275
+I lost my marks card. How much is a new one?,2022,5,EE,Rs 275,Rs 275
+What is the fee for a transcript?,2025,3,CV,Rs 550,Rs 550
+How much does one transcript copy cost?,2025,3,CV,Rs 550,Rs 550
+When will hall tickets be released?,2022,5,CS,14 December 2026,16 December 2026
+On which date do hall tickets come out?,2022,5,CS,14 December 2026,16 December 2026

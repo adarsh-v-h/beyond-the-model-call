@@ -22,7 +22,7 @@ def check(expect: str, events: list[tuple[str, dict]]) -> bool:
     return kind == "done" and expect.lower() in data.get("answer", "").lower()
 
 
-def _events(response: httpx.Response) -> list[tuple[str, dict]]:
+def read_events(response: httpx.Response) -> list[tuple[str, dict]]:
     events = []
     kind = "message"
     for line in response.iter_lines():
@@ -34,7 +34,7 @@ def _events(response: httpx.Response) -> list[tuple[str, dict]]:
     return events
 
 
-def _ask(client: httpx.Client, row: dict) -> list[tuple[str, dict]]:
+def ask(client: httpx.Client, row: dict) -> list[tuple[str, dict]]:
     body = {
         "question": row["question"],
         "scheme": row["scheme"],
@@ -43,10 +43,10 @@ def _ask(client: httpx.Client, row: dict) -> list[tuple[str, dict]]:
     }
     with client.stream("POST", "/api/ask", json=body) as response:
         response.raise_for_status()
-        return _events(response)
+        return read_events(response)
 
 
-def _path(events: list[tuple[str, dict]]) -> str:
+def path_of(events: list[tuple[str, dict]]) -> str:
     return events[-1][1].get("path", "") if events else ""
 
 
@@ -69,15 +69,15 @@ def main() -> None:
             if calls >= args.limit:
                 break
             try:
-                events = _ask(client, row)
+                events = ask(client, row)
             except httpx.HTTPError as error:
                 print(f"stopped: {error}")
                 sys.exit(1)
             run += 1
-            calls += counts_as_call(_path(events))
+            calls += counts_as_call(path_of(events))
             ok = check(row["expect"], events)
             passed += ok
-            print(f"{'pass' if ok else 'FAIL'} [{_path(events) or '-'}] {row['question']}")
+            print(f"{'pass' if ok else 'FAIL'} [{path_of(events) or '-'}] {row['question']}")
     print(f"passed {passed} of {run}; model calls {calls}; not run {len(rows) - run}")
     if passed < run:
         sys.exit(1)

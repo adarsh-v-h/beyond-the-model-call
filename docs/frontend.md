@@ -6,7 +6,7 @@ The app is React, Vite and TypeScript in `frontend/`. The look comes from `docs/
 
 | Route | File | What it is |
 |---|---|---|
-| `/` | `src/pages/Landing.tsx` | A two-column hero (text and the sample answer), two tiles, and a footer with the "Admin" link. `mockup/landing.html` is the first sketch; the built page has since become simpler. |
+| `/` | `src/pages/Landing.tsx` | A two-column hero (text and the sample answer), two tiles, and a footer with the "Admin" link.. |
 | `/demo` | `src/pages/Chat.tsx` | Profile selects, sample questions, the conversation and the question form. |
 | `/admin` | `src/pages/admin/Documents.tsx` | Upload form with its own field checks (file, title, date, scheme and semester must all be given; scheme and semester start on "Pick"), and the table of uploaded documents, pending ones first. |
 | `/admin/documents/:id` | `src/pages/admin/Review.tsx` | The scanned page beside one card per piece. Edit labels, pick an action, approve; withdraw an approved document after a confirm step; restore a withdrawn one. |

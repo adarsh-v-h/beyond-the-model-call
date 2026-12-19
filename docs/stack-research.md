@@ -1,6 +1,6 @@
 # Stack research
 
-18 December 2026. Why each part of the stack was picked, what else was looked at, and what is still unproven. Nothing here is built yet. "Measured" means run on the project laptop (Apple M5, 16 GB).
+18 December 2026. Why each part of the stack was picked, what else was looked at, and what is still unproven. It was written before the build; `design.md` says what was built. "Measured" means run on the project laptop (Apple M5, 16 GB).
 
 ## Summary
 

@@ -1,6 +1,6 @@
 # Exam FAQ chatbot
 
-A college demo: students ask exam questions and get answers from approved documents only. Read `docs/design.md` for how it works, `docs/build-plan.md` for the order of work, `docs/stack-research.md` for why each tool.
+A college demo: students ask exam questions and get answers from approved documents only. Read `docs/design.md` for how it works and `docs/stack-research.md` for why each tool.
 
 ## Tests are blind
 - Only the lead writes or reads tests: `backend/tests/` and `frontend/tests/`. A worker never opens, lists or edits them. It builds from its brief and only runs them.
