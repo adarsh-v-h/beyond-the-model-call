@@ -4,7 +4,7 @@ import uvicorn
 from fastapi.testclient import TestClient
 
 from app import run
-from app.config import Config, load_config
+from app.config import load_config
 from app.main import create_app
 from app.parts import build_parts
 
@@ -29,7 +29,7 @@ def test_options_follow_the_config(settings, pool):
     app = create_app(
         parts=build_parts(settings, fake=True),
         pool=pool,
-        config=Config(schemes=["2022"], semesters=[5]),
+        config=load_config().model_copy(update={"schemes": ["2022"], "semesters": [5]}),
     )
     with TestClient(app) as c:
         body = c.get("/api/options").json()
