@@ -134,18 +134,18 @@ def test_done_removes_an_unanswered_question_until_it_is_asked_again(settings, p
             listed = client.get("/api/admin/unanswered").json()
             return {row["question_text"]: row for row in listed}
 
-        asked = ("manxome exam foe", "calloway exam frumious", "jabberwock exam shuns")
-        for question in (*asked, "calloway exam frumious"):
+        asked = ("manxome exam foe", "calloway exam snicker", "jabberwock exam shuns")
+        for question in (*asked, "calloway exam snicker"):
             ask(client, question)
         before = rows()
         assert set(asked) <= set(before)
-        assert before["calloway exam frumious"]["asked_count"] == 2
-        path = f"/api/admin/unanswered/{before['calloway exam frumious']['id']}"
+        assert before["calloway exam snicker"]["asked_count"] == 2
+        path = f"/api/admin/unanswered/{before['calloway exam snicker']['id']}"
         r = client.delete(path)
         assert (r.status_code, r.content) == (204, b"")
         after = rows()
-        assert set(before) - set(after) == {"calloway exam frumious"}
+        assert set(before) - set(after) == {"calloway exam snicker"}
         r = client.delete(path)
         assert (r.status_code, r.json()) == (404, {"detail": "question not found"})
-        ask(client, "calloway exam frumious")
-        assert rows()["calloway exam frumious"]["asked_count"] == 1
+        ask(client, "calloway exam snicker")
+        assert rows()["calloway exam snicker"]["asked_count"] == 1
