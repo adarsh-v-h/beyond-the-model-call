@@ -42,7 +42,7 @@ For each row it embeds the question with the real embedder and runs the real sea
 .venv/bin/python -m scripts.eval.answers --file ../eval/answers.csv --limit 150
 ```
 
-It asks each row through `POST /api/ask`. A row passes when its `expect` text is in the answer (case ignored), or, for `NOT_FOUND`, when the reply is a not-found fallback. Before each row it stops if the number of rows counted as model calls has reached `--limit`, and prints how many rows were not run. Every row counts except those with path `exact` or `clarify`, which never reach the model, and a row with no events counts too. The count can therefore only be too high, never let the script spend more than the limit. Exit code 1 means a row failed.
+It asks each row through `POST /api/ask`. A row passes when its `expect` text is in the answer (case ignored), or, for `NOT_FOUND`, when the reply is a fallback of kind `not_found`, or, for `OFF_TOPIC`, a fallback of kind `off_topic`. Before each row it stops if the number of rows counted as model calls has reached `--limit`, and prints how many rows were not run. Every row counts except those with path `exact` or `clarify`, which never reach the model, and a row with no events counts too. The count can therefore only be too high, never let the script spend more than the limit. Exit code 1 means a row failed.
 
 ## The question files in `eval/`
 
@@ -51,6 +51,8 @@ It asks each row through `POST /api/ask`. A row passes when its `expect` text is
 | `retrieval.csv` | `question,scheme,semester,branch,expected` | 60 rows: 50 on-topic with a phrase (or a subject code for the timetable) the right piece must hold, 10 off-topic with `expected` empty |
 | `audience.csv` | same | 10 rows: five questions from a CS 2022 semester 5 student, then the same five from an EC 2022 semester 5 student |
 | `answers.csv` | `question,scheme,semester,branch,expect` | 40 rows for the real model check: a short fact the answer must hold, or `NOT_FOUND` for 10 questions the documents do not answer |
+| `topics.csv` | same as `answers.csv` | 38 rows for the same check: 20 exam questions the documents do not answer (`NOT_FOUND`), 18 about something else (`OFF_TOPIC`) |
+| `topics-unseen.csv` | same as `answers.csv` | 40 rows, 20 of each kind, that the prompt was never tried on. Once used to change the prompt, they are no longer unseen: write new ones |
 
 ## What happens when a document changes
 

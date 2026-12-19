@@ -10,7 +10,7 @@ The app is React, Vite and TypeScript in `frontend/`. The look comes from `docs/
 | `/demo` | `src/pages/Chat.tsx` | Profile selects, sample questions, the conversation and the question form. |
 | `/admin` | `src/pages/admin/Documents.tsx` | Upload form with its own field checks (file, title, date, scheme and semester must all be given; scheme and semester start on "Pick"), and the table of uploaded documents, pending ones first. |
 | `/admin/documents/:id` | `src/pages/admin/Review.tsx` | The scanned page beside one card per piece. Edit labels, pick an action, approve; withdraw an approved document after a confirm step; restore a withdrawn one. |
-| `/admin/questions` | `src/pages/admin/Questions.tsx` | Two sections, each with its count in the heading: reported answers (edit, mark correct, hide) and the table of unanswered questions, each row with a Done button. |
+| `/admin/questions` | `src/pages/admin/Questions.tsx` | Two sections, each with its count in the heading: reported answers (edit, mark correct, hide) and the table of unanswered questions with their topic, each row with a Done button. A line above the table says what the list is for. |
 | anything else | `src/pages/NotFound.tsx` | The shared nav, "Page not found" and a link home. |
 
 Routes are set in `src/App.tsx`. The admin pages share the `Nav` with a Documents and a Questions link (`AdminPage` in `src/components/admin/shared.tsx`). Their extra styles are in `src/styles/admin.css`, with tokens only.
@@ -41,7 +41,7 @@ The Documents and Questions pages never show "Request failed"; they set their ow
 
 `ask` posts the question and reads the response body with a stream reader and one `TextDecoder` in streaming mode, so a character split across two reads stays whole. The text is cut into server-sent event blocks at each blank line. A block with no `data:` line (the keep-alive `: ping`) is skipped. Every other block becomes `{type: <event name>, ...<data JSON>}` and goes to `onEvent` as soon as the block is complete. Text after the last blank line waits for the next read.
 
-The chat page shows `token` text as it arrives, with the red caret. `done` replaces the text with the final answer and adds the source line. `fallback` shows the fallback box, neutral unless its `kind` is `error`. A failed request, or a stream that ends with neither, shows "Something went wrong. Try again." in the red form of the box.
+The backend sends an answer as one `token` with the whole text. The chat page shows `token` text with the red caret until `done` comes. `done` replaces the text with the final answer and adds the source line. `fallback` shows the fallback box, neutral unless its `kind` is `error`. A failed request, or a stream that ends with neither, shows "Something went wrong. Try again." in the red form of the box.
 
 ## Run the dev server
 

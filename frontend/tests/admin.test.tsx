@@ -490,6 +490,16 @@ const UNANSWERED = [
     semester: "5",
     branch: "CS",
     asked_count: 4,
+    category: "Exam day",
+  },
+  {
+    id: 2,
+    question_text: "Can I write the exam in Hindi?",
+    scheme: "2022",
+    semester: "5",
+    branch: "CS",
+    asked_count: 1,
+    category: null,
   },
 ];
 
@@ -514,14 +524,17 @@ describe("questions view", () => {
     expect(within(shown).queryByText("Hidden")).toBeNull();
     expect(within(shown).getByRole("button", { name: "Hide" })).toBeTruthy();
     expect(within(shown).getByText("All students")).toBeTruthy();
-    const unansweredHead = await screen.findByRole("heading", { level: 2, name: /^Unanswered\s*1$/ });
-    const table = await screen.findByRole("region", { name: /^Unanswered\s*1$/ });
+    const unansweredHead = await screen.findByRole("heading", { level: 2, name: /^Unanswered\s*2$/ });
+    const table = await screen.findByRole("region", { name: /^Unanswered\s*2$/ });
     expect(table.getAttribute("aria-labelledby")).toBe(unansweredHead.id);
     const heads = within(table).getAllByRole("columnheader").map((h) => h.textContent);
-    expect(heads).toEqual(["Question", "Scheme", "Sem", "Branch", "Times asked", "Action"]);
+    expect(heads).toEqual(["Question", "Topic", "Scheme", "Sem", "Branch", "Times asked", "Action"]);
     const cells = within(within(table).getAllByRole("row")[1]!).getAllByRole("cell");
-    expect(cells.slice(0, 5).map((c) => c.textContent)).toEqual(["Is there a dress code?", "2022", "5", "CS", "4"]);
-    expect(within(cells[5]!).getByRole("button", { name: "Done: Is there a dress code?" })).toBeTruthy();
+    expect(cells.slice(0, 6).map((c) => c.textContent)).toEqual(["Is there a dress code?", "Exam day", "2022", "5", "CS", "4"]);
+    expect(within(cells[6]!).getByRole("button", { name: "Done: Is there a dress code?" })).toBeTruthy();
+    const second = within(within(table).getAllByRole("row")[2]!).getAllByRole("cell");
+    expect(second[1]!.textContent).toBe("");
+    expect(screen.getByText("Exam questions that no document answers. The most asked come first.")).toBeTruthy();
   });
 
   it("marks an answer correct and reloads the list", async () => {
@@ -540,6 +553,7 @@ describe("questions view", () => {
     expect(jsonBody(callsTo(fetchMock, "PATCH", "/api/admin/answers/21")[0])).toEqual({ is_valid: true });
     expect(callsTo(fetchMock, "GET", "/api/admin/answers?reported=true").length).toBe(2);
     expect(screen.getByRole("heading", { level: 2, name: /^Unanswered\s*0$/ })).toBeTruthy();
+    expect(screen.queryByText(/no document answers/)).toBeNull();
   });
 
   it("edits an answer's text", async () => {

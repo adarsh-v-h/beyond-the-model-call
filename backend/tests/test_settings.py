@@ -81,3 +81,11 @@ def test_config_refuses_an_empty_scheme_list():
 
 def test_every_config_value_comes_from_the_file():
     assert all(field.is_required() for field in Config.model_fields.values())
+
+
+def test_the_words_that_name_exams_are_whole_lower_case_and_never_empty():
+    words = load_config().exam_words
+    assert {"exam", "examination", "hall ticket", "revaluation", "backlogs", "cgpa"} <= set(words)
+    assert all(word == word.lower().strip() for word in words)
+    with pytest.raises(ValidationError):
+        Config(**{**load_config().model_dump(), "exam_words": []})

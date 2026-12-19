@@ -1,4 +1,3 @@
-from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -36,8 +35,16 @@ class Embedder(Protocol):
     def embed_passages(self, texts: list[str]) -> list[np.ndarray]: ...
 
 
+@dataclass(frozen=True)
+class ModelCall:
+    model: str
+    first_word_ms: int | None
+    total_ms: int
+    error: str | None
+
+
 class AnswerModel(Protocol):
-    def stream(self, system: str, user: str, calls: list[str]) -> Iterator[str]: ...
+    def reply(self, system: str, user: str, schema: dict, calls: list[ModelCall]) -> str: ...
 
 
 @dataclass(frozen=True)

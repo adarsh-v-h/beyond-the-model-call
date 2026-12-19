@@ -3,11 +3,12 @@
 All code is in `backend/app/`. It is sync Python.
 
 - `settings.py`: every value from `.env`, all required.
-- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` and `match_min` (both 0.75) and `retrieve_min` (0.55), and the asking limits: `top_k` (10 pieces per search), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). `retrieve_min` 0.55 was confirmed with `eval/retrieval.csv` (see `docs/demo.md`). `similar_question_min` and `match_min` are set by hand. No field has a default in the code: `config.yaml` is the one source, and a missing value stops the start-up. `INDIA` (UTC+5:30) is defined here once, for the end of a valid-until day and for asking.
+- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` and `match_min` (both 0.75) and `retrieve_min` (0.55), and the asking limits: `top_k` (10 pieces per search), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). `exam_words` is the list of words and phrases that mark a question as one about exams. `retrieve_min` 0.55 was confirmed with `eval/retrieval.csv` (see `docs/demo.md`). `similar_question_min` and `match_min` are set by hand. No field has a default in the code: `config.yaml` is the one source, and a missing value stops the start-up. `INDIA` (UTC+5:30) is defined here once, for the end of a valid-until day and for asking.
 - `db.py`: `open_pool` opens the connection pool and registers the vector type. `migrate` applies the numbered files in `backend/migrations/` once each and records them in `schema_migrations`. Table changes are new numbered files.
-- `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Parts` bundle, the `Page` and `TextBox` shapes, `ModelError`, `UnsupportedFile` and `check_key` (the file key check used by both file stores). `parts.py` imports `Parts` from there, so `documents/` and `asking/` never import `parts.py`.
+- `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Parts` bundle, the `Page`, `TextBox` and `ModelCall` shapes, `ModelError`, `UnsupportedFile` and `check_key` (the file key check used by both file stores). `parts.py` imports `Parts` from there, so `documents/` and `asking/` never import `parts.py`.
 - Another `EMBEDDING_MODEL` needs a new migration for the vector size, a new `EMBEDDING_DIM` in `adapters/ports.py`, and its own query prefix.
-- `adapters/clock.py`, `embedder.py`, `answer_model.py`, `pdf_reader.py`, `scan_reader.py`, `file_store.py`: the real parts. The embedder and the scan reader load their models on first use. The answer model tries the fallback model once if the main one fails before any text came out. The PDF reader is local and fast, so tests use the real one; it also takes a PNG or JPEG upload as one page.
+- `adapters/clock.py`, `embedder.py`, `answer_model.py`, `pdf_reader.py`, `scan_reader.py`, `file_store.py`: the real parts. The embedder and the scan reader load their models on first use. The answer model is described under "The answer model". The PDF reader is local and fast, so tests use the real one; it also takes a PNG or JPEG upload as one page.
+- `event_log.py`: `write`, the only code that adds a row to `events`. See "Event log".
 - `adapters/fakes.py`: the fake parts for tests. Fakes live only here.
 - `parts.py`: `build_parts(settings, fake)` is the one place that picks real or fake parts.
 - `main.py` and `api/`: `create_app` wires parts, pool and config into the web app. `build()` is the real start-up used by uvicorn. `run.py` starts uvicorn with the host and port from `.env`: `python -m app.run`. Routes so far: `GET /api/health`, `GET /api/options` (schemes, semesters, branches and the category names), `POST /api/ask`, `POST /api/answers/{id}/report` and the admin routes in `api/admin.py`. `build()` also fills the vectors of the category sample questions once, after the migrations.
@@ -59,7 +60,7 @@ Each branch has spellings in the `branches` table. A spelling of 3 letters or fe
 
 ### Category suggestion
 
-Migration 003 holds the sample questions of each category. `fill_sample_vectors` embeds the ones that have no vector or a vector from another model. `suggest_category` returns the category of the sample closest to a piece.
+Migration 003 holds the sample questions of each category. `fill_sample_vectors` embeds the ones that have no vector or a vector from another model. `suggest_category` returns the category of the sample closest to a vector. It labels a new piece, and a question that goes into `unanswered`.
 
 ## Review and approval
 
@@ -69,7 +70,7 @@ This is the part that decides which students see which answer; design sections 8
 - `documents/review.py`: editing a pending piece, and the pieces of a document with their matches.
 - `documents/approve.py`: `approve`, `withdraw` and `restore`.
 - `documents/errors.py`: `DocumentError` and its `Problem`, raised by the two files above.
-- `api/admin.py`: the admin routes. They read the request, call the functions above, commit, and turn errors into HTTP statuses.
+- `api/admin.py`: the admin routes. They read the request, call the functions above, write the event, commit, and turn errors into HTTP statuses.
 - `api/audience.py`: `check_audience`, the one check of scheme, semester and branch.
 
 ### Audiences
@@ -123,7 +124,7 @@ Correcting or replacing has no undo. A piece that was replaced stays `replaced` 
 
 ### Errors
 
-`approve`, `withdraw` and `restore` each work inside one transaction. They and `edit_piece` never commit; the route commits. A refusal raises `DocumentError(problem, detail)` and changes nothing. The code in `documents/` knows no HTTP status: `PROBLEM_STATUS` in `api/admin.py` is the one place that maps a problem to a status, and the body is `{"detail": detail}`.
+The route opens one transaction (`_logged_refusals` in `api/admin.py`) around the action and its event, so both are saved or neither is. The transactions inside `approve`, `withdraw`, `restore` and `ingest` are savepoints of it. A refusal raises `DocumentError(problem, detail)` and changes nothing. The code in `documents/` knows no HTTP status: `PROBLEM_STATUS` in `api/admin.py` is the one place that maps a problem to a status, and the body is `{"detail": detail}`.
 
 | Problem | Status | Example |
 |---|---|---|
@@ -141,9 +142,9 @@ The code is in `backend/app/asking/` and the routes in `backend/app/api/ask.py` 
 - `clean.py`: the cleaned wording, used as the key everywhere.
 - `cache.py`: `AnswerCache`, loading saved answers and picking one for a student.
 - `retrieve.py`: the search, and the SQL that fits a row to a student.
-- `prompt.py`: the prompt, `sendable` (the part of a reply that is safe to stream) and `parse_reply`.
+- `prompt.py`: the prompt, `reply_schema` (the JSON format the model must use) and `parse_reply`.
 - `flight.py`: `SingleFlight`, one model call for many students.
-- `store.py`: `Store`, every row written by asking: answers with their sources and blocks, hits, `unanswered` and `query_log`. `Asked` holds one question on its way to the model and to the store.
+- `store.py`: `Store`, every row written by asking: answers with their sources and blocks, hits, `unanswered`, and `query_log` with its `model.call` events. `Asked` holds one question on its way to the model and to the store.
 
 The category router, `dedupe_max` and the token budget of the design are not built, because the test questions did not need them.
 
@@ -153,25 +154,44 @@ The category router, `dedupe_max` and the token budget of the design are not bui
 2. **Clean** (`clean.py`). NFKC, lowercase, single spaces, no trailing `?`, `.` or `!`, and the short forms in `backend/glossary.json` expanded as whole words, longest first. Words such as "not" are never dropped.
 3. **Memory** (`cache.py`). The answers saved for the same cleaned wording are taken from memory, or loaded from the database and kept in memory when there are any. `pick` keeps the answers whose audience fits the student, that are not expired and not blocked for the student, and takes the narrowest; two different answers equally narrow is a miss. A hit adds 1 to `hit_count` and answers at once with path `exact`.
 4. **Reported**. If the same wording for this student belongs to an answer with `report_limit` reports or more, the student gets the not-found message. The answer stays hidden until an admin edits it or sets it valid.
-5. **Search** (`retrieve.py`). The question is embedded and the best `top_k` approved pieces the student may see are found by cosine similarity. A piece is skipped when a `chunk_overrides` row hides it behind an approved piece that fits the student. No piece at `retrieve_min` or above: the not-found message, or the no-documents message when no approved piece at all fits the student's scheme, semester and branch, and the question goes into `unanswered`. That table counts by cleaned wording and audience, and keeps the first wording typed.
-6. **One model call** (`prompt.py`). The pieces at `retrieve_min` or above go to Nemotron with today's India date and the student's profile. `&`, `<` and `>` in a piece are escaped, so its text cannot close its own tag. The reply is streamed as described under "Streaming". The reply must end with `Source: <piece numbers>`, on its own line or at the end of the last line. `NOT_FOUND` gives the not-found message and an `unanswered` row. A reply without a valid source line is shown but never saved. A model error gives the busy message with path `error`.
+5. **Search** (`retrieve.py`). The question is embedded and the best `top_k` approved pieces the student may see are found by cosine similarity. A piece is skipped when a `chunk_overrides` row hides it behind an approved piece that fits the student. When no piece is at `retrieve_min` or above, there are three cases:
+   - No approved piece at all fits the student's scheme, semester and branch: the no-documents message, and the question goes into `unanswered`.
+   - The cleaned question holds one of the `exam_words` as a whole word or phrase: the not-found message, and the question goes into `unanswered`.
+   - Otherwise: the off-topic message. Nothing is recorded in `unanswered`.
+
+   `unanswered` counts by cleaned wording and audience, and keeps the first wording typed and the category suggested then.
+6. **One model call** (`prompt.py`). The pieces at `retrieve_min` or above go to Nemotron with today's India date and the student's profile. `&`, `<` and `>` in a piece are escaped, so its text cannot close its own tag. `parse_reply` checks the whole reply (see "The reply format") and gives one of four kinds:
+   - `answer`: goes on to step 7.
+   - `not_in_documents`: the not-found message and an `unanswered` row.
+   - `not_about_exams`: the off-topic message and no `unanswered` row. When the question holds one of the `exam_words`, it is treated like `not_in_documents`.
+   - `bad`: the busy message with path `error`. A model error gives the same. Nothing is saved or recorded in `unanswered`, and the text is never shown.
 7. **Save**. In one transaction the cited pieces are locked `for share`; if one is no longer approved, nothing is saved. The answer's audience takes the student's value for each of scheme, semester and branch where any sent piece, or any piece that blocked a cached answer for this student, is not `all`. An answer already saved for that audience and wording is rewritten in place, unless an admin wrote it (`is_manual`). The category is the most common one of the cited pieces. `expires_at` is the earliest `valid_until` of the cited pieces, or the coming midnight India time if the wording holds today, tomorrow, tonight, next, upcoming or this week and that is earlier. Each approved piece narrower than the answer and at least `similar_question_min` similar to the question adds a block. After the commit the wording's answers are loaded into memory again.
 
-Every question writes one `query_log` row: the text as typed, the profile, the path, the number of model calls, the best score, the answer id and the time taken.
+Every question writes one `query_log` row: the text as typed, the profile, the path, the `kind` of the message (null for an answer), the number of model calls, the best score, the answer id and the time taken. It is written before the student gets the reply, so a student who leaves early is still counted.
 
-### Streaming
+### The reply format
 
-The `token` texts, joined, are exactly the `answer` of the `done` event for the student whose question made the call. `sendable` looks at the whole reply so far and returns the part that every possible rest of the reply leaves in the answer; `Asker` sends what is new in it.
+`reply_schema(count)` describes the three shapes a reply may have, with the source numbers limited to the pieces that were sent. The service makes the model keep to it.
 
-- Nothing is sent before 12 characters have come and the reply is clearly not `NOT_FOUND`. Nothing of a `NOT_FOUND` reply is ever sent.
-- Text that may be the start of a source part is held, down to a single `s` at the end of the text. "Name the source: the notice" is sent once the next letter shows it is not a source part.
-- After a line that starts with `Source:`, everything is held until the reply ends.
-- Spaces and line breaks at the end are held, because the answer is stripped. An indented line is held until the next line starts, because `parse_reply` strips the line that holds the source part. After a line break other than a plain newline, everything is held until the end.
-- What is left when the reply ends is sent as one last `token` before `done`.
+| Shape | Kind |
+|---|---|
+| `{"about_exams": false}` | `not_about_exams` |
+| `{"about_exams": true, "found": false}` | `not_in_documents` |
+| `{"about_exams": true, "found": true, "sources": [1, 3], "answer": "..."}` | `answer` |
+
+`parse_reply` trusts none of it and checks the reply again. Text that is not JSON, a missing field, a wrong type (`1` is not `true`, and `true` is not the number 1), a blank answer, no sources or a source outside the pieces sent gives `bad`. Sources keep their order without repeats.
+
+### The answer model
+
+`AnswerModel.reply(system, user, schema, calls)` returns the whole reply text or raises `ModelError`. `NvidiaAnswerModel` streams from the service, so that it notices silence.
+
+- The main model gets 4 seconds (`MAIN_SILENCE_SECONDS`) to connect and between any two pieces of data. The backup gets 20 (`BACKUP_SILENCE_SECONDS`).
+- When the main model fails or is silent, also halfway, its text is dropped and the backup gets the same request once. When both fail, `ModelError` is raised.
+- Each attempt adds one `ModelCall` to `calls`: the model, the milliseconds to the first text (or null), the total milliseconds, and the error. The error is the class name and the HTTP status when there is one, such as `InternalServerError 503`. It never holds the message of the error.
 
 ### Single flight
 
-Only one model call runs at a time for the same student audience and cleaned wording. Another student asking the same while it runs waits up to `flight_wait_seconds` and gets the same result: one `token` with the whole answer and the same `done`, or the same message. Its `query_log` row has 0 model calls. A student who arrives just after the call ended finds the saved answer in memory instead of calling again. If the call fails or the wait runs out, the waiting students get the busy message.
+Only one model call runs at a time for the same student audience and cleaned wording. Another student asking the same while it runs waits up to `flight_wait_seconds` and gets the same result: one `token` with the whole answer and the same `done`, or the same message. Its `query_log` row has 0 model calls. A student who arrives just after the call ended finds the saved answer in memory instead of calling again. If the call fails, its reply is bad or the wait runs out, the waiting students get the busy message.
 
 ### Many students at once
 
@@ -183,9 +203,9 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 
 | Event | Data |
 |---|---|
-| `token` | `{"text"}`: the next part of the answer, never the source part; a saved or shared answer comes as one `token` |
+| `token` | `{"text"}`: the whole answer, in one event, for a new answer as for a saved or shared one |
 | `done` | `{"answer_id", "answer", "sources", "path"}`; `answer_id` is null when nothing was saved; each source is `{"title", "issued_on", "page_no"}` with `issued_on` as `YYYY-MM-DD` or null; path `exact` or `new` |
-| `fallback` | `{"kind", "message", "path"}`; kind is one of the screen kinds, `not_found`, `no_documents` or `error`; path `clarify`, `fallback` or `error` |
+| `fallback` | `{"kind", "message", "path"}`; kind is one of the screen kinds, `not_found`, `off_topic`, `no_documents` or `error`; path `clarify`, `fallback` or `error` |
 
 ### Calls (design section 4)
 
@@ -195,7 +215,7 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 | Nothing relevant in the documents | 0 |
 | Many students ask the same new question at once | 1 for all |
 | New wording or new question | 1 |
-| Nemotron 3 Ultra fails or is too slow | 1 more, to Super VL |
+| Nemotron 3 Ultra fails or is silent for 4 seconds | 1 more, to Super VL |
 | Document approved, answers become invalid | 0. Each is rewritten only when a student asks again |
 | Labelling an uploaded document | 0 |
 
@@ -206,10 +226,31 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 ### Reports and the admin answer routes
 
 - `POST /api/answers/{id}/report` with `{"session_id"}` counts one report per session. At `report_limit` reports the answer becomes invalid and leaves memory.
-- `GET /api/admin/unanswered` lists the questions with no answer, most asked first.
+- `GET /api/admin/unanswered` lists the exam questions that no document answers, most asked first, each with its `category` (or null).
 - `DELETE /api/admin/unanswered/{id}` removes one of them: 204 with no body, or 404 `question not found`. If a student asks it again and there is still no answer, it comes back with a count of 1.
 - `GET /api/admin/answers` lists all answers, newest first; with `?reported=true` only reported ones, most reported first.
 - `PATCH /api/admin/answers/{id}` takes `answer_text` or `is_valid`; both together are a 422 and change nothing. New text makes the answer manual and valid. New text or `is_valid` true deletes its reports. The answer leaves memory.
+
+## Event log
+
+Every admin action, every report and every model call writes one row in `events` through `write` in `backend/app/event_log.py`. A new admin action does the same.
+
+| `event_name` | Actor | Target | `data` on success |
+|---|---|---|---|
+| `document.upload` | admin | document | `title`, `pieces` |
+| `document.approve` | admin | document | `actions` (how many of each action), `cleared` and `blocked` (answer ids) |
+| `document.withdraw` | admin | document | `cleared`, `blocked` |
+| `document.restore` | admin | document | `pieces` |
+| `piece.edit` | admin | piece | `fields`, the names of the fields sent |
+| `answer.edit`, `answer.mark_correct`, `answer.hide` | admin | answer | empty |
+| `answer.report` | student | answer | `reports`, the count so far |
+| `unanswered.done` | admin | question, the id in `unanswered` | `asked_count` |
+| `model.call` | system | question, the id in `query_log` | the fields of `ModelCall`; outcome `failure` when `error` is set |
+
+- The event of an action that worked is written in the transaction of that action. If the event cannot be written, the action does not happen.
+- A refused action is rolled back, then its event is written on its own with outcome `failure` and `{"reason": <the detail of the reply>}`. This covers a refused file type and every `DocumentError` of approve, withdraw, restore and piece edit, with the id from the URL as target.
+- These write no event: a request refused by validation (pydantic or `check_audience`), a file that is too large, a 404 on an answer or an `unanswered` row, and a second report from the same session.
+- `data` never holds the text of a question, an answer or a piece.
 
 ## How to swap a part
 

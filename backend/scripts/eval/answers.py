@@ -9,7 +9,7 @@ import httpx
 from app.settings import Settings
 from scripts.client import TIMEOUT_SECONDS, default_url
 
-NOT_FOUND = "NOT_FOUND"
+FALLBACK_KINDS = {"NOT_FOUND": "not_found", "OFF_TOPIC": "off_topic"}
 FREE_PATHS = ("exact", "clarify")
 
 
@@ -17,8 +17,8 @@ def check(expect: str, events: list[tuple[str, dict]]) -> bool:
     if not events:
         return False
     kind, data = events[-1]
-    if expect == NOT_FOUND:
-        return kind == "fallback" and data.get("kind") == "not_found"
+    if expect in FALLBACK_KINDS:
+        return kind == "fallback" and data.get("kind") == FALLBACK_KINDS[expect]
     return kind == "done" and expect.lower() in data.get("answer", "").lower()
 
 

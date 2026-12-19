@@ -7,27 +7,28 @@ from fastapi.testclient import TestClient
 from test_ask import SEM5, seed
 from test_ask_api import ask, events
 
+from app.adapters.ports import ModelCall
 from app.config import load_config
 from app.main import create_app
 from app.parts import build_parts
+from tests.replies import found
 
 STUDENTS = 60
 
 
 class SlowModel:
-    def __init__(self, reply):
-        self.reply = reply
+    def __init__(self, text):
+        self.text = text
         self.lock = threading.Lock()
         self.count = 0
         self.release = threading.Event()
 
-    def stream(self, system, user, calls):
-        calls.append("slow")
+    def reply(self, system, user, schema, calls):
+        calls.append(ModelCall("slow", 1, 1, None))
         with self.lock:
             self.count += 1
         self.release.wait(10)
-        for start in range(0, len(self.reply), 8):
-            yield self.reply[start : start + 8]
+        return self.text
 
 
 def make_client(settings, pool, model):
@@ -45,7 +46,7 @@ def wait_until(check, seconds):
 
 def test_sixty_students_with_one_new_question_all_get_the_answer(settings, pool):
     seed(pool, "bandersnatch exam hall seating plan", SEM5)
-    model = SlowModel("Seats are on the notice board.\nSource: 1")
+    model = SlowModel(found("Seats are on the notice board.", 1))
     with make_client(settings, pool, model) as client, ThreadPoolExecutor(STUDENTS) as workers:
         waiting = [
             workers.submit(ask, client, "bandersnatch exam hall seating plan")
@@ -62,7 +63,7 @@ def test_sixty_students_with_one_new_question_all_get_the_answer(settings, pool)
 
 def test_a_saved_answer_is_quick_while_sixty_new_questions_wait(settings, pool):
     seed(pool, "frumious lab record deadline", SEM5)
-    model = SlowModel("Submit it by Friday.\nSource: 1")
+    model = SlowModel(found("Submit it by Friday.", 1))
     model.release.set()
     with make_client(settings, pool, model) as client, ThreadPoolExecutor(STUDENTS) as workers:
         assert events(ask(client, "frumious lab record deadline"))[-1][1]["path"] == "new"

@@ -49,6 +49,7 @@ export type Unanswered = {
   scheme: string;
   semester: string;
   branch: string;
+  category: string | null;
   asked_count: number;
 };
 export type SavedAnswer = {

@@ -1,11 +1,10 @@
 import hashlib
 import re
-from collections.abc import Iterator
 from datetime import datetime, timedelta
 
 import numpy as np
 
-from app.adapters.ports import EMBEDDING_DIM, TextBox, check_key
+from app.adapters.ports import EMBEDDING_DIM, ModelCall, TextBox, check_key
 
 
 class FakeClock:
@@ -40,18 +39,18 @@ class FakeEmbedder:
 class FakeAnswerModel:
     def __init__(self, replies: list[str | Exception]) -> None:
         self._replies = list(replies)
-        self.calls: list[dict[str, str]] = []
+        self.calls: list[dict] = []
 
-    def stream(self, system: str, user: str, calls: list[str]) -> Iterator[str]:
-        calls.append("fake")
-        self.calls.append({"system": system, "user": user})
+    def reply(self, system: str, user: str, schema: dict, calls: list[ModelCall]) -> str:
+        self.calls.append({"system": system, "user": user, "schema": schema})
         if not self._replies:
             raise AssertionError("no fake reply left")
         reply = self._replies.pop(0)
         if isinstance(reply, Exception):
+            calls.append(ModelCall("fake", None, 0, type(reply).__name__))
             raise reply
-        for start in range(0, len(reply), 8):
-            yield reply[start : start + 8]
+        calls.append(ModelCall("fake", 0, 0, None))
+        return reply
 
 
 class FakeScanReader:

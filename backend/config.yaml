@@ -8,3 +8,28 @@ report_limit: 3
 top_k: 10
 flight_wait_seconds: 60
 ask_slots: 200
+exam_words:
+  - exam
+  - exams
+  - examination
+  - examinations
+  - hall ticket
+  - hall tickets
+  - question paper
+  - question papers
+  - revaluation
+  - retotalling
+  - supplementary
+  - backlog
+  - backlogs
+  - marks
+  - marks card
+  - internal assessment
+  - continuous internal evaluation
+  - sgpa
+  - cgpa
+  - semester
+  - attendance
+  - invigilator
+  - scribe
+  - transcript

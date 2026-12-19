@@ -339,6 +339,12 @@ def test_check():
     assert check("Rs 750", []) is False
     busy = [("fallback", {"kind": "error", "message": "Busy.", "path": "error"})]
     assert check("NOT_FOUND", busy) is False
+    other = [("fallback", {"kind": "off_topic", "message": "Exams only.", "path": "fallback"})]
+    assert check("OFF_TOPIC", other) is True
+    assert check("NOT_FOUND", other) is False
+    assert check("OFF_TOPIC", fallback) is False
+    assert check("OFF_TOPIC", busy) is False
+    assert check("OFF_TOPIC", done) is False
 
 
 @pytest.mark.parametrize(

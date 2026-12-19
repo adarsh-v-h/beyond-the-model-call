@@ -59,6 +59,7 @@ TABLES = {
         "semester",
         "branch",
         "asked_count",
+        "category",
     },
     "answer_reports": {"answer_id", "session_id", "reported_at"},
     "query_log": {
@@ -73,6 +74,17 @@ TABLES = {
         "best_score",
         "answer_id",
         "ms",
+        "kind",
+    },
+    "events": {
+        "id",
+        "occurred_at",
+        "event_name",
+        "outcome",
+        "actor_type",
+        "target_type",
+        "target_id",
+        "data",
     },
     "categories": {"name"},
     "category_samples": {"category", "sample_question", "embedding"},
@@ -297,3 +309,20 @@ def test_old_unanswered_rows_are_merged_by_their_cleaned_text(conn):
             "insert into unanswered (question_text, cleaned_text, scheme, semester, branch) "
             "values ('When is the exam', 'when is the exam', '2022', '5', 'CS')"
         )
+
+
+@pytest.mark.parametrize(("outcome", "actor"), [("maybe", "admin"), ("success", "robot")])
+def test_events_refuse_unknown_outcomes_and_actors(conn, outcome, actor):
+    with pytest.raises(psycopg.errors.CheckViolation):
+        conn.execute(
+            "insert into events (event_name, outcome, actor_type) values ('x', %s, %s)",
+            (outcome, actor),
+        )
+
+
+def test_an_event_fills_its_time_and_empty_data(conn):
+    when, now, data = conn.execute(
+        "insert into events (event_name, outcome, actor_type) "
+        "values ('x', 'success', 'system') returning occurred_at, now(), data"
+    ).fetchone()
+    assert (when, data) == (now, {})

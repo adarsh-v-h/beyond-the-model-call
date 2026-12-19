@@ -1,6 +1,6 @@
-# Approved Answers
+# Beyond the model call
 
-A chatbot that answers only from documents a person has approved. It names the page each answer came from, and it says so when the documents do not hold the answer.
+An exam assistant that answers only from documents a person has approved. It names the page each answer came from. When the documents do not hold the answer, it says so and records the question, so the college can see which document is missing.
 
 It began as a college assignment: build a chatbot for exam questions. Our first idea was one model call with a few documents loaded. That works in a demo. Then we asked what happens when a circular changes, when a whole class asks the same thing at once, or when one branch has its own notice. Most of this repository is the answer to those questions.
 
@@ -17,14 +17,22 @@ flowchart TD
     S -- no --> G([Is any approved text close enough?])
     G -- yes --> M[One model call, shared by all who ask it now]
     S -- yes --> A[Answer with its source]
-    M --> A
-    M -- not found --> F[Ask the exam section]
-    G -- no --> F
+    M -- found --> A
+    M -- not found --> E([Is it about exams?])
+    G -- no --> E
+    E -- yes --> F[Ask the exam section, and record the missing document]
+    E -- no --> O[This assistant only answers exam questions]
 ```
 
 ## The problems we ran into
 
 **A saved answer can outlive its document.** Saving answers makes a chatbot fast, and it also makes it repeat an old fee after the fee has changed. Each saved answer is linked to the pieces of text it came from. When one of those pieces is replaced or withdrawn, only the answers linked to it are cleared.
+
+**Asking the model for its source is not enough.** Our first prompt asked the model to end with a source line. For short answers it sometimes left the line out. Now the service forces the reply into a fixed format: is this about exams, was it found, which numbered pieces state it, and only then the answer. The only numbers it can give are those of the pieces we sent. The code turns a number into a title and a page, so the model never writes a source itself. A reply that fails the check is never shown.
+
+**"I don't know" has two meanings.** "Will it rain today?" and "Can I write the exam in Hindi?" both have no answer in the documents. The first gets "This assistant only answers questions about college exams." The second sends the student to the exam section and is recorded with a count and a topic, so the college can see which document to upload next.
+
+**The model is the slow part.** Our own steps take about 10 ms. The model usually takes a second, and sometimes much longer. If the main model is silent for 4 seconds, the same question goes to a second model.
 
 **Similar questions are not the same question.** We wanted to reuse an answer when the wording was close. "2 backlogs" and "3 backlogs" scored 0.954 in similarity. Real rewordings scored 0.869 in the middle. No cut-off separates those, and nine embedding models did not fix it. So a saved answer is reused only for the same wording, after cleaning up spaces, capitals and short forms.
 
@@ -44,50 +52,124 @@ Measured on one laptop (Apple M5, 16 GB) with the real model. How each number wa
 |---|---|---|
 | Never clear saved answers | 16 | 0 |
 | Clear everything | 0 | 60 |
-| Clear only linked answers (this project) | **0** | **29** |
+| Clear only linked answers (this project) | **0** | **28** |
 
 **Speed**
 
 | Request | Time |
 |---|---|
 | Saved answer, 20 students at a time | 20 ms median, 24 ms at the 95th percentile, about 1,000 a second |
-| Off-topic question, refused without a model call | 9 ms median |
-| New question, one model call | 1.3 s median, 3.1 s at the 95th percentile |
-| 50 students, one new question, same moment | 1 model call, 50 identical answers, all within 0.8 s |
+| Off-topic question, refused without a model call | 7 ms median |
+| New question, sent to the model | 1.9 s median, 4.2 s at the 95th percentile |
+| 50 students, one new question, same moment | 1 model call, 50 identical answers, all within 1.3 s |
 
-**Accuracy.** 40 of 40 on our test questions, including 10 that the documents do not answer. In the test above, 59 of 60 were right before the change and 59 of 60 after it.
+**Accuracy.** 40 of 40 on our test questions, including 10 that the documents do not answer. In the test above, 60 of 60 were right before the change and 60 of 60 after it. On 40 questions with no answer in the documents, which we had never tried while writing the prompt, 39 got the right one of the two replies.
 
 ## Limits
 
 - It is a prototype. It runs on one laptop as one process, and the admin page has no login.
 - The circulars are made up and marked "Sample". We wrote the test questions too, and there are only a few dozen pieces of text.
 - Clearing works on links to pieces, so it clears more than it must: 12 answers that were still right were cleared as well.
-- If the model answers without naming a source, the student still sees the answer, with no source line. It is never saved.
+- The format guarantees that an answer names a piece it was given. It does not prove that the piece says it. That is what the accuracy tests are for.
 - A new wording always costs a model call.
 
-## Run it
+## What gets recorded
 
-Needs Python 3.13, Node 22.22 or later, PostgreSQL 15 or later with [pgvector](https://github.com/pgvector/pgvector), and a free [NVIDIA API key](https://build.nvidia.com).
+| Table | One row for |
+|---|---|
+| `query_log` | Every question: the result, the number of model calls, the closest match and the time |
+| `events` | Every upload, edit, approval, withdrawal and report, and every model call with its time and its error |
+| `unanswered` | Every exam question that no document answers, with its topic and how often it was asked |
+
+An admin action and its event are written together, so neither exists without the other.
+
+## Set it up
+
+You need:
+
+| | Version | On macOS |
+|---|---|---|
+| Python | 3.13 | installed by `uv` |
+| [uv](https://docs.astral.sh/uv/) | any recent | `brew install uv` |
+| Node | 22.22 or later | `brew install node` |
+| PostgreSQL with [pgvector](https://github.com/pgvector/pgvector) | 15 or later | `brew install postgresql@17 pgvector` |
+| NVIDIA API key | free | [build.nvidia.com](https://build.nvidia.com) |
+
+**1. Get the code and install both parts.**
 
 ```
+git clone https://github.com/adarsh-v-h/beyond-the-model-call
+cd beyond-the-model-call
 cp .env.example .env
 cd backend
 uv venv --python 3.13 .venv
 uv pip sync --require-hashes requirements.txt requirements-dev.txt
 cd ../frontend
 npm ci
+cd ..
 ```
 
-Fill in `.env`. Create the two databases it names, with its user as owner, and run `create extension vector` in each as a superuser. Then start both parts, each in its own terminal:
+**2. Create the databases.** Open `psql postgres` as a superuser and run this with a password of your own. The second database is for the tests, which empty it on every run.
+
+```
+create role exam_faq login password 'your-password';
+create database exam_faq owner exam_faq;
+create database exam_faq_test owner exam_faq;
+\c exam_faq
+create extension vector;
+\c exam_faq_test
+create extension vector;
+```
+
+**3. Fill in `.env`.** Only two values are empty: `NVIDIA_API_KEY` and `DB_PASSWORD`.
+
+**4. Start it**, each part in its own terminal.
 
 ```
 cd backend && .venv/bin/python -m app.run
+```
+
+```
 cd frontend && npm run dev
 ```
 
-Load the sample circulars with `cd backend && .venv/bin/python -m scripts.demo.load`, then open the address that the frontend prints.
+The first start downloads the embedding model (about 70 MB) and creates the tables.
 
-Checks:
+**5. Load the twelve sample circulars** in a third terminal.
+
+```
+cd backend && .venv/bin/python -m scripts.demo.load
+```
+
+| Page | Address |
+|---|---|
+| Ask a question | http://127.0.0.1:5173/demo |
+| Upload and approve documents | http://127.0.0.1:5173/admin |
+| Reported answers and missing documents | http://127.0.0.1:5173/admin/questions |
+
+Try "What is the late fee for exam registration?", then ask it again. The first answer takes about a second and the second a few milliseconds.
+
+## Change it
+
+| To change | Where |
+|---|---|
+| Models, database, ports | `.env` |
+| How close a piece must be, how many pieces the model sees, how many reports hide an answer, the words that mark a question as being about exams | `backend/config.yaml` |
+| Short forms such as "reval" | `backend/glossary.json` |
+| The embedding model, answer model, PDF reader, scan reader, file store or clock | One class in `backend/app/adapters/`, chosen in `backend/app/parts.py` |
+
+```
+backend/app/asking/      one question, from screening to saved answer
+backend/app/documents/   reading a file, splitting it, review and approval
+backend/app/adapters/    every outside service, each behind one small interface
+backend/app/api/         the HTTP routes
+backend/migrations/      the tables, as numbered SQL files
+backend/scripts/         the demo loader and the measuring scripts
+frontend/src/            the student and admin pages
+eval/                    the questions and right answers behind every number above
+```
+
+## Check it
 
 ```
 cd backend && .venv/bin/pytest -q
@@ -95,14 +177,14 @@ cd frontend && npx vitest run
 cd frontend && npx playwright test
 ```
 
-The browser test needs Google Chrome and uses the same test database as pytest, so run them one after the other. None of these checks calls the model.
+None of these calls the model. The browser test needs Google Chrome and uses the same test database as pytest, so run them one after the other. To repeat the measurements, see [docs/demo.md](docs/demo.md).
 
 ## Read more
 
 | File | Holds |
 |---|---|
-| [docs/design.md](docs/design.md) | How it works, with the edge cases |
-| [docs/results.md](docs/results.md) | Every number above and how to repeat it |
+| [docs/design.md](docs/design.md) | How it works, with the tables and the edge cases |
+| [docs/results.md](docs/results.md) | Every number above, how it was taken and what went wrong |
 | [docs/stack-research.md](docs/stack-research.md) | Why each tool, and what we tried first |
 | [docs/backend.md](docs/backend.md), [docs/frontend.md](docs/frontend.md) | How the code is laid out |
 | [docs/demo.md](docs/demo.md) | The sample circulars and the measuring scripts |

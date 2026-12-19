@@ -1,19 +1,21 @@
 import re
 import time
 from collections import Counter
-from dataclasses import dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timedelta
 
 import numpy as np
 from psycopg import Connection
 from psycopg_pool import ConnectionPool
 
-from app.adapters.ports import Parts
+from app import event_log
+from app.adapters.ports import ModelCall, Parts
 from app.asking.cache import AnswerCache, CachedAnswer, load
 from app.asking.events import Outcome
 from app.asking.retrieve import Hit, audience_params
 from app.audience import ALL, Audience, narrower
 from app.config import INDIA, Config
+from app.documents.categories import suggest_category
 
 SOON = re.compile(r"\b(today|tomorrow|tonight|next|upcoming|this week)\b")
 
@@ -32,7 +34,7 @@ class Asked:
 class Trace:
     started: float = field(default_factory=time.monotonic)
     best_score: float | None = None
-    calls: list[str] = field(default_factory=list)
+    calls: list[ModelCall] = field(default_factory=list)
 
 
 def _answer_audience(asked: Asked) -> Audience:
@@ -58,22 +60,33 @@ class Store:
 
     def log(self, question: str, student: Audience, outcome: Outcome, trace: Trace) -> None:
         with self._pool.connection() as conn:
-            conn.execute(
+            log_id = conn.execute(
                 "insert into query_log (question_text, scheme, semester, branch, path, "
-                "model_calls, best_score, answer_id, ms) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "kind, model_calls, best_score, answer_id, ms) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id",
                 (
                     question,
                     student.scheme,
                     student.semester,
                     student.branch,
                     outcome.path,
+                    outcome.kind,
                     len(trace.calls),
                     trace.best_score,
                     outcome.answer_id,
                     round((time.monotonic() - trace.started) * 1000),
                 ),
-            )
+            ).fetchone()[0]
+            for call in trace.calls:
+                event_log.write(
+                    conn,
+                    "model.call",
+                    "system",
+                    "question",
+                    log_id,
+                    asdict(call),
+                    "failure" if call.error else "success",
+                )
             conn.commit()
 
     def hit(self, answer: CachedAnswer) -> None:
@@ -82,14 +95,20 @@ class Store:
             conn.execute("update answers set hit_count = hit_count + 1 where id = %s", (answer.id,))
             conn.commit()
 
-    def unanswered(self, question: str, cleaned: str, student: Audience) -> None:
+    def unanswered(self, asked: Asked) -> None:
         with self._pool.connection() as conn:
             conn.execute(
-                "insert into unanswered (question_text, cleaned_text, scheme, semester, branch) "
-                "values (%(question)s, %(cleaned)s, %(scheme)s, %(semester)s, %(branch)s) "
+                "insert into unanswered (question_text, cleaned_text, scheme, semester, branch, "
+                "category) values (%(question)s, %(cleaned)s, %(scheme)s, %(semester)s, "
+                "%(branch)s, %(category)s) "
                 "on conflict (cleaned_text, scheme, semester, branch) "
                 "do update set asked_count = unanswered.asked_count + 1",
-                {**audience_params(student), "question": question, "cleaned": cleaned},
+                {
+                    **audience_params(asked.student),
+                    "question": asked.question,
+                    "cleaned": asked.cleaned,
+                    "category": suggest_category(conn, asked.vector),
+                },
             )
             conn.commit()
 
