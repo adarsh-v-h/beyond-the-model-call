@@ -120,6 +120,41 @@ def test_a_new_question_costs_one_call_and_then_none(pool, settings, config):
     assert answer_row(pool, answer_id)[6] == 2
 
 
+def test_a_page_is_named_once_when_two_of_its_pieces_are_used(pool, settings, config):
+    doc, first_piece = seed(pool, "frabjous exam late fee date one", SEM5, title="Frabjous notice")
+    _, second_piece = seed(pool, "frabjous exam late fee date two", SEM5)
+    _, third_piece = seed(pool, "frabjous exam late fee date", SEM5)
+    _, other_piece = seed(pool, "frabjous exam late fee date three", SEM5, title="Frabjous annex")
+    pieces = [first_piece, second_piece, third_piece, other_piece]
+    with pool.connection() as c:
+        for piece, page in ((first_piece, 2), (second_piece, 1), (third_piece, 2)):
+            c.execute(
+                "update chunks set document_id = %s, page_no = %s where id = %s", (doc, page, piece)
+            )
+    expected = [
+        {"title": "Frabjous notice", "issued_on": "2026-12-01", "page_no": 2},
+        {"title": "Frabjous notice", "issued_on": "2026-12-01", "page_no": 1},
+        {"title": "Frabjous annex", "issued_on": "2026-12-01", "page_no": 1},
+    ]
+    model = FakeAnswerModel(["The frabjous late fee is Rs 40.\nSource: 1, 2, 3, 4"])
+    asker = make_asker(pool, settings, config, model)
+    question = "frabjous exam late fee date"
+    new = last(run(asker, question, SEM5)).data
+    assert (new["path"], new["sources"]) == ("new", expected)
+
+    restarted = make_asker(pool, settings, config, FakeAnswerModel([]))
+    for _ in range(2):
+        saved = last(run(restarted, question, SEM5)).data
+        assert (saved["path"], saved["sources"]) == ("exact", expected)
+
+    with pool.connection() as c:
+        stored = c.execute(
+            "select chunk_id from answer_sources where answer_id = %s order by chunk_id",
+            (new["answer_id"],),
+        ).fetchall()
+    assert [row[0] for row in stored] == sorted(pieces)
+
+
 def test_a_branch_document_takes_over_for_that_branch_only(pool, settings, config):
     seed(pool, "gromble project submission date 5 january", SEM5, title="Gromble all")
     model = FakeAnswerModel(
