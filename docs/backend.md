@@ -3,7 +3,7 @@
 All code is in `backend/app/`. It is sync Python.
 
 - `settings.py`: every value from `.env`, all required.
-- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` and `match_min` (both 0.75) and `retrieve_min` (0.55), and the asking limits: `top_k` (10 pieces per search), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). The thresholds are placeholders until the test sets of pull request 7 set them. No field has a default in the code: `config.yaml` is the one source, and a missing value stops the start-up. `INDIA` (UTC+5:30) is defined here once, for the end of a valid-until day and for asking.
+- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` and `match_min` (both 0.75) and `retrieve_min` (0.55), and the asking limits: `top_k` (10 pieces per search), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). `retrieve_min` 0.55 was confirmed with `eval/retrieval.csv` (see `docs/demo.md`). `similar_question_min` and `match_min` are set by hand. No field has a default in the code: `config.yaml` is the one source, and a missing value stops the start-up. `INDIA` (UTC+5:30) is defined here once, for the end of a valid-until day and for asking.
 - `db.py`: `open_pool` opens the connection pool and registers the vector type. `migrate` applies the numbered files in `backend/migrations/` once each and records them in `schema_migrations`. Table changes are new numbered files.
 - `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Parts` bundle, the `Page` and `TextBox` shapes, `ModelError`, `UnsupportedFile` and `check_key` (the file key check used by both file stores). `parts.py` imports `Parts` from there, so `documents/` and `asking/` never import `parts.py`.
 - Another `EMBEDDING_MODEL` needs a new migration for the vector size, a new `EMBEDDING_DIM` in `adapters/ports.py`, and its own query prefix.
@@ -37,7 +37,11 @@ The endpoint commits; `ingest` never does, so an error leaves nothing in the dat
 ### Splitting text: `split_text`
 
 - Lines are trimmed and blank lines end a paragraph.
-- A short single line (8 words or fewer, not ending in `.`, `:` or `,`) is a heading. It starts a new piece and is repeated at the top of each of its pieces.
+- A line has the heading shape when it has at most 8 words (`HEADING_MAX_WORDS`), does not start with a lower-case letter or a list mark (`BULLETS`), and does not end with `.`, `?`, `!`, `:`, `,` or `;` (`HEADING_BAD_ENDINGS`). It may start with a digit.
+- A line alone between blank lines is a heading when it has that shape.
+- Inside a paragraph, a line is a heading when it has that shape and all of these hold: more lines follow it in the paragraph; the next line does not start with a lower-case letter; and it is the first line of the paragraph, or the line before it ends with `.`, `?` or `!` (`SENTENCE_ENDINGS`).
+- A heading starts a new piece and is repeated at the top of each of its pieces.
+- `split_text` runs once for each page, so the next rule is about one page. Text before the page's first heading is counted as a whole. With fewer than 20 words (`MIN_LEADING_WORDS`), it moves to the front of the first heading's text, and each of its paragraphs stays a paragraph, in the same order. With 20 words or more, or with no heading on the page, it stays in pieces of its own.
 - Paragraphs are packed into pieces of at most 300 words. A longer paragraph is cut at sentence ends, and a very long sentence at 300 words.
 - Each piece starts with the document title and the current heading, then a blank line, then the text.
 

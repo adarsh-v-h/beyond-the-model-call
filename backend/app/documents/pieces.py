@@ -7,11 +7,15 @@ DATE = re.compile(r"\d{2}-\d{2}-\d{4}")
 ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8}
 ROMAN_WORD = re.compile(rf"\b({'|'.join(sorted(ROMAN, key=len, reverse=True))})\b")
 LONE_STAR = re.compile(r"(?<!\*)\*(?!\*)")
-SENTENCE_END = re.compile(r"(?<=[.?!]) ")
+SENTENCE_ENDINGS = (".", "?", "!")
+SENTENCE_END = re.compile(rf"(?<=[{re.escape(''.join(SENTENCE_ENDINGS))}]) ")
 TIMETABLE_CATEGORY = "Timetable and hall ticket"
 MAX_PIECE_WORDS = 300
 SHORT_SPELLING_LEN = 3
 HEADING_MAX_WORDS = 8
+HEADING_BAD_ENDINGS = (*SENTENCE_ENDINGS, ":", ",", ";")
+BULLETS = ("•", "●", "▪", "◦", "-", "–", "*")
+MIN_LEADING_WORDS = 20
 
 
 @dataclass
@@ -35,12 +39,51 @@ def _paragraphs(text: str) -> list[list[str]]:
     return [lines for lines in paragraphs if lines]
 
 
-def _is_heading(lines: list[str]) -> bool:
+def _has_heading_shape(line: str) -> bool:
     return (
-        len(lines) == 1
-        and len(lines[0].split()) <= HEADING_MAX_WORDS
-        and not lines[0].endswith((".", ":", ","))
+        len(line.split()) <= HEADING_MAX_WORDS
+        and not line[0].islower()
+        and not line.startswith(BULLETS)
+        and not line.endswith(HEADING_BAD_ENDINGS)
     )
+
+
+def _is_heading(lines: list[str], i: int) -> bool:
+    if not _has_heading_shape(lines[i]):
+        return False
+    if len(lines) == 1:
+        return True
+    return (
+        i < len(lines) - 1
+        and not lines[i + 1][0].islower()
+        and (i == 0 or lines[i - 1].endswith(SENTENCE_ENDINGS))
+    )
+
+
+def _sections(text: str) -> list[tuple[str | None, list[str]]]:
+    sections: list[tuple[str | None, list[str]]] = [(None, [])]
+    for lines in _paragraphs(text):
+        start = 0
+        for i, line in enumerate(lines):
+            if _is_heading(lines, i):
+                if i > start:
+                    sections[-1][1].append(" ".join(lines[start:i]))
+                sections.append((line, []))
+                start = i + 1
+        if start < len(lines):
+            sections[-1][1].append(" ".join(lines[start:]))
+    return sections
+
+
+def _join_short_leading(
+    sections: list[tuple[str | None, list[str]]],
+) -> list[tuple[str | None, list[str]]]:
+    leading = sections[0][1]
+    words = sum(len(paragraph.split()) for paragraph in leading)
+    if len(sections) == 1 or words >= MIN_LEADING_WORDS:
+        return sections
+    heading, paragraphs = sections[1]
+    return [(heading, leading + paragraphs), *sections[2:]]
 
 
 def _pack(units: list[str], max_words: int, joiner: str) -> list[str]:
@@ -68,15 +111,10 @@ def _cut(paragraph: str, max_words: int) -> list[str]:
 
 
 def split_text(title: str, text: str, max_words: int = MAX_PIECE_WORDS) -> list[str]:
-    sections: list[tuple[str | None, list[str]]] = [(None, [])]
-    for lines in _paragraphs(text):
-        if _is_heading(lines):
-            sections.append((lines[0], []))
-        else:
-            sections[-1][1].extend(_cut(" ".join(lines), max_words))
     pieces = []
-    for heading, units in sections:
+    for heading, paragraphs in _join_short_leading(_sections(text)):
         top = f"{title}\n{heading}" if heading else title
+        units = [unit for paragraph in paragraphs for unit in _cut(paragraph, max_words)]
         pieces += [f"{top}\n\n{body}" for body in _pack(units, max_words, "\n\n")]
     return pieces
 

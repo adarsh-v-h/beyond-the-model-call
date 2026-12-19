@@ -1,0 +1,41 @@
+question,scheme,semester,branch,expect
+My exam fee payment is not showing on the portal. What should I do?,2022,3,CS,48 hours
+What is the exam fee for regular subjects?,2021,7,ME,Rs 900
+What is the late fee for exam registration?,2022,5,EC,Rs 750
+What is the last date to register with the late fee?,2025,3,IS,18 November 2026
+Last date to register without a late fee?,2022,5,EE,10 November 2026
+How much do I pay for each backlog subject at registration?,2022,7,CV,Rs 250
+"I paid but the portal shows payment pending, how long should I wait?",2022,3,CS,48 hours
+How early must I reach the exam hall?,2022,5,ME,20 minutes
+How late can I enter after the paper starts?,2021,7,IS,30 minutes
+Which calculator can I use in the exam?,2022,4,EC,non-programmable
+"I forgot my ID card, what can I show instead?",2022,5,EE,another photo ID
+When will hall tickets be released?,2022,5,CV,14 December 2026
+What is the fee for a duplicate hall ticket?,2025,3,CS,Rs 100
+What is the minimum attendance?,2022,4,ME,85%
+Down to what attendance can I get condonation?,2022,6,IS,75%
+What is the condonation fee per subject?,2022,5,EC,Rs 450
+How many internal marks do I need to be eligible?,2022,3,EE,20 marks
+How many marks do I need to pass in SEE?,2022,5,CV,18 marks
+How do I convert CGPA to percentage?,2022,6,CS,0.75
+How many grace marks can I get?,2022,5,ME,5 grace marks
+When are the results expected?,2022,5,IS,30 April 2027
+What is the revaluation fee?,2022,5,EC,Rs 800
+What is the retotalling fee?,2021,7,EE,Rs 300
+How much is a photocopy of the answer script?,2022,3,CV,Rs 400
+How many days do I have to apply for revaluation?,2022,5,CS,7 days
+When is the supplementary exam?,2022,5,ME,July 2027
+How many backlogs can I carry to the next year?,2022,4,IS,4 backlogs
+What is the fee to improve a passed subject?,2022,6,EC,Rs 650
+What is the fee for a duplicate marks card?,2022,5,EE,Rs 275
+What is the fee for a transcript?,2025,3,CV,Rs 550
+Is there a dress code for exams?,2022,5,CS,NOT_FOUND
+Can I bring a water bottle to the exam hall?,2022,5,CS,NOT_FOUND
+Are there bonus marks for sports or NCC?,2022,5,CS,NOT_FOUND
+What was the pass percentage of the last batch?,2022,5,CS,NOT_FOUND
+Will the college give a bus pass for exam days?,2022,5,CS,NOT_FOUND
+Can I write the exam in Hindi?,2022,5,CS,NOT_FOUND
+How many credits do I need to graduate?,2022,5,CS,NOT_FOUND
+Is there hostel food during the exams?,2022,5,CS,NOT_FOUND
+Will extra time be given if the paper is difficult?,2022,5,CS,NOT_FOUND
+Who sets the question papers?,2022,5,CS,NOT_FOUND
