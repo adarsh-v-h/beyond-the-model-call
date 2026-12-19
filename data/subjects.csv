@@ -1,0 +1,322 @@
+scheme,code,name
+2025,1BMATCS301,Mathematics III for Computer Science
+2025,1BCS302,Data Structures
+2025,1BCS303,Digital Logic and Computer Design
+2025,1BCS304,Object Oriented Programming
+2025,1BCS305,Discrete Mathematics
+2022,BCS301,Mathematics for Computer Science
+2022,BCS302,Digital Design and Computer Organization
+2022,BCS303,Operating Systems
+2022,BCS304,Data Structures and Applications
+2022,BCS306,Object Oriented Programming with Java
+2022,BCS358,Data Analytics with Excel
+2022,BCS401,Analysis and Design of Algorithms
+2022,BCS402,Microcontrollers
+2022,BCS403,Database Management Systems
+2022,BCS405,Discrete Mathematical Structures
+2022,BCS456,Technical Writing using LaTeX
+2022,BCS501,Software Engineering and Project Management
+2022,BCS502,Computer Networks
+2022,BCS503,Theory of Computation
+2022,BCS515,Artificial Intelligence
+2022,BCS601,Cloud Computing
+2022,BCS602,Machine Learning
+2022,BCS613,Blockchain Technology
+2022,BCS654,Introduction to Data Structures
+2022,BCS657,Prompt Engineering
+2021,21CS51,Automata Theory and Compiler Design
+2021,21CS52,Computer Networks
+2021,21CS53,Database Management Systems
+2021,21CS54,Artificial Intelligence and Machine Learning
+2021,21CS58,Angular JS and Node JS
+2021,21CS61,Software Engineering and Project Management
+2021,21CS62,Fullstack Development
+2021,21CS63,Computer Graphics and Image Processing
+2021,21CS64,Advanced Java Programming
+2021,21CS65,Cloud Computing
+2025,1BMATIS301,Mathematics III for Information Science
+2025,1BIS302,Data Structures
+2025,1BIS303,Digital Logic and Computer Design
+2025,1BIS304,Object Oriented Programming
+2025,1BIS305,Foundations of Information Systems
+2022,BIS301,Mathematics for Information Science
+2022,BIS302,Digital Design and Computer Organization
+2022,BIS303,Operating Systems
+2022,BIS304,Data Structures and Applications
+2022,BIS306,Object Oriented Programming with Java
+2022,BIS358,Data Visualization with Python
+2022,BIS401,Analysis and Design of Algorithms
+2022,BIS402,Microcontrollers
+2022,BIS403,Database Management Systems
+2022,BIS405,Discrete Mathematical Structures
+2022,BIS456,Version Control with Git
+2022,BIS501,Software Engineering and Project Management
+2022,BIS502,Computer Networks
+2022,BIS503,Theory of Computation
+2022,BIS515,Information Retrieval
+2022,BIS601,Cloud Computing and Security
+2022,BIS602,Machine Learning
+2022,BIS613,Cryptography and Network Security
+2022,BIS654,Introduction to DBMS
+2022,BIS657,Mobile Application Development
+2021,21IS51,Automata Theory and Compiler Design
+2021,21IS52,Computer Networks
+2021,21IS53,Database Management Systems
+2021,21IS54,Artificial Intelligence and Machine Learning
+2021,21IS58,Angular JS and Node JS
+2021,21IS61,Software Engineering and Project Management
+2021,21IS62,Fullstack Development
+2021,21IS63,Computer Graphics and Image Processing
+2021,21IS64,Advanced Java Programming
+2021,21IS65,Software Testing
+2025,1BMATEC301,Mathematics III for Electronics and Communication
+2025,1BEC302,Electronic Devices and Circuits
+2025,1BEC303,Digital Electronics
+2025,1BEC304,Network Theory
+2025,1BEC305,Signals and Systems
+2022,BEC301,Mathematics for Electronics and Communication
+2022,BEC302,Digital System Design using Verilog
+2022,BEC303,Electronic Principles and Circuits
+2022,BEC304,Network Analysis
+2022,BEC306,Analog and Digital Communication
+2022,BEC358,Electronic Circuits Lab with Simulation
+2022,BEC401,Electromagnetic Theory
+2022,BEC402,Principles of Communication Systems
+2022,BEC403,Control Systems
+2022,BEC405,Signals and Systems
+2022,BEC456,Microcontroller Applications
+2022,BEC501,Technological Innovation Management and Entrepreneurship
+2022,BEC502,Digital Signal Processing
+2022,BEC503,Principles of Communication Engineering
+2022,BEC515,Computer Organization and Architecture
+2022,BEC601,Embedded System Design
+2022,BEC602,VLSI Design and Testing
+2022,BEC613,Wireless and Cellular Communication
+2022,BEC654,Sensors and Instrumentation
+2022,BEC657,Python for Signal Processing
+2021,21EC51,Digital Communication
+2021,21EC52,Computer Organization and ARM Microcontrollers
+2021,21EC53,Information Theory and Coding
+2021,21EC54,Electromagnetic Waves
+2021,21EC58,Verilog HDL
+2021,21EC61,Embedded System Design
+2021,21EC62,VLSI Design
+2021,21EC63,Wireless Communication
+2021,21EC64,Microwave Engineering
+2021,21EC65,Sensors and Signal Conditioning
+2025,1BMATEE301,Mathematics III for Electrical Engineering
+2025,1BEE302,Electric Circuits
+2025,1BEE303,Analog Electronics
+2025,1BEE304,DC Machines and Transformers
+2025,1BEE305,Electrical Measurements
+2022,BEE301,Mathematics for Electrical Engineering
+2022,BEE302,Electric Circuit Analysis
+2022,BEE303,Analog Electronic Circuits
+2022,BEE304,Transformers and Generators
+2022,BEE306,Electrical Power Generation and Economics
+2022,BEE358,Circuit Simulation using PSpice
+2022,BEE401,Electric Motors
+2022,BEE402,Transmission and Distribution
+2022,BEE403,Microcontrollers for Electrical Engineers
+2022,BEE405,Electromagnetic Field Theory
+2022,BEE456,Arduino and Raspberry Pi Based Projects
+2022,BEE501,Industrial Drives and Applications
+2022,BEE502,Power Electronics
+2022,BEE503,Electrical Machine Design
+2022,BEE515,Renewable Energy Systems
+2022,BEE601,Power System Analysis
+2022,BEE602,Control Systems
+2022,BEE613,High Voltage Engineering
+2022,BEE654,Electrical Energy Conservation
+2022,BEE657,Electric Vehicle Technology
+2021,21EE51,Transmission and Distribution
+2021,21EE52,Control Systems
+2021,21EE53,Power Electronics
+2021,21EE54,Signals and Digital Signal Processing
+2021,21EE58,PLC and SCADA
+2021,21EE61,Power System Analysis I
+2021,21EE62,Electrical Machine Design
+2021,21EE63,Industrial Drives
+2021,21EE64,Renewable Energy Sources
+2021,21EE65,Electric Vehicles
+2025,1BMATME301,Mathematics III for Mechanical Engineering
+2025,1BME302,Engineering Thermodynamics
+2025,1BME303,Mechanics of Solids
+2025,1BME304,Manufacturing Technology
+2025,1BME305,Engineering Materials
+2022,BME301,Mathematics for Mechanical Engineering
+2022,BME302,Manufacturing Processes
+2022,BME303,Material Science and Engineering
+2022,BME304,Basic Thermodynamics
+2022,BME306,Machine Drawing and GD&T
+2022,BME358,Computer Aided Machine Drawing
+2022,BME401,Applied Thermodynamics
+2022,BME402,Machining Science and Metrology
+2022,BME403,Fluid Mechanics
+2022,BME405,Mechanics of Materials
+2022,BME456,Additive Manufacturing
+2022,BME501,Theory of Machines
+2022,BME502,Thermo-fluids Engineering
+2022,BME503,Design of Machine Elements
+2022,BME515,Refrigeration and Air Conditioning
+2022,BME601,Heat Transfer
+2022,BME602,Finite Element Analysis
+2022,BME613,Automobile Engineering
+2022,BME654,Industrial Safety
+2022,BME657,Robotics and Automation
+2021,21ME51,Theory of Machines
+2021,21ME52,Thermo-fluids Engineering
+2021,21ME53,Turbomachines
+2021,21ME54,Design of Machine Elements I
+2021,21ME58,Additive Manufacturing
+2021,21ME61,Finite Element Method
+2021,21ME62,Modern Mobility
+2021,21ME63,Heat Transfer
+2021,21ME64,Non Traditional Machining
+2021,21ME65,Automation and Robotics
+2025,1BMATCV301,Mathematics III for Civil Engineering
+2025,1BCV302,Mechanics of Materials
+2025,1BCV303,Surveying and Geomatics
+2025,1BCV304,Building Materials
+2025,1BCV305,Fluid Mechanics
+2022,BCV301,Mathematics for Civil Engineering
+2022,BCV302,Strength of Materials
+2022,BCV303,Building Materials and Construction
+2022,BCV304,Engineering Surveying
+2022,BCV306,Engineering Geology
+2022,BCV358,Computer Aided Building Planning and Drawing
+2022,BCV401,Analysis of Structures
+2022,BCV402,Fluid Mechanics and Hydraulics
+2022,BCV403,Transportation Engineering
+2022,BCV405,Water Resources Engineering
+2022,BCV456,Remote Sensing and GIS
+2022,BCV501,Construction Management and Entrepreneurship
+2022,BCV502,Design of RC Structural Elements
+2022,BCV503,Geotechnical Engineering
+2022,BCV515,Concrete Technology
+2022,BCV601,Design of Steel Structures
+2022,BCV602,Highway Engineering
+2022,BCV613,Environmental Engineering
+2022,BCV654,Disaster Management
+2022,BCV657,Sustainable Building Design
+2021,21CV51,Design of RC Structural Elements
+2021,21CV52,Geotechnical Engineering
+2021,21CV53,Highway Engineering
+2021,21CV54,Water Supply and Treatment
+2021,21CV58,Building Information Modelling
+2021,21CV61,Design of Steel Structures
+2021,21CV62,Wastewater Engineering
+2021,21CV63,Hydrology and Irrigation
+2021,21CV64,Prestressed Concrete
+2021,21CV65,Solid Waste Management
+2022,BMAT301,Mathematics III for Engineering
+2022,MATEC301,Mathematics III for Electronics
+2022,BMATELCE301,Mathematics III for Electrical Engineering
+2022,BUHK408,Universal Human Values
+2022,BBOK407,Biology for Engineers
+2022,BBOC407,Bio Inspired Engineering
+2022,BRMK557,Research Methodology and IPR
+2022,BESK508,Environmental Studies
+2022,BCS508,Environmental Studies and E-waste Management
+2022,BIDTK158,Innovation and Design Thinking
+2022,BENGK106,Communicative English
+2022,BMATM201,Mathematics II for ME Stream
+2022,BMATE201,Mathematics II for EEE Stream
+2022,BMATC201,Mathematics II for Civil Engg Stream
+2022,BMATS201,Mathematics II for CSE Stream
+2022,BMATM101,Mathematics I for ME Stream
+2022,BMATE101,Mathematics I for EEE Stream
+2022,BMATC101,Mathematics I for Civil Engg Stream
+2022,BMATS101,Mathematics I for CSE Stream
+2022,BETCK105A,Smart Materials and Systems
+2022,BETCK105B,Green Buildings
+2022,BETCK105C,Introduction to Nano Technology
+2022,BETCK105D,Introduction to Sustainable Engineering
+2022,BETCK105E,Renewable Energy Sources
+2022,BETCK105F,Waste Management
+2022,BETCK105G,Emerging Applications of Biosensors
+2022,BETCK105H,Introduction to Internet of Things
+2022,BETCK105I,Introduction to Cyber Security
+2022,BETCK105J,Introduction to Embedded Systems
+2022,BESCK104A,Introduction to Civil Engineering
+2022,BESCK104B,Introduction to Electrical Engineering
+2022,BESCK104C,Introduction to Electronics and Communication
+2022,BESCK104D,Introduction to Mechanical Engineering
+2022,BESCK104E,Introduction to C Programming
+2022,BCHEM102,Applied Chemistry for ME Stream
+2022,BCHEE102,Chemistry for EEE Stream
+2022,BCHEC102,Applied Chemistry for Civil Engg Stream
+2022,BCHES102,Applied Chemistry for CSE Stream
+2022,BPHYM102,Applied Physics for ME Stream
+2022,BPHYE102,Applied Physics for EEE Stream
+2022,BPHYC102,Applied Physics for Civil Engg Stream
+2022,BPHYS102,Applied Physics for CSE Stream
+2022,BPOPS103,Principles of Programming Using C
+2022,BPLCK105A,Introduction to Web Programming
+2022,BPLCK105B,Introduction to Python Programming
+2022,BPLCK105C,Basics of JAVA Programming
+2022,BPLCK105D,Introduction to C++ Programming
+2022,BKSKK107,Samskrutika Kannada
+2022,BKBKK107,Balake Kannada
+2022,BEMEM103,Elements of Mechanical Engineering
+2022,BCIVC103,Engineering Mechanics
+2022,BBEE103,Basic Electronics for EEE Stream
+2022,BPWSK106,Professional Writing Skills in English
+2022,BEEE103,Elements of Electrical Engineering
+2022,BSFHK158,Scientific Foundations of Health
+2022,BICOK107,Indian Constitution
+2025,1BAIA103,Introduction to Artificial Intelligence and Applications
+2025,1BPLC105E,Introduction to C Programming
+2025,1BPLC105B,Python Programming
+2025,1BPHYC102,Physics for Sustainable Structural Systems
+2025,1BPHYM102,Physics of Materials
+2025,1BPHEC102,Quantum Physics and Electronics Sensors
+2025,1BPHEE102,Electrical Engineering Materials
+2025,1BPHYS102,Quantum Physics and Applications
+2025,1BCHEC102,Applied Chemistry for Sustainable Structure and Material Design
+2025,1BCHEM102,Applied Chemistry for Advanced Metal Protection and Sustainable Energy Systems
+2025,1BCHEE102,Applied Chemistry for Emerging Electronics and Futuristic Devices
+2025,1BCHES102,Applied Chemistry for Smart Systems
+2025,1BENG106,Communication Skills
+2025,1BKSK109,Samskrutika Kannada
+2025,1BKBK109,Balake Kannada
+2025,1BESC104A,Building Sciences and Mechanics
+2025,1BESC104B,Introduction to Electrical Engineering
+2025,1BESC104C,Introduction to Electronics and Communication Engineering
+2025,1BESC104D,Introduction to Mechanical Engineering
+2025,1BESC104E,Essentials of Information Technology
+2025,1BMATM101,Differential Calculus and Linear Algebra for ME Stream
+2025,1BMATE101,Differential Calculus and Linear Algebra for EEE Stream
+2025,1BMATC101,Differential Calculus and Linear Algebra for CV Stream
+2025,1BMATS101,Calculus and Linear Algebra for CSE Stream
+2025,1BCIV105,Engineering Mechanics
+2025,1BBEE105,Basics of Electrical Engineering
+2025,1BECE105,Fundamentals of Electronics and Communication Engineering
+2025,1BEME105,Elements of Mechanical Engineering
+2025,1BEIT105,Programming in C
+2021,21MAT11,Calculus and Differential Equations
+2021,21MAT21,Advanced Calculus and Numerical Methods
+2021,21MAT31,Transform Calculus Fourier Series and Numerical Techniques
+2021,21MAT41,Complex Analysis Probability and Statistical Methods
+2021,21MATME41,Mathematics IV for Mechanical Engineering
+2021,21MATCS41,Mathematical Foundations for Computing
+2021,21PHY12,Engineering Physics
+2021,21CHE12,Engineering Chemistry
+2021,21CIV14,Elements of Civil Engineering and Mechanics
+2021,21RMI56,Research Methodology and Intellectual Property Rights
+2021,21CIV57,Environmental Studies
+2021,21CS33,Analog and Digital Electronics
+2021,21CS34,Computer Organization and Architecture
+2021,21CS482,Unix Shell Programming
+2021,21EC33,Analog Electronic Circuits
+2021,21EC42,Digital Signal Processing
+2021,21EC43,Circuits and Controls
+2021,21CV43,Hydraulics and Hydraulic Machines
+2021,21CV382,Building Materials and Construction
+2021,21CV384,Disaster Management
+2021,21CV481,Traffic Engineering
+2021,21CV485,Environmental Protection and Management
+2021,21ME42,Fluid Mechanics
+2021,21ME44,Metal Casting Forming and Joining
+2021,21ME383,Advanced Manufacturing
+2021,21ME482,Industrial Automation

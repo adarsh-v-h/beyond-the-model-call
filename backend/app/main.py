@@ -5,9 +5,10 @@ from fastapi import FastAPI
 from psycopg_pool import ConnectionPool
 from starlette.types import Lifespan
 
-from app.api import health, options
+from app.api import admin, health, options
 from app.config import Config, load_config
 from app.db import migrate, open_pool
+from app.documents.categories import fill_sample_vectors
 from app.parts import Parts, build_parts
 from app.settings import Settings
 
@@ -24,18 +25,22 @@ def create_app(
     app.state.config = config
     app.include_router(health.router)
     app.include_router(options.router)
+    app.include_router(admin.router)
     return app
 
 
 def build() -> FastAPI:
     settings = Settings()
     pool = open_pool(settings, settings.db_name)
+    parts = build_parts(settings, fake=False)
     with pool.connection() as conn:
         migrate(conn)
+        fill_sample_vectors(conn, parts.embedder)
+        conn.commit()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
         pool.close()
 
-    return create_app(build_parts(settings, fake=False), pool, load_config(), lifespan)
+    return create_app(parts, pool, load_config(), lifespan)
