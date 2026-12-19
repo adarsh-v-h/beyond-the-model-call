@@ -360,3 +360,15 @@ def test_a_new_version_of_a_narrower_piece_still_hides_the_wider_one(conn, confi
     withdraw(conn, second_doc)
     assert statuses(conn, [wide, first, second]) == ["approved", "replaced", "withdrawn"]
     assert (wide, second) not in overrides(conn)
+
+
+def test_withdraw_names_the_answers_its_pieces_were_blocking(conn, config):
+    wide = make_chunk(conn, make_doc(conn, "approved"), "Submit by 5 January.", SEM5, "approved")
+    answer = make_answer(conn, SEM5, "project deadline", sources=[wide])
+    first_doc = make_doc(conn)
+    first = make_chunk(conn, first_doc, "CS submit by 10 January.", CS5)
+    approve(conn, EMB, config, first_doc, [Action(first, "replace", wide)])
+    second_doc = make_doc(conn)
+    second = make_chunk(conn, second_doc, "CS submit by 15 January.", CS5)
+    approve(conn, EMB, config, second_doc, [Action(second, "replace", first)])
+    assert withdraw(conn, second_doc) == ApproveResult(frozenset(), frozenset({answer}))

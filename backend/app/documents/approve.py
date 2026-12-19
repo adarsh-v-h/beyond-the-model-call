@@ -210,6 +210,9 @@ def withdraw(conn: Connection, document_id: int) -> ApproveResult:
             )
         )
         invalidated = _invalidate_sourced(conn, pieces)
+        blocked = _ids(
+            conn, "select answer_id from answer_blocks where chunk_id = any(%s)", (pieces,)
+        )
         conn.execute("delete from chunk_overrides where new_chunk_id = any(%s)", (pieces,))
         conn.execute("update documents set status = 'withdrawn' where id = %s", (document_id,))
-    return ApproveResult(frozenset(invalidated), frozenset())
+    return ApproveResult(frozenset(invalidated), frozenset(blocked))
