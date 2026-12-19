@@ -6,16 +6,16 @@ The app is React, Vite and TypeScript in `frontend/`. The look comes from `docs/
 
 | Route | File | What it is |
 |---|---|---|
-| `/` | `src/pages/Landing.tsx` | Hero, the three sample tiles, footer. Matches `mockup/landing.html`. |
+| `/` | `src/pages/Landing.tsx` | A two-column hero (text and the sample answer), two tiles, and a footer with the "Admin" link. `mockup/landing.html` is the first sketch; the built page has since become simpler. |
 | `/demo` | `src/pages/Chat.tsx` | Profile selects, sample questions, the conversation and the question form. |
-| `/admin` | `src/pages/admin/Documents.tsx` | Upload form with its own field checks, and the table of uploaded documents. |
+| `/admin` | `src/pages/admin/Documents.tsx` | Upload form with its own field checks (file, title, date, scheme and semester must all be given; scheme and semester start on "Pick"), and the table of uploaded documents, pending ones first. |
 | `/admin/documents/:id` | `src/pages/admin/Review.tsx` | The scanned page beside one card per piece. Edit labels, pick an action, approve; or withdraw an approved document after a confirm step. |
-| `/admin/questions` | `src/pages/admin/Questions.tsx` | Reported answers (edit, mark correct, hide) and the table of unanswered questions. |
-| anything else | `src/pages/NotFound.tsx` | "Page not found" and a link home. No nav. |
+| `/admin/questions` | `src/pages/admin/Questions.tsx` | Two sections, each with its count in the heading: reported answers (edit, mark correct, hide) and the table of unanswered questions. |
+| anything else | `src/pages/NotFound.tsx` | The shared nav, "Page not found" and a link home. |
 
 Routes are set in `src/App.tsx`. The admin pages share the `Nav` with a Documents and a Questions link (`AdminPage` in `src/components/admin/shared.tsx`). Their extra styles are in `src/styles/admin.css`, with tokens only.
 
-Shared pieces in `src/components/`: `Nav` (brand and the links a page gives it), `fields.tsx` (`Choice`, `FieldError` and `SelectField`, the one labelled select with an optional first option and error), `options.ts` (`useOptions`, which returns the options, whether they arrived and whether loading failed, plus the scheme and semester choice builders), `ChoicesError` (the one load error, shown once per page on the chat, Documents and Review), `ProfileFields` (the three selects, built on `SelectField`), `Turn` (one question, its answer, the source line and the report button). Admin pieces are in `src/components/admin/`: `PieceCard` (one piece to review, with its draft changes and its action) and `AnswerCard` (one reported answer).
+Shared pieces in `src/components/`: `Nav` (brand and the links a page gives it), `fields.tsx` (`Choice`, `FieldError` and `SelectField`, the one labelled select with an optional first option and error), `options.ts` (`useOptions`, which returns the options, whether they arrived and whether loading failed, plus the scheme and semester choice builders), `ChoicesError` (the one load error, shown once per page on the chat, Documents and Review), `ProfileFields` (the three selects, built on `SelectField`), `ProfileLine` (the folded profile and its "Change" button, shown after the first question), `Turn` (one question, its answer, the source line and the report button). Admin pieces are in `src/components/admin/`: `PieceCard` (one piece to review, with its draft changes and its action) and `AnswerCard` (one reported answer).
 
 ## Admin review rules
 
@@ -25,21 +25,23 @@ Unsaved edits and the chosen action of each piece live in the review page, so th
 
 `src/storage.ts` is the only file that touches `localStorage`. It keeps scheme, semester and branch (`exam.scheme`, `exam.semester`, `exam.branch`) and the session id (`exam.session`), all under one `STORAGE_PREFIX = "exam."`. The chat page loads the profile on start and saves it on every change. A question is not sent until all three are picked. The first empty select gets focus and shows its error.
 
-When the options arrive, a saved scheme, semester or branch that they do not offer is set to the empty string, on the page and in storage; the others stay. When the options cannot be loaded, the page shows "Could not load the choices. Reload the page." (`ChoicesError`) and keeps the saved profile, so a question can still be sent with it.
+When the options arrive, a saved scheme, semester or branch that they do not offer is set to the empty string, on the page and in storage; the others stay. When the options cannot be loaded, the page shows "Could not load the choices. Reload the page." (`ChoicesError`) and keeps the saved profile, so a question can still be sent with it. The folded profile opens again whenever one of the three is missing.
 
 ## API client
 
 `src/api/client.ts` holds every request: `getOptions`, `ask` and `reportAnswer`, built on `request<T>(path, init?)` and `jsonInit(method, body)`, which the admin client reuses. A response that is not ok becomes an `ApiError` with `message`, `status` and `fromServer`. The message is the `detail` when it is a non-empty string, or the `msg` of the first item when `detail` is a list. With neither, the message is "Request failed" and `fromServer` is false. When `fetch` itself fails (network down), that error passes on as it is.
 
-A question refused with a status from 400 to 499 and a message from the server shows that message in the fallback box. Every other failure shows "Something went wrong. Please try again."
+A question refused with a status from 400 to 499 and a message from the server shows that message in the fallback box. Every other failure shows "Something went wrong. Try again."
 
 `src/api/admin.ts` holds the admin requests, built on the same `request` and `jsonInit`, so the same error rule applies. It adds `listDocuments`, `uploadDocument` (form data), `getDocument`, `pageUrl`, `editPiece`, `approveDocument`, `withdrawDocument`, `listUnanswered`, `listReported` and `editAnswer`.
+
+The Documents and Questions pages never show "Request failed"; they set their own texts. An upload failure is picked by `status` alone: 415 gives "Use a PDF, PNG or JPG.", anything else "Upload failed. Try again.". The lists give "Documents did not load. Reload the page." and "Could not load. Reload the page.". An answer card shows the message when `fromServer` is true and "Not saved. Try again." otherwise, which also covers a network failure.
 
 ## How the stream is read
 
 `ask` posts the question and reads the response body with a stream reader and one `TextDecoder` in streaming mode, so a character split across two reads stays whole. The text is cut into server-sent event blocks at each blank line. A block with no `data:` line (the keep-alive `: ping`) is skipped. Every other block becomes `{type: <event name>, ...<data JSON>}` and goes to `onEvent` as soon as the block is complete. Text after the last blank line waits for the next read.
 
-The chat page shows `token` text as it arrives, with the red caret. `done` replaces the text with the final answer and adds the source line. `fallback` shows the fallback box. A failed request, or a stream that ends with neither, shows "Something went wrong. Please try again."
+The chat page shows `token` text as it arrives, with the red caret. `done` replaces the text with the final answer and adds the source line. `fallback` shows the fallback box, neutral unless its `kind` is `error`. A failed request, or a stream that ends with neither, shows "Something went wrong. Try again." in the red form of the box.
 
 ## Run the dev server
 

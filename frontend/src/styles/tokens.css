@@ -20,10 +20,8 @@
   --text-l: clamp(1.1875rem, 1.15rem + 0.2vw, 1.25rem);
   --text-xl: clamp(1.5rem, 1.2rem + 1.2vw, 2.1rem);
   --text-2xl: clamp(1.9rem, 1.4rem + 2vw, 2.75rem);
-  --text-3xl: clamp(2.6rem, 1.4rem + 5vw, 5.25rem);
-  --text-dots-s: 1.5rem;
-  --text-dots-m: 2.25rem;
-  --text-dots-l: clamp(5rem, 2.5rem + 9.5vw, 11rem);
+  --text-3xl: clamp(2.5rem, 1.6rem + 3vw, 4rem);
+  --text-brand: 2.25rem;
 
   --leading-body: 1.5;
   --leading-heading: 1.06;
@@ -50,9 +48,15 @@
   --radius-pill: 99px;
 
   --disabled-opacity: 0.45;
+  --weight-medium: 500;
   --target: 44px;
   --control: 48px;
   --control-l: 56px;
+  --bar: 4.5rem;
+  --bar-fill: color-mix(in srgb, var(--bg) 82%, transparent);
+  --bar-blur: blur(16px);
+  --control-min: 7rem;
+  --arrow-step: 3px;
 
   --page-wide: 70rem;
   --page-narrow: 52rem;
@@ -63,9 +67,12 @@
 
   --dur-fast: 120ms;
   --dur: 180ms;
+  --dur-enter: 320ms;
   --dur-slow: 900ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   --focus-ring: 3px solid var(--red);
   --focus-offset: 3px;
+  --focus-ring-field: 2px solid var(--ink);
+  --focus-offset-field: 0px;
 }

@@ -52,7 +52,7 @@ It is a prototype for a college project, with clean, swappable parts.
 1. Clean the text: lowercase, single spaces, short forms expanded (`reval` to `revaluation`).
 2. Look for the same cleaned wording in the cache. Found: answer at once. **No Nemotron call.**
 3. Otherwise `bge-small` makes the vector. With it, find the category and the best 10 pieces this student may see.
-4. If no piece is good enough, show the fallback: "Please ask the exam section". **No Nemotron call.**
+4. If no piece is good enough, show the fallback: "Ask the exam section". **No Nemotron call.**
 5. Otherwise make **one** Nemotron call with the question and the pieces. It replies with an answer and its source, or with `NOT_FOUND`.
 6. An answer is shown as it arrives, then saved. `NOT_FOUND` shows the fallback and saves nothing.
 
@@ -94,7 +94,7 @@ Labels belong to each piece, not to the file. One timetable PDF can hold CS, EC 
 
 | Label | Suggested by | Final word |
 |---|---|---|
-| Scheme, semester | The uploader picks them | Reviewer |
+| Scheme, semester | The uploader picks them; the form has no default, so "All" is a choice and never an accident | Reviewer |
 | Category | `bge-small`, by similarity to sample questions | Reviewer |
 | Branch | Word matching against a branch list | Reviewer |
 
@@ -272,7 +272,7 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 | Numbers and dates: 2 vs 3 backlogs, 5 June vs 15 June, Rs 500 vs Rs 5000 | Same as above. The answer prompt sends numbers and codes unchanged. |
 | Question says "3rd sem", dropdown says 5 | Detect with a regex: `3rd sem`, `sem 3`, `third semester`, `III sem`, `1st year`. Ask which one; do not search and do not cache. |
 | Vague: "last date?", "fee?" | Fewer than 3 words, or no clear category: reply with topic buttons. The button builds a full question ("last date for revaluation"), so no chat history is needed. Vague text is never cached. |
-| Two questions in one | Two groups of question marks with a letter or digit between them: reply "please ask one at a time". No search, no cache. Do not trigger on one question with "and" ("exam fee and last date"). |
+| Two questions in one | Two groups of question marks with a letter or digit between them: reply "Ask one question at a time.". No search, no cache. Do not trigger on one question with "and" ("exam fee and last date"). |
 | Very long, empty, emoji only, "hi", "thanks" | Over 500 characters: ask to shorten (do not cut; bge-small reads 512 tokens and may drop the second question). Empty or emoji only: ignore. Greetings and thanks: canned reply, no embedding, no search, no LLM. |
 | Fee tables and timetables lose their headings when split | Repeat the document title, section heading and table header row at the top of every chunk. Count tokens with the model's tokenizer, not words, and keep under 512. |
 | Model changes later | Add `embedding_model` to `chunks` and `question_variants`. The app refuses to start if the model in the database differs from the config. Re-embed everything in one job, then switch. |
@@ -290,7 +290,7 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 | "Add" upload makes an old answer incomplete | Compare the new chunk with saved question vectors (`similar_question_min`) and show the matches to the reviewer. Matched answers for the same audience become invalid. Matched wider answers get a block (section 8). |
 | A document is withdrawn with no replacement | Document `status = withdrawn`; its chunks become `withdrawn`; all linked answers are invalidated. Those questions now get the fallback. There is no undo: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. Never delete chunks. |
 | A wrong approval has to be undone | There is no undo. The admin withdraws the wrong document and uploads the right one again. A replaced chunk stays `replaced`: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. |
-| Nemotron gives a wrong answer | "Report wrong answer" button writes to `answer_reports`. Three reports from different sessions hide the answer until an admin looks. Admin page: edit, mark correct or hide. Deleting an answer is not built. An edited answer has `is_manual = true` and is never rewritten automatically. Telling the admin when its source changes is not built. |
+| Nemotron gives a wrong answer | "Wrong answer?" button writes to `answer_reports`. Three reports from different sessions hide the answer until an admin looks. Admin page: edit, mark correct or hide. Deleting an answer is not built. An edited answer has `is_manual = true` and is never rewritten automatically. Telling the admin when its source changes is not built. |
 | API fails or the stream stops halfway | Cache only when the stream ends with `finish_reason = stop`, the text is not empty, is not `NOT_FOUND` and contains a source. `length` (hit max_tokens), errors and fallback text are never cached. |
 | NOT_FOUND flashes on screen while streaming | Tell the model to output only `NOT_FOUND` in that case. Hold the first 12 characters before showing anything. |
 | Many students ask the same new question at once | Single flight per (scheme, semester, branch, cleaned text): one LLM call, the others wait for it. If it fails, all get the fallback and nothing is cached. |

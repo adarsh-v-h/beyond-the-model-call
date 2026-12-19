@@ -18,15 +18,15 @@ from app.config import INDIA, Config
 
 NO_DOCUMENTS = fallback(
     "no_documents",
-    "There are no documents for your semester yet. Please ask the exam section.",
+    "There are no documents for your semester yet. Ask the exam section.",
     Path.FALLBACK,
 )
 NOT_IN_DOCUMENTS = fallback(
     "not_found",
-    "I could not find this in the exam documents. Please ask the exam section.",
+    "I could not find this in the exam documents. Ask the exam section.",
     Path.FALLBACK,
 )
-BUSY = fallback("error", "The answer service is busy. Please try again in a minute.", Path.ERROR)
+BUSY = fallback("error", "The answer service is busy. Try again in a minute.", Path.ERROR)
 
 
 def _source(title: str, issued_on: date | None, page_no: int | None) -> dict:

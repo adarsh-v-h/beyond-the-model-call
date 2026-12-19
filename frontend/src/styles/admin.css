@@ -11,13 +11,114 @@
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
 }
 
-.file-name {
+.admin-upload-submit {
+  grid-column: 1 / -1;
+}
+
+@media (width >= 60rem) {
+  .admin-upload-fields {
+    grid-template-columns: 2fr repeat(3, 1fr) auto;
+    row-gap: 0;
+  }
+
+  .admin-upload-fields .field {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
+
+  .admin-upload-submit {
+    grid-area: 2 / 5;
+    align-self: center;
+  }
+
+  .admin-upload-submit .pill {
+    min-inline-size: var(--control-min);
+  }
+}
+
+.admin-section {
+  --stack-gap: var(--space-4);
+}
+
+.admin-page > .admin-section {
+  margin-block-start: var(--space-6);
+}
+
+.admin-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-l);
+  letter-spacing: var(--tracking-subheading);
+}
+
+.admin-section .table .wrap {
+  inline-size: 100%;
+}
+
+.saved-line {
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+}
+
+.answer {
+  --stack-gap: var(--space-3);
+}
+
+.answer .piece-meta {
+  font-size: var(--text-s);
+}
+
+.admin-page > .error,
+.answer > .error {
+  padding-inline-start: 0;
+}
+
+.answer-reports {
   font-weight: 600;
-  overflow-wrap: anywhere;
+}
+
+.answer-question {
+  font-size: var(--text-l);
+  font-weight: 600;
+  line-height: var(--leading-subheading);
+}
+
+.answer-question[data-missing] {
+  font-weight: 400;
+  color: var(--soft);
+}
+
+.answer-text {
+  max-inline-size: var(--measure);
+}
+
+@media (width >= 44rem) {
+  .split-sticky {
+    display: flex;
+    flex-direction: column;
+    max-block-size: max(20rem, 100svh - var(--space-8) - var(--bar) - var(--space-4));
+  }
+
+  .split-sticky .frame {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+  }
+
+  .split-sticky .frame img {
+    min-block-size: 0;
+    object-fit: contain;
+  }
 }
 
 .piece {
   --stack-gap: var(--space-4);
+}
+
+.piece .field-row > :last-child {
+  grid-column: 1 / -1;
 }
 
 .piece-meta,
@@ -35,9 +136,36 @@
 }
 
 .page-picker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.page-picker legend {
+  float: inline-start;
+}
+
+.page-picker .segmented {
   flex-wrap: wrap;
-  max-inline-size: 100%;
+  min-inline-size: 0;
   border-radius: var(--radius-l);
+}
+
+.piece .select[aria-invalid="true"] {
+  border-color: var(--field);
+  box-shadow: none;
+}
+
+.piece .select[aria-invalid="true"]:is(:hover, :focus-visible) {
+  border-color: var(--ink);
+}
+
+.piece .field .error {
+  color: var(--ink);
+}
+
+.piece .field .error svg {
+  color: var(--red);
 }
 
 .match-list {
@@ -56,6 +184,19 @@
   border-radius: var(--radius-m);
 }
 
+.match-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.match-similar {
+  flex: none;
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+
 .match-pick {
   display: flex;
   align-items: center;
@@ -72,6 +213,58 @@
   font-size: var(--text-s);
 }
 
-.admin-footer {
-  --stack-gap: var(--space-3);
+html:has(.approve-bar) {
+  scroll-padding-block-end: calc(var(--bar) + var(--space-4));
+}
+
+.approve-bar {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-block-size: var(--bar);
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--line);
+  background: var(--bar-fill);
+  backdrop-filter: var(--bar-blur);
+}
+
+.approve-bar-text {
+  flex: 1 1 12rem;
+}
+
+.approve-bar .piece-actions {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+@media (width < 44rem) {
+  .admin-page {
+    padding-block-start: var(--space-5);
+  }
+
+  .split-sticky {
+    position: static;
+  }
+
+  .split-sticky .frame img {
+    max-block-size: 28svh;
+    object-fit: contain;
+  }
+}
+
+@media (width < 30rem) {
+  .match-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .match-similar {
+    text-align: end;
+  }
 }

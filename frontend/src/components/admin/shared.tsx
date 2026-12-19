@@ -4,10 +4,8 @@ import type { Options } from "../../api/client";
 import type { Choice } from "../fields";
 import { schemeChoice, semesterChoice } from "../options";
 import { Nav } from "../Nav";
-
-type Audience = { scheme: string; semester: string; branch: string };
-
-const ALL: Choice = { value: "all", text: "All" };
+import { Main, PageStart } from "../PageStart";
+import { ALL } from "../audience";
 
 export const schemeChoices = (options: Options): Choice[] => [
   ALL,
@@ -24,8 +22,12 @@ export const branchChoices = (options: Options): Choice[] => [
 export const categoryChoices = (options: Options): Choice[] =>
   options.categories.map((name) => ({ value: name, text: name }));
 
-export const audienceLine = ({ scheme, semester, branch }: Audience) =>
-  `Scheme ${scheme}, semester ${semester}, ${branch}`;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export const dateInWords = (isoDate: string) => {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+};
 
 export function StatusBadge({ status }: { status: string }) {
   return (
@@ -33,9 +35,10 @@ export function StatusBadge({ status }: { status: string }) {
   );
 }
 
-export function AdminPage({ children }: { children: ReactNode }) {
+export function AdminPage({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <div className="shell">
+      <PageStart title={title} />
       <Nav>
         <nav className="nav-links" aria-label="Admin">
           <NavLink className="nav-link" to="/admin" end>
@@ -46,7 +49,7 @@ export function AdminPage({ children }: { children: ReactNode }) {
           </NavLink>
         </nav>
       </Nav>
-      <main className="shell-main page admin-page stack">{children}</main>
+      <Main className="shell-main page admin-page stack">{children}</Main>
     </div>
   );
 }
