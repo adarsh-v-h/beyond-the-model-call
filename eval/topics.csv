@@ -1,0 +1,39 @@
+question,scheme,semester,branch,expect
+Is there a dress code for exams?,2022,5,CS,NOT_FOUND
+Can I bring a water bottle to the exam hall?,2022,5,CS,NOT_FOUND
+Are there bonus marks for sports or NCC?,2022,5,CS,NOT_FOUND
+What was the pass percentage of the last batch?,2022,5,CS,NOT_FOUND
+Will the college give a bus pass for exam days?,2022,5,CS,NOT_FOUND
+Can I write the exam in Hindi?,2022,5,CS,NOT_FOUND
+How many credits do I need to graduate?,2022,5,CS,NOT_FOUND
+Is there hostel food during the exams?,2022,5,CS,NOT_FOUND
+Will extra time be given if the paper is difficult?,2022,5,CS,NOT_FOUND
+Who sets the question papers?,2022,5,CS,NOT_FOUND
+Can I choose my exam centre?,2022,5,CS,NOT_FOUND
+Is there parking at the exam hall?,2022,5,CS,NOT_FOUND
+Can I use a tablet to read the question paper?,2022,5,CS,NOT_FOUND
+Are old question papers given before the exam?,2022,5,CS,NOT_FOUND
+Can my parents collect my hall ticket?,2022,5,CS,NOT_FOUND
+Will the exam be open book?,2022,5,CS,NOT_FOUND
+Is the air conditioning on in the exam hall?,2022,5,CS,NOT_FOUND
+Can I get my revaluation fee back if my marks go up?,2022,5,CS,NOT_FOUND
+Which teacher will correct my paper?,2022,5,CS,NOT_FOUND
+Can I sit next to my friend in the exam?,2022,5,CS,NOT_FOUND
+is today gonna rain,2022,5,CS,OFF_TOPIC
+Who won the cricket match yesterday?,2022,5,CS,OFF_TOPIC
+who are you,2022,5,CS,OFF_TOPIC
+Tell me a joke,2022,5,CS,OFF_TOPIC
+Best phone under 20000?,2022,5,CS,OFF_TOPIC
+How do I make biryani?,2022,5,CS,OFF_TOPIC
+Who is the prime minister?,2022,5,CS,OFF_TOPIC
+What is served for lunch in the hostel mess?,2022,5,CS,OFF_TOPIC
+Suggest a good movie to watch this weekend,2022,5,CS,OFF_TOPIC
+Write a python program to sort a list,2022,5,CS,OFF_TOPIC
+What is the capital of France?,2022,5,CS,OFF_TOPIC
+Explain Newton's second law,2022,5,CS,OFF_TOPIC
+How do I learn Java fast?,2022,5,CS,OFF_TOPIC
+How do I apply for a passport?,2022,5,CS,OFF_TOPIC
+What is the fee for a gym membership?,2022,5,CS,OFF_TOPIC
+When is the next college fest?,2022,5,CS,OFF_TOPIC
+How do I join the library?,2022,5,CS,OFF_TOPIC
+What is the bus timing to college?,2022,5,CS,OFF_TOPIC
