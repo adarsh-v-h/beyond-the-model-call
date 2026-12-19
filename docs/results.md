@@ -72,6 +72,35 @@ Run on the full demo set: twelve circulars and six pages of a real timetable.
 
 The prompt was chosen with the help of 37 of the 38 questions in `topics.csv`, so that score proves little. The 40 in `topics-unseen.csv` were written and committed afterwards, before they were asked once. The one miss: "Which chapters are important for the DBMS paper?" was taken for a question that is not about exams. So this one was not recorded as a missing document. We did not change the prompt after seeing it.
 
+## Scans and photos
+
+A scan or a photo is made straight and then read by PaddleOCR-VL-1.8, a small vision model that runs on the laptop. We chose it by reading the same 27 pages with five readers:
+- 11 come from a real timetable: five different pages, two of them also in a tilted, a photographed and a curved version.
+- 16 come from four pages we made, with lists, tables, merged cells, a chart and a map, each in the same four versions.
+
+A script made the tilted, photographed and curved versions, so these are simulated photos, not photos from a phone.
+
+| Read correctly, after straightening | RapidOCR | PaddleOCR-VL-1.8 |
+|---|---|---|
+| Timetable cells | 112 of 230 | 224 of 224 |
+| Cells of other tables | 0 of 248 | 248 of 248 |
+| List items, each as its own item | 17 of 48 | 48 of 48 |
+| Chart values | 0 of 16 | 16 of 16 |
+| Subject codes with their date, three list pages | 77 of 77 | 76 of 77 |
+| Time for a page, median | 1.7 s | 4.8 s |
+| Memory | not measured | 2.9 GB |
+
+What it gets wrong:
+- It read one subject code wrong, BKBKK107.
+- It reads the printed 1 in front of some codes as the letter I, and joins words that stand on separate lines of one cell. Two small rules put the codes on our test pages right; without them, 41 of the 77 were right. On timetable pages of other courses, such as MBA, some codes still run together. The project covers only B.E.
+- On one page it took a map for a chart and made up three values.
+- It lost one sentence on one photo.
+- It turns signatures into short words or formulas, and it cannot read a Kannada letterhead.
+
+So a person still checks every piece next to the page before a student can see it.
+
+All 14 pages of the timetable, uploaded through the app, took 122 seconds, because its pages are dense. Scans are read one at a time, so a second upload waits. Other requests did not slow down: listing the documents took 2 ms at the median and 9 ms at the slowest while the long scan ran.
+
 ## What these numbers do not show
 
 - The set is small, and we wrote both the circulars and the questions.

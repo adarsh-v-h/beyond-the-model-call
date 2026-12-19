@@ -40,7 +40,7 @@ flowchart TD
 
 **A class asks at the same moment.** Identical new questions share one model call. Our first version passed its tests with two students. With 50 it failed: the waiting students held all the server's threads, the running call could not finish, and 11 of them got an error after 60 seconds. Each question now has its own thread, and a test with 60 students keeps it that way.
 
-**Real documents are messy.** Timetables are tables, and some circulars are scans. The reader finds the ruled lines of a table so that each subject code stays under its semester. PDFs with text are read directly, and scans and images are read with RapidOCR. A person checks every piece next to the page before any student can see it.
+**Real documents are messy.** Timetables are tables, and some circulars are scans. PDFs with text are read directly. Scans and photos are made straight and read on the laptop by PaddleOCR-VL-1.8, a small open model that keeps tables, lists and charts in their form, so each subject code stays under its semester. On 27 test pages it got 548 of the 549 table cells and subject codes we checked right. [docs/results.md](docs/results.md) lists its mistakes. A person checks every piece next to the page before any student can see it.
 
 ## Results
 
@@ -133,7 +133,7 @@ cd backend && .venv/bin/python -m app.run
 cd frontend && npm run dev
 ```
 
-The first start downloads the embedding model (about 70 MB) and creates the tables.
+The first start downloads the embedding model (about 70 MB) and creates the tables. PaddleOCR-VL needs a Mac with an Apple chip; the first scan you upload downloads it (about 1.9 GB). Other machines read scans with RapidOCR, which loses tables on tilted pages.
 
 **5. Load the twelve sample circulars** in a third terminal.
 
