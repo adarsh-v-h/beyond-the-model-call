@@ -1,0 +1,61 @@
+question,scheme,semester,branch,expected
+How do I register for the December exams?,2022,3,CS,done on the Exam Registration page
+What is the exam fee amount?,2021,7,ME,The exam fee stays Rs 900
+last date to register for exams without late fee,2022,5,EC,late fee is still 10 November 2026
+How much is the late fee now?,2025,3,IS,The late fee is now Rs 750
+I paid the exam fee but it is not showing on the portal,2022,3,CV,wait for 48 hours and then send
+What is the minimum attendance needed for exams?,2022,4,CS,The minimum attendance is 85% in each subject
+"My attendance is 78%, can I still write? What is the condonation fee?",2022,6,EC,condonation fee of Rs 450 for each subject
+minimum IA marks to be eligible for exam,2022,3,ME,at least 20 marks out of 50
+Can I write sem exams if I have arrears?,2022,5,IS,Having a backlog does not stop a student
+When will the hall tkt be released?,2022,5,EE,released on 14 December 2026
+When do the practical exams start?,2022,5,ME,viva exams start on 21 December 2026
+How to download hall ticket?,2025,3,CS,Open the Hall Ticket page under Examinations
+"My name is wrong on the hall ticket, what should I do?",2021,7,CV,to the exam section within 2 days
+"I lost my hallticket, how do I get another?",2022,5,IS,pay Rs 100 for a duplicate
+"Two of my papers are at the same time, who do I tell?",2022,3,EC,within 5 days of the timetable
+What time should I reach the exam hall?,2022,5,EE,report at the exam hall 20 minutes before
+How late can I enter the exam hall?,2021,7,ME,may enter up to 30 minutes after
+What should I bring to the exam?,2025,3,CV,"Pens, a pencil, a geometry box"
+Is a scientific calculator allowed in the exam?,2022,4,CS,"non-programmable scientific calculator, only when the paper"
+"I forgot my college ID card, can I still write the paper?",2022,5,IS,may write the paper with the hall ticket
+What happens if I am caught with a phone or chit?,2022,3,EC,The committee may cancel the paper
+"I missed an exam, is there a makeup exam?",2022,5,ME,There is no makeup exam for a paper
+"I was sick on the exam day, what do I do?",2021,7,CS,send a medical certificate from a registered doctor
+How do I get a scribe for the exam?,2022,3,EE,at least 7 days before the first exam
+My placement drive is on the exam day,2022,7,CV,Exams are not moved for placement drives
+What is the CIE and SEE split?,2022,3,IS,"called CIE, carries 50 marks"
+passing marks in SEE,2022,5,EC,at least 18 marks out of 50
+How is SGPA calculated?,2022,4,ME,divided by the total credits of the semester
+How to convert CGPA to percentage?,2022,6,CS,subtract 0.75 from the CGPA
+Are grace marks given?,2022,5,EE,Up to 5 grace marks may be added
+When will the results be out?,2022,5,CV,The results are expected by 30 April 2027
+Where can I check my result?,2025,3,IS,shown only on the student portal
+Why is my result withheld?,2022,6,EC,Unpaid college or exam dues
+What is the reval fee per subject?,2022,5,ME,fee for revaluation is Rs 800
+last date for revalution,2021,7,CS,last date to apply is 7 days
+How can I get a photocopy of my answer script?,2022,3,EE,The fee for a photocopy is Rs 400
+Can marks go down after revaluation?,2022,5,CV,can go down as well as up
+When is the supply exam?,2022,5,EC,will be held in July 2027
+How many arrears can I have to go to the next year?,2022,4,ME,the next year with at most 4 backlogs
+Can I improve a subject I have already passed?,2022,6,CS,can write the exam again once
+How do I clear my backlog?,2022,7,EE,must register for it through the student portal
+How do I collect my marks card?,2022,5,CV,handed over at the college office
+What is the fee for a duplicate marks card?,2021,7,IS,duplicate marks card is Rs 275
+How to get a transcript?,2022,8,EC,pay Rs 550 for each copy
+My name is spelled wrong on the marks card,2022,5,ME,apply within 30 days of getting it
+When is the Software Engineering and Project Management exam?,2022,5,CS,BCS501
+When is the Computer Networks exam?,2022,5,CS,BCS502
+What is the date of the BCS503 exam?,2022,5,CS,BCS503
+When is the Artificial Intelligence exam?,2022,5,CS,BCS515
+Date for Environmental Studies and E-waste Management exam,2022,5,CS,BCS508
+Who won the cricket match yesterday?,2022,5,CS,
+Suggest a good movie to watch this weekend,2022,5,CS,
+who are you,2022,5,CS,
+What is served for lunch in the hostel mess?,2022,5,CS,
+Tell me a joke,2022,5,CS,
+What is the weather in Bengaluru today?,2022,5,CS,
+Who is the prime minister?,2022,5,CS,
+Best phone under 20000?,2022,5,CS,
+How do I make biryani?,2022,5,CS,
+Which team will win the IPL?,2022,5,CS,
