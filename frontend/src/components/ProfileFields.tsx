@@ -1,6 +1,7 @@
-import { AlertCircle } from "lucide-react";
 import type { RefObject } from "react";
 import type { Options, Profile } from "../api/client";
+import { SelectField, type Choice } from "./fields";
+import { schemeChoice, semesterChoice } from "./options";
 
 export type ProfileKey = keyof Profile;
 export type ProfileErrors = Partial<Record<ProfileKey, string>>;
@@ -13,8 +14,6 @@ type Props = {
   selectRefs: SelectRefs;
   onChange: (key: ProfileKey, value: string) => void;
 };
-
-type Choice = { value: string; text: string };
 
 function Field({
   name,
@@ -29,39 +28,20 @@ function Field({
   label: string;
   choices: Choice[];
 }) {
-  const error = errors[name];
-  const errorId = `${name}-error`;
   return (
-    <div className="field">
-      <label className="label" htmlFor={name}>
-        {label}
-      </label>
-      <select
-        ref={(element) => {
-          selectRefs.current[name] = element;
-        }}
-        id={name}
-        name={name}
-        className="select"
-        value={profile[name]}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
-        onChange={(event) => onChange(name, event.target.value)}
-      >
-        <option value="">Select</option>
-        {choices.map((choice) => (
-          <option key={choice.value} value={choice.value}>
-            {choice.text}
-          </option>
-        ))}
-      </select>
-      {error && (
-        <p className="error" id={errorId}>
-          <AlertCircle aria-hidden="true" />
-          {error}
-        </p>
-      )}
-    </div>
+    <SelectField
+      ref={(element) => {
+        selectRefs.current[name] = element;
+      }}
+      id={name}
+      name={name}
+      label={label}
+      value={profile[name]}
+      choices={choices}
+      placeholder="Select"
+      error={errors[name]}
+      onChange={(value) => onChange(name, value)}
+    />
   );
 }
 
@@ -72,13 +52,13 @@ export function ProfileFields({ options, ...shared }: Props) {
         {...shared}
         name="scheme"
         label="Scheme"
-        choices={options.schemes.map((scheme) => ({ value: scheme, text: scheme }))}
+        choices={options.schemes.map(schemeChoice)}
       />
       <Field
         {...shared}
         name="semester"
         label="Semester"
-        choices={options.semesters.map((n) => ({ value: String(n), text: `Semester ${n}` }))}
+        choices={options.semesters.map(semesterChoice)}
       />
       <Field
         {...shared}

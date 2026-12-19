@@ -8,11 +8,18 @@ The app is React, Vite and TypeScript in `frontend/`. The look comes from `docs/
 |---|---|---|
 | `/` | `src/pages/Landing.tsx` | Hero, the three sample tiles, footer. Matches `mockup/landing.html`. |
 | `/demo` | `src/pages/Chat.tsx` | Profile selects, sample questions, the conversation and the question form. |
+| `/admin` | `src/pages/admin/Documents.tsx` | Upload form with its own field checks, and the table of uploaded documents. |
+| `/admin/documents/:id` | `src/pages/admin/Review.tsx` | The scanned page beside one card per piece. Edit labels, pick an action, approve; or withdraw an approved document after a confirm step. |
+| `/admin/questions` | `src/pages/admin/Questions.tsx` | Reported answers (edit, mark correct, hide) and the table of unanswered questions. |
 | anything else | `src/pages/NotFound.tsx` | "Page not found" and a link home. No nav. |
 
-Routes are set in `src/App.tsx`. The admin page comes later at `/admin`.
+Routes are set in `src/App.tsx`. The admin pages share the `Nav` with a Documents and a Questions link (`AdminPage` in `src/components/admin/shared.tsx`). Their extra styles are in `src/styles/admin.css`, with tokens only.
 
-Shared pieces in `src/components/`: `Nav` (brand and the links a page gives it), `ProfileFields` (the three selects and their errors), `Turn` (one question, its answer, the source line and the report button).
+Shared pieces in `src/components/`: `Nav` (brand and the links a page gives it), `fields.tsx` (`Choice`, `FieldError` and `SelectField`, the one labelled select with an optional first option and error), `options.ts` (`useOptions`, which returns the options, whether they arrived and whether loading failed, plus the scheme and semester choice builders), `ChoicesError` (the one load error, shown once per page on the chat, Documents and Review), `ProfileFields` (the three selects, built on `SelectField`), `Turn` (one question, its answer, the source line and the report button). Admin pieces are in `src/components/admin/`: `PieceCard` (one piece to review, with its draft changes and its action) and `AnswerCard` (one reported answer).
+
+## Admin review rules
+
+Unsaved edits and the chosen action of each piece live in the review page, so the Approve button can see them. A piece set to Skip never blocks Approve. `takesTarget(action)` in `PieceCard.tsx` says that Replace and Update need a target. Approve or Withdraw is a call and then a reload. The notice shows as soon as the call works, and Approve, Withdraw, Confirm withdraw and Cancel stay disabled until the reload ends. If only the reload fails, the old document stays with its notice and "Could not load the new state. Reload the page.", and those four buttons are removed so the action cannot be sent twice. A refused call shows its message and leaves the buttons in place. The audience line of a read-only piece is left out when its scheme, semester or branch is empty.
 
 ## Profile
 
@@ -22,9 +29,11 @@ When the options arrive, a saved scheme, semester or branch that they do not off
 
 ## API client
 
-`src/api/client.ts` holds every request: `getOptions`, `ask` and `reportAnswer`, built on `request<T>(path, init?)` and `jsonInit(method, body)`, which the admin client will reuse. A response that is not ok becomes an `ApiError` with `message`, `status` and `fromServer`. The message is the `detail` when it is a non-empty string, or the `msg` of the first item when `detail` is a list. With neither, the message is "Request failed" and `fromServer` is false. When `fetch` itself fails (network down), that error passes on as it is.
+`src/api/client.ts` holds every request: `getOptions`, `ask` and `reportAnswer`, built on `request<T>(path, init?)` and `jsonInit(method, body)`, which the admin client reuses. A response that is not ok becomes an `ApiError` with `message`, `status` and `fromServer`. The message is the `detail` when it is a non-empty string, or the `msg` of the first item when `detail` is a list. With neither, the message is "Request failed" and `fromServer` is false. When `fetch` itself fails (network down), that error passes on as it is.
 
 A question refused with a status from 400 to 499 and a message from the server shows that message in the fallback box. Every other failure shows "Something went wrong. Please try again."
+
+`src/api/admin.ts` holds the admin requests, built on the same `request` and `jsonInit`, so the same error rule applies. It adds `listDocuments`, `uploadDocument` (form data), `getDocument`, `pageUrl`, `editPiece`, `approveDocument`, `withdrawDocument`, `listUnanswered`, `listReported` and `editAnswer`.
 
 ## How the stream is read
 

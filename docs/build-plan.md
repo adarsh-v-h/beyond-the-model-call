@@ -21,7 +21,7 @@
 | 3 | Review and approval: replace, update, add, withdraw, overrides, blocks | 2 | Opus | Each action changes the right rows; a narrower piece blocks wider answers; withdraw lifts blocks |
 | 4 | Asking: cache, search, the single Nemotron call, backup model, streaming, fallback | 3 | Opus | Each case of the call table in `design.md` makes the stated number of calls; answer and `NOT_FOUND` replies; one call for many students at once; Super VL used when Ultra fails |
 | 5 | Landing and chat pages | 4's API (below) | Sonnet | Profile saved; answer streams in; source shown; send without a profile points to the empty field |
-| 6 | Admin page: upload, page beside text, approve, unanswered list, reports | 3's API | Sonnet | Upload to approval works end to end with the fake model |
+| 6 | Admin pages: upload, scanned page beside the text pieces, edit labels and text, choose add, replace, update or skip, approve, withdraw, unanswered list, reported answers (edit, mark correct, hide). Not built: deleting an answer, a notice when an edited answer's source changes, the older-document warning, the coverage view | 3's API | Sonnet | Upload to approval works end to end with the fake model |
 | 7 | Demo data and checks: made-up documents, loading through the upload flow, test question sets, final real check | 4, 6 | Sonnet | All demo documents approved; scores printed; fixed call limit kept |
 | 8 | Look and feel, in rounds | 5 and 6 | Fable | Each round: screenshots before and after, tests still pass, nothing outside the frontend's styles and components changes |
 
