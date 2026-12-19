@@ -53,7 +53,7 @@ It is a prototype for a college project, with clean, swappable parts.
 2. Look for the same cleaned wording in the cache. Found: answer at once. **No Nemotron call.**
 3. Otherwise `bge-small` makes the vector. With it, find the category and the best 10 pieces this student may see.
 4. If no piece is good enough, show the fallback: "Ask the exam section". **No Nemotron call.**
-5. Otherwise make **one** Nemotron call with the question and the pieces. It replies with an answer and its source, or with `NOT_FOUND`.
+5. Otherwise make **one** Nemotron call with the question and the pieces. It replies with an answer and its source, or with `NOT_FOUND`. The source line names each page once, even when the answer uses two pieces of that page.
 6. An answer is shown as it arrives, then saved. `NOT_FOUND` shows the fallback and saves nothing.
 
 The first characters are held back until it is clear that the reply is an answer.
