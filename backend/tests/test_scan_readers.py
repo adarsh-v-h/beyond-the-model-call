@@ -1,0 +1,148 @@
+import platform
+import subprocess
+import sys
+import threading
+
+import cv2
+import numpy as np
+import pytest
+
+from app.adapters.fakes import FakeScanReader
+from app.adapters.paddle_reader import PaddleOcrReader
+from app.adapters.ports import Block, TextBox
+from app.adapters.scan_reader import RapidOcrReader, to_blocks
+from app.parts import build_parts
+from app.settings import PROJECT_DIR
+
+
+def ruled_page():
+    image = np.full((320, 480, 3), 255, dtype=np.uint8)
+    for y in (40, 100, 160, 220):
+        cv2.line(image, (40, y), (440, y), (0, 0, 0), 2)
+    for x in (40, 240, 440):
+        cv2.line(image, (x, 40), (x, 220), (0, 0, 0), 2)
+    return image
+
+
+def test_rapidocr_words_in_a_ruled_table_become_a_table_block():
+    boxes = [
+        TextBox("Service", 60, 55, 200, 85),
+        TextBox("Fee", 260, 55, 420, 85),
+        TextBox("Slot change", 60, 115, 200, 145),
+        TextBox("Rs 175", 260, 115, 420, 145),
+        TextBox("Duplicate card", 60, 175, 200, 205),
+        TextBox("Rs 85", 260, 175, 420, 205),
+    ]
+    rows = [["Service", "Fee"], ["Slot change", "Rs 175"], ["Duplicate card", "Rs 85"]]
+    assert to_blocks(ruled_page(), boxes) == [Block("table", "", rows, 1)]
+
+
+def test_rapidocr_words_without_a_table_become_text_in_reading_order():
+    page = np.full((200, 400, 3), 255, dtype=np.uint8)
+    boxes = [
+        TextBox("Apply within 7 days.", 10, 40, 200, 60),
+        TextBox("are out.", 120, 11, 200, 30),
+        TextBox("Results", 10, 10, 100, 30),
+    ]
+    assert to_blocks(page, boxes) == [Block("text", "Results are out.\nApply within 7 days.")]
+
+
+def test_rapidocr_gives_nothing_for_a_page_without_words():
+    assert to_blocks(np.full((200, 400, 3), 255, dtype=np.uint8), []) == []
+    assert to_blocks(ruled_page(), []) == []
+
+
+@pytest.mark.parametrize(
+    ("system", "machine", "reader"),
+    [
+        ("Darwin", "arm64", PaddleOcrReader),
+        ("Darwin", "x86_64", RapidOcrReader),
+        ("Linux", "x86_64", RapidOcrReader),
+        ("Linux", "arm64", RapidOcrReader),
+        ("Windows", "AMD64", RapidOcrReader),
+    ],
+)
+def test_the_scan_reader_fits_the_machine(settings, monkeypatch, system, machine, reader):
+    monkeypatch.setattr(platform, "system", lambda: system)
+    monkeypatch.setattr(platform, "machine", lambda: machine)
+    assert isinstance(build_parts(settings, fake=False).scan_reader, reader)
+
+
+def test_paddle_reader_loads_nothing_until_used(tmp_path, monkeypatch):
+    loads = []
+    monkeypatch.setattr(PaddleOcrReader, "_load", lambda reader: loads.append(reader))
+    PaddleOcrReader(tmp_path)
+    assert loads == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_app_starts_without_the_apple_only_library():
+    code = (
+        "import sys, app.parts; "
+        "sys.exit(any(name.split('.')[0].startswith('mlx') for name in sys.modules))"
+    )
+    run = subprocess.run([sys.executable, "-c", code], cwd=PROJECT_DIR / "backend", check=False)
+    assert run.returncode == 0
+
+
+def test_the_fake_parts_do_not_get_a_real_scan_reader(settings):
+    assert isinstance(build_parts(settings, fake=True).scan_reader, FakeScanReader)
+
+
+def test_paddle_reader_works_in_one_thread_for_every_caller(tmp_path, monkeypatch):
+    reader = PaddleOcrReader(tmp_path)
+    threads = []
+
+    def read(image):
+        threads.append(threading.get_ident())
+        return [Block("text", str(image[0, 0, 0]))]
+
+    monkeypatch.setattr(reader, "_read", read)
+    found = {}
+
+    def call(value):
+        image = np.full((2, 2, 3), value, dtype=np.uint8)
+        found[value] = reader.read(image)[0].text
+
+    callers = [threading.Thread(target=call, args=(value,)) for value in range(5)]
+    for caller in callers:
+        caller.start()
+    for caller in callers:
+        caller.join()
+    assert found == {value: str(value) for value in range(5)}
+    assert len(set(threads)) == 1
+    assert threads[0] != threading.get_ident()
+
+
+def test_a_fault_in_the_paddle_thread_reaches_the_caller(tmp_path, monkeypatch):
+    reader = PaddleOcrReader(tmp_path)
+
+    def broken(image):
+        raise OSError("no model")
+
+    monkeypatch.setattr(reader, "_read", broken)
+    with pytest.raises(OSError, match="no model"):
+        reader.read(np.zeros((2, 2, 3), dtype=np.uint8))
+
+
+@pytest.mark.model
+@pytest.mark.skipif(
+    (platform.system(), platform.machine()) != ("Darwin", "arm64"), reason="needs Apple silicon"
+)
+def test_the_real_paddle_reader_reads_a_heading_and_a_table(settings):
+    page = np.full((1400, 1000, 3), 255, dtype=np.uint8)
+    font = cv2.FONT_HERSHEY_DUPLEX
+    cv2.putText(page, "Fees for the laboratory", (90, 140), font, 1.6, (0, 0, 0), 3)
+    cv2.putText(
+        page, "Pay all fees online before the last date.", (90, 220), font, 0.9, (0, 0, 0), 2
+    )
+    cells = [["Service", "Fee"], ["Slot change", "Rs 175"], ["Duplicate card", "Rs 85"]]
+    for i, row in enumerate(cells):
+        for j, cell in enumerate(row):
+            left, top = 90 + j * 400, 300 + i * 80
+            cv2.rectangle(page, (left, top), (left + 400, top + 80), (0, 0, 0), 2)
+            cv2.putText(page, cell, (left + 20, top + 50), font, 1, (0, 0, 0), 2)
+    blocks = build_parts(settings, fake=False).scan_reader.read(page)
+    assert [b.kind for b in blocks] == ["heading", "text", "table"]
+    assert "Fees for the laboratory" in [b.text for b in blocks if b.kind == "heading"]
+    assert [b.rows for b in blocks if b.kind == "table"] == [cells]
