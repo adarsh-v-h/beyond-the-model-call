@@ -11,19 +11,15 @@ It began as a college assignment: build a chatbot for exam questions. Our first 
 ## What happens to a question
 
 ```mermaid
-flowchart TD
-    Q[Question, scheme, semester, branch] --> S{Saved answer for this student?}
-    S -- yes --> A[Show it: no model call]
-    S -- no --> R[Search the approved pieces this student may see]
-    R --> G{Any piece close enough?}
-    G -- no --> F[Ask the exam section: no model call]
-    G -- yes --> W{Is the same question already running?}
-    W -- yes --> J[Wait and share its answer]
-    W -- no --> M[One model call with the best pieces]
-    M -- answer and source --> V[Save it with links to its pieces]
-    V --> A
-    M -- not in the documents --> F
-    D[Document replaced or withdrawn] -. clears only the answers linked to it .-> S
+flowchart LR
+    Q[Question] --> S{Saved<br>answer?}
+    S -- no --> G{Approved text<br>close enough?}
+    G -- yes --> M[One model call,<br>shared by all<br>who ask it now]
+    M --> A[Answer<br>with source]
+    S -- yes --> A
+    G -- no --> F[Ask the<br>exam section]
+    M -- not found --> F
+    D[Document<br>changes] -. clears its answers .-> S
 ```
 
 ## The problems we ran into
