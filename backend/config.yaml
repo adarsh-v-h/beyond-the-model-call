@@ -7,3 +7,4 @@ cache_size: 5000
 report_limit: 3
 top_k: 10
 flight_wait_seconds: 60
+ask_slots: 200

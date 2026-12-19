@@ -1,6 +1,7 @@
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
 from typing import Annotated
 
+from anyio import CapacityLimiter, to_thread
 from fastapi import APIRouter, Depends, Request
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
@@ -27,8 +28,11 @@ def _checked(request: Request, body: Question) -> tuple[str, Audience]:
 
 
 @router.post("/api/ask", response_class=EventSourceResponse)
-def ask(
+async def ask(
     request: Request, checked: Annotated[tuple[str, Audience], Depends(_checked)]
-) -> Iterator[ServerSentEvent]:
-    for event in request.app.state.asker.ask(*checked):
-        yield ServerSentEvent(event=event.kind, data=event.data)
+) -> AsyncIterator[ServerSentEvent]:
+    async with request.app.state.ask_slots:
+        events = request.app.state.asker.ask(*checked)
+        own_thread = CapacityLimiter(1)
+        while event := await to_thread.run_sync(next, events, None, limiter=own_thread):
+            yield ServerSentEvent(event=event.kind, data=event.data)

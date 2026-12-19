@@ -18,6 +18,7 @@ class Config(BaseModel):
     report_limit: int = Field(ge=1)
     top_k: int = Field(ge=1)
     flight_wait_seconds: float = Field(gt=0)
+    ask_slots: int = Field(ge=1)
 
 
 def load_config(path: Path = DEFAULT_PATH) -> Config:
