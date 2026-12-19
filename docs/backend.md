@@ -66,7 +66,7 @@ All loading and reading runs in one thread that belongs to the reader. MLX works
 - A capital I right before a code that starts with B becomes 1: `IBPLC105B` gives `1BPLC105B`. Some codes start with 1, and the model can read that 1 as I.
 - Two codes joined by an I are separated: `1BPLC105B/205BIBPLC105E/205E` gives `1BPLC105B/205B 1BPLC105E/205E`. A cell with several lines loses its line breaks, so two codes can run together, with the 1 of the second one read as I. This is done only in a run that starts with `1B`. Codes of the 2022 scheme can end with I, so `BETCK105IBETCK105J` stays as it is.
 
-`RapidOcrReader` finds words and their boxes. `to_blocks` makes one block from them: a table with one header row when the page has a ruled table, otherwise one text block with the words in reading order. A page without words gives no block.
+`RapidOcrReader` finds words and their boxes. `to_blocks` makes blocks from them. A page with a ruled table gives one table block with one header row. On any other page the words are joined in reading order, and `find_sections` finds the headings and paragraphs by the same rules as for digital text: each heading gives a heading block and each paragraph a text block. A page without words gives no block.
 
 ### From blocks to pieces: `scan_pieces`
 
@@ -94,7 +94,7 @@ Only RapidOCR uses this method, in `scan_reader.py`. PaddleOCR-VL reads tables i
 - `split_text` runs once for each page, so the next rule is about one page. Text before the page's first heading is counted as a whole. With fewer than 20 words (`MIN_LEADING_WORDS`), it moves to the front of the first heading's text, and each of its paragraphs stays a paragraph, in the same order. With 20 words or more, or with no heading on the page, it stays in pieces of its own.
 - Paragraphs are packed into pieces of at most 300 words. A longer paragraph is cut at sentence ends, and a very long sentence at 300 words.
 - Each piece starts with the document title and the current heading, then a blank line, then the text.
-- `split_text` finds the headings and paragraphs, and `split_sections` does the rest: the short leading text and the cutting. Scans call `split_sections` directly, because their blocks already say what is a heading.
+- `split_text` finds the headings and paragraphs with `find_sections`, and `split_sections` does the rest: the short leading text and the cutting. Scans call `split_sections` directly, because their blocks already say what is a heading.
 
 ### Timetable pieces: `table_pieces`
 

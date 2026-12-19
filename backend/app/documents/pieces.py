@@ -62,7 +62,7 @@ def _is_heading(lines: list[str], i: int) -> bool:
     )
 
 
-def _sections(text: str) -> list[Section]:
+def find_sections(text: str) -> list[Section]:
     sections: list[Section] = [(None, [])]
     for lines in _paragraphs(text):
         start = 0
@@ -123,7 +123,7 @@ def split_sections(
 
 
 def split_text(title: str, text: str, max_words: int = MAX_PIECE_WORDS) -> list[str]:
-    return split_sections(title, _sections(text), max_words)
+    return split_sections(title, find_sections(text), max_words)
 
 
 def _column_name(header: list[list[str]], col: int) -> str:
