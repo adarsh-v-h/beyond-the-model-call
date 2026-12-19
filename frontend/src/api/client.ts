@@ -45,7 +45,8 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  return (await send(path, init)).json();
+  const response = await send(path, init);
+  return response.status === 204 ? (undefined as T) : response.json();
 }
 
 export function jsonInit(method: string, body: unknown): RequestInit {

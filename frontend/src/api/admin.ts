@@ -94,9 +94,15 @@ export const approveDocument = (id: number, actions: Action[]) =>
 export const withdrawDocument = (id: number) =>
   request<ApproveResult>(`/api/admin/documents/${id}/withdraw`, { method: "POST" });
 
+export const restoreDocument = (id: number) =>
+  request<{ pieces: number }>(`/api/admin/documents/${id}/restore`, { method: "POST" });
+
 export const listUnanswered = () => request<Unanswered[]>("/api/admin/unanswered");
 
 export const listReported = () => request<SavedAnswer[]>("/api/admin/answers?reported=true");
+
+export const removeUnanswered = (id: number) =>
+  request<void>(`/api/admin/unanswered/${id}`, { method: "DELETE" });
 
 export const editAnswer = (id: number, changes: { answer_text?: string; is_valid?: boolean }) =>
   request<SavedAnswer>(`/api/admin/answers/${id}`, jsonInit("PATCH", changes));

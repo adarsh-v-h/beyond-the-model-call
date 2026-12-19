@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { editPiece, type Action, type Match, type Piece, type PieceChanges } from "../../api/admin";
 import type { Options } from "../../api/client";
 import { audienceLine } from "../audience";
-import { SelectField, type Choice } from "../fields";
+import { FieldError, SelectField, type Choice } from "../fields";
 import {
   StatusBadge,
   branchChoices,
@@ -12,7 +12,7 @@ import {
 } from "./shared";
 
 type ActionName = Action["action"];
-export type ActionChoice = { action: ActionName; targetId: number | null };
+export type ActionChoice = { action: ActionName | null; targetId: number | null };
 
 const ACTIONS: { value: ActionName; label: string; help: string }[] = [
   { value: "add", label: "Add", help: "Adds this piece. Older pieces stay." },
@@ -35,10 +35,25 @@ export const isDirty = (draft: PieceChanges) => Object.keys(draft).length > 0;
 
 export const hasNullLabel = (piece: Piece) => KEYS.some((key) => piece[key] === null);
 
-export const takesTarget = (action: ActionName) => action === "replace" || action === "update";
+export const takesTarget = (action: ActionName | null) => action === "replace" || action === "update";
 
 export const needsTarget = (choice: ActionChoice) =>
   takesTarget(choice.action) && choice.targetId === null;
+
+const NEAR_IDENTICAL_PERCENT = 90;
+
+const similarityPercent = (match: Match) => Math.round(match.similarity * 100);
+
+export const startChoice = (piece: Piece): ActionChoice => ({
+  action: piece.matches.some((match) => similarityPercent(match) >= NEAR_IDENTICAL_PERCENT)
+    ? null
+    : "add",
+  targetId: null,
+});
+
+export const needsFix = (piece: Piece, draft: PieceChanges, choice: ActionChoice) =>
+  choice.action !== "skip" &&
+  (hasNullLabel(piece) || isDirty(draft) || choice.action === null || needsTarget(choice));
 
 function Matches({
   piece,
@@ -76,7 +91,7 @@ function Matches({
               ) : (
                 <p>{heading}</p>
               )}
-              <p className="soft match-similar">{Math.round(match.similarity * 100)}% similar</p>
+              <p className="soft match-similar">{similarityPercent(match)}% similar</p>
             </div>
             <p className="match-text">{match.text}</p>
           </li>
@@ -109,6 +124,7 @@ export function PieceCard({
 }) {
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState("");
+  const article = useRef<HTMLElement>(null);
   const dirty = isDirty(draft);
   const value = (key: keyof PieceChanges) => draft[key] ?? piece[key] ?? "";
   const set = (key: keyof PieceChanges, next: string) => {
@@ -131,6 +147,7 @@ export function PieceCard({
     setFailure("");
     try {
       onSaved(await editPiece(piece.id, draft));
+      article.current?.focus();
     } catch (error) {
       setFailure((error as Error).message);
     } finally {
@@ -146,6 +163,9 @@ export function PieceCard({
 
   return (
     <article
+      ref={article}
+      id={id}
+      tabIndex={-1}
       className="card card-tight piece stack"
       aria-label={`Piece ${index}`}
       onFocus={onActivate}
@@ -174,22 +194,24 @@ export function PieceCard({
             label={label}
             value={value(key)}
             choices={choices}
-            placeholder={piece[key] === null ? "Check" : undefined}
-            error={piece[key] === null ? `Check the ${label.toLowerCase()}` : undefined}
+            placeholder={piece[key] === null ? "Pick" : undefined}
+            error={piece[key] === null ? `Pick a ${label.toLowerCase()}` : undefined}
             onChange={(next) => set(key, next)}
           />
         ))}
       </div>
-      <div className="piece-actions">
-        <button
-          type="button"
-          className="pill pill-secondary pill-small"
-          disabled={!dirty || saving}
-          onClick={() => void save()}
-        >
-          Save changes
-        </button>
-      </div>
+      {dirty && (
+        <div className="piece-actions">
+          <button
+            type="button"
+            className="pill pill-secondary pill-small"
+            disabled={saving}
+            onClick={() => void save()}
+          >
+            Save changes
+          </button>
+        </div>
+      )}
       {failure && (
         <p className="error" role="alert">
           {failure}
@@ -212,9 +234,15 @@ export function PieceCard({
           </label>
         ))}
       </fieldset>
-      <p className="hint" id={`${id}-help`}>
-        {help}
-      </p>
+      {choice.action === null ? (
+        <div className="field">
+          <FieldError id={`${id}-help`}>Pick an action</FieldError>
+        </div>
+      ) : (
+        <p className="hint" id={`${id}-help`}>
+          {help}
+        </p>
+      )}
       {piece.matches.length > 0 && (
         <Matches
           piece={piece}

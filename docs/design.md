@@ -53,7 +53,7 @@ It is a prototype for a college project, with clean, swappable parts.
 2. Look for the same cleaned wording in the cache. Found: answer at once. **No Nemotron call.**
 3. Otherwise `bge-small` makes the vector. With it, find the category and the best 10 pieces this student may see.
 4. If no piece is good enough, show the fallback: "Ask the exam section". **No Nemotron call.**
-5. Otherwise make **one** Nemotron call with the question and the pieces. It replies with an answer and its source, or with `NOT_FOUND`.
+5. Otherwise make **one** Nemotron call with the question and the pieces. It replies with an answer and its source, or with `NOT_FOUND`. The source line names each page once, even when the answer uses two pieces of that page.
 6. An answer is shown as it arrives, then saved. `NOT_FOUND` shows the fallback and saves nothing.
 
 The first characters are held back until it is clear that the reply is an answer.
@@ -288,9 +288,10 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 | Several processes or workers, each with its own memory | One backend process with one worker. Redis only if a second server is ever needed. |
 | Lookup returns an answer that is invalid, expired or blocked | Every lookup checks `is_valid`, `expires_at` and `answer_blocks`. Any failure counts as a miss, never as a hit. |
 | "Add" upload makes an old answer incomplete | Compare the new chunk with saved question vectors (`similar_question_min`) and show the matches to the reviewer. Matched answers for the same audience become invalid. Matched wider answers get a block (section 8). |
-| A document is withdrawn with no replacement | Document `status = withdrawn`; its chunks become `withdrawn`; all linked answers are invalidated. Those questions now get the fallback. There is no undo: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. Never delete chunks. |
-| A wrong approval has to be undone | There is no undo. The admin withdraws the wrong document and uploads the right one again. A replaced chunk stays `replaced`: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. |
+| A document is withdrawn with no replacement | Document `status = withdrawn`; its chunks become `withdrawn`; all linked answers are invalidated. Those questions now get the fallback. The admin can restore the document: it goes back into review and is used only after a new approval. Text that it had replaced does not come back when it is withdrawn. Never delete chunks. |
+| A wrong approval has to be undone | Correcting or replacing has no undo. The admin withdraws the wrong document, then restores it to review it again with other labels or actions, or uploads the right one. A replaced chunk stays `replaced`: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. |
 | Nemotron gives a wrong answer | "Wrong answer?" button writes to `answer_reports`. Three reports from different sessions hide the answer until an admin looks. Admin page: edit, mark correct or hide. Deleting an answer is not built. An edited answer has `is_manual = true` and is never rewritten automatically. Telling the admin when its source changes is not built. |
+| A student saw a wrong answer before it was corrected | Known limit: there is no login, so the student cannot be told. Each answer names its source, so the student can check it, and has a "Wrong answer?" button. |
 | API fails or the stream stops halfway | Cache only when the stream ends with `finish_reason = stop`, the text is not empty, is not `NOT_FOUND` and contains a source. `length` (hit max_tokens), errors and fallback text are never cached. |
 | NOT_FOUND flashes on screen while streaming | Tell the model to output only `NOT_FOUND` in that case. Hold the first 12 characters before showing anything. |
 | Many students ask the same new question at once | Single flight per (scheme, semester, branch, cleaned text): one LLM call, the others wait for it. If it fails, all get the fallback and nothing is cached. |

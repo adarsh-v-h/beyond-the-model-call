@@ -4,6 +4,7 @@ import {
   approveDocument,
   getDocument,
   pageUrl,
+  restoreDocument,
   withdrawDocument,
   type Action,
   type ApproveResult,
@@ -14,9 +15,8 @@ import {
 import {
   PieceCard,
   ReadOnlyPiece,
-  hasNullLabel,
-  isDirty,
-  needsTarget,
+  needsFix,
+  startChoice,
   takesTarget,
   type ActionChoice,
 } from "../../components/admin/PieceCard";
@@ -25,12 +25,17 @@ import { AdminPage, StatusBadge, dateInWords } from "../../components/admin/shar
 import { ChoicesError } from "../../components/ChoicesError";
 import { useOptions } from "../../components/options";
 
-const DEFAULT_CHOICE: ActionChoice = { action: "add", targetId: null };
-
 const isPending = (piece: Piece) => piece.status === "pending";
 
 const updatedCount = (result: ApproveResult) =>
   new Set([...result.invalidated, ...result.blocked]).size;
+
+const approvedNotice = (count: number) =>
+  count === 0
+    ? "Approved."
+    : `Approved. ${count} saved ${count === 1 ? "answer" : "answers"} cleared.`;
+
+const focusPiece = (id: number) => document.getElementById(`piece-${id}`)?.focus();
 
 export function Review() {
   const id = Number(useParams().id);
@@ -68,14 +73,11 @@ export function Review() {
   }
 
   const shown = page ?? doc.pieces[0]?.page_no ?? 1;
-  const choiceOf = (piece: Piece) => choices[piece.id] ?? DEFAULT_CHOICE;
-  const blocked = doc.pieces.filter(isPending).some((piece) => {
-    const choice = choiceOf(piece);
-    return (
-      choice.action !== "skip" &&
-      (hasNullLabel(piece) || isDirty(drafts[piece.id] ?? {}) || needsTarget(choice))
-    );
-  });
+  const choiceOf = (piece: Piece) => choices[piece.id] ?? startChoice(piece);
+  const toFix = doc.pieces
+    .filter(isPending)
+    .filter((piece) => needsFix(piece, drafts[piece.id] ?? {}, choiceOf(piece)));
+  const blocked = toFix.length > 0;
 
   const replacePiece = (saved: Piece) => {
     setDoc({ ...doc, pieces: doc.pieces.map((piece) => (piece.id === saved.id ? saved : piece)) });
@@ -105,14 +107,23 @@ export function Review() {
 
   const approve = () =>
     run(async () => {
-      const actions: Action[] = doc.pieces.filter(isPending).map((piece) => {
+      const actions = doc.pieces.filter(isPending).flatMap((piece): Action[] => {
         const { action, targetId } = choiceOf(piece);
+        if (action === null) return [];
         return targetId !== null && takesTarget(action)
-          ? { chunk_id: piece.id, action, target_id: targetId }
-          : { chunk_id: piece.id, action };
+          ? [{ chunk_id: piece.id, action, target_id: targetId }]
+          : [{ chunk_id: piece.id, action }];
       });
       const result = await approveDocument(id, actions);
-      return `Approved. ${updatedCount(result)} saved answers updated.`;
+      return approvedNotice(updatedCount(result));
+    });
+
+  const restore = () =>
+    run(async () => {
+      await restoreDocument(id);
+      setDrafts({});
+      setChoices({});
+      return "Back in review. Approve it again to use it.";
     });
 
   const withdraw = () =>
@@ -124,6 +135,7 @@ export function Review() {
   const pending = doc.status === "pending";
   const canApprove = pending && !reloadFailed;
   const canWithdraw = doc.status === "approved" && !reloadFailed;
+  const canRestore = doc.status === "withdrawn" && !reloadFailed;
 
   return (
     <AdminPage title={doc.title}>
@@ -189,10 +201,22 @@ export function Review() {
           )}
         </div>
       </div>
-      {(canApprove || canWithdraw || notice || reloadFailed || failure) && (
+      {(canApprove || canWithdraw || canRestore || notice || reloadFailed || failure) && (
         <div className="approve-bar">
           <div className="approve-bar-text">
-            {canApprove && blocked && <p className="hint">Fix the marked pieces before approving.</p>}
+            {canApprove && blocked && (
+              <p className="hint">
+                <a
+                  href={`#piece-${toFix[0].id}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    focusPiece(toFix[0].id);
+                  }}
+                >
+                  {toFix.length === 1 ? "1 piece to fix" : `${toFix.length} pieces to fix`}
+                </a>
+              </p>
+            )}
             {canWithdraw && confirming && (
               <p>Students will stop getting answers from this document.</p>
             )}
@@ -227,7 +251,7 @@ export function Review() {
                   disabled={busy}
                   onClick={() => void withdraw()}
                 >
-                  Confirm withdraw
+                  Withdraw document
                 </button>
                 <button
                   type="button"
@@ -244,9 +268,17 @@ export function Review() {
                 type="button"
                 className="pill pill-secondary"
                 disabled={busy}
-                onClick={() => setConfirming(true)}
+                onClick={() => {
+                  setNotice("");
+                  setConfirming(true);
+                }}
               >
                 Withdraw
+              </button>
+            )}
+            {canRestore && (
+              <button type="button" className="pill" disabled={busy} onClick={() => void restore()}>
+                Restore
               </button>
             )}
           </div>

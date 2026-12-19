@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   listReported,
   listUnanswered,
+  removeUnanswered,
   type SavedAnswer,
   type Unanswered,
 } from "../../api/admin";
@@ -39,6 +40,8 @@ export function Questions() {
   const [unanswered, setUnanswered] = useState<Unanswered[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [removing, setRemoving] = useState<number[]>([]);
+  const [removeFailed, setRemoveFailed] = useState(false);
 
   const reloadReported = useCallback(
     () => listReported().then(setReported, () => setLoadFailed(true)),
@@ -49,6 +52,18 @@ export function Questions() {
     void reloadReported();
     listUnanswered().then(setUnanswered, () => setLoadFailed(true));
   }, [reloadReported]);
+
+  const markDone = async (id: number) => {
+    setRemoveFailed(false);
+    setRemoving((ids) => [...ids, id]);
+    try {
+      await removeUnanswered(id);
+      setUnanswered((rows) => rows && rows.filter((row) => row.id !== id));
+    } catch {
+      setRemoveFailed(true);
+    }
+    setRemoving((ids) => ids.filter((other) => other !== id));
+  };
 
   return (
     <AdminPage title="Questions">
@@ -80,6 +95,11 @@ export function Questions() {
       )}
       {unanswered && (
         <Section title="Unanswered" headingId={UNANSWERED_HEADING} count={unanswered.length}>
+          {removeFailed && (
+            <p className="error" role="alert">
+              Could not remove it. Try again.
+            </p>
+          )}
           {unanswered.length > 0 && (
             <div className="table-wrap" role="region" tabIndex={0} aria-labelledby={UNANSWERED_HEADING}>
               <table className="table">
@@ -94,6 +114,9 @@ export function Questions() {
                     <th scope="col" className="num">
                       Times asked
                     </th>
+                    <th scope="col">
+                      <span className="visually-hidden">Action</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -104,6 +127,17 @@ export function Questions() {
                       <td>{valueInWords(item.semester)}</td>
                       <td>{valueInWords(item.branch)}</td>
                       <td className="num">{item.asked_count}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="quiet-button"
+                          aria-label={`Done: ${item.question_text}`}
+                          disabled={removing.includes(item.id)}
+                          onClick={() => void markDone(item.id)}
+                        >
+                          Done
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
