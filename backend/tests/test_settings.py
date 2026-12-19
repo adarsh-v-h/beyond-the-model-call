@@ -73,5 +73,11 @@ def test_default_config_lists_the_profile_choices():
 
 
 def test_config_refuses_an_empty_scheme_list():
+    values = load_config().model_dump()
+    assert Config(**values) == load_config()
     with pytest.raises(ValidationError):
-        Config(schemes=[], semesters=[1])
+        Config(**{**values, "schemes": []})
+
+
+def test_every_config_value_comes_from_the_file():
+    assert all(field.is_required() for field in Config.model_fields.values())
