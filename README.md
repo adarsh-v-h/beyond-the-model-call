@@ -20,6 +20,8 @@ flowchart LR
     G -- no --> F[Ask the<br>exam section]
     M -- not found --> F
     D[Document<br>changes] -. clears its answers .-> S
+    F ~~~ X[" "]
+    style X fill:none,stroke:none
 ```
 
 ## The problems we ran into
