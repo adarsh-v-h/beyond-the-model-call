@@ -68,4 +68,4 @@ Run it right after the change check, against the same server, with `DB_NAME` in 
 .venv/bin/python -m scripts.eval.speed --url http://127.0.0.1:8100 --out speed.json
 ```
 
-It needs the same empty database of its own, now filled by the change check. It sends 1,000 requests for saved answers, 20 at a time (median, 95th percentile, slowest, requests per second), 50 off-topic questions one at a time, and 50 identical new questions released together. For the last one it reads `query_log` and prints the model calls, the log rows and the number of different answers. The sizes are constants at the top of the script.
+It needs the same empty database of its own, now filled by the change check. It asks each question once and keeps those that have a saved answer. It then sends 1,000 requests for these, 20 at a time (median, 95th percentile, slowest, requests per second), 50 off-topic questions one at a time, and 50 identical new questions released together. For the last one it reads `query_log` and prints the model calls, the log rows and the number of different answers. The sizes are constants at the top of the script.

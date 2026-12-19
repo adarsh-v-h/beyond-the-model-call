@@ -1,6 +1,6 @@
 # Design system
 
-18 December 2026. The look of the exam help app, taken from the approved sample in `mockup/`. Every page is built from the five files in `frontend/src/styles/`. Light theme only. No gradients. No dark mode.
+18 December 2026. The look of the exam help app, taken from an approved sample. Every page is built from the five files in `frontend/src/styles/`. Light theme only. No gradients. No dark mode.
 
 ## How to use it
 

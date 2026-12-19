@@ -43,13 +43,15 @@ def percentile(values: list[float], share: float) -> float:
 
 
 def saved_answers(client: httpx.Client, rows: list[dict]) -> dict:
-    work = [rows[i % len(rows)] for i in range(SAVED_REQUESTS)]
+    saved = [row for row in rows if path_of(ask(client, row)) == "exact"]
+    work = [saved[i % len(saved)] for i in range(SAVED_REQUESTS)]
     start = time.perf_counter()
     with ThreadPoolExecutor(SAVED_PARALLEL) as pool:
         results = list(pool.map(lambda row: timed(client, row), work))
     seconds = time.perf_counter() - start
     times = [ms for ms, _ in results]
     return {
+        "questions": len(saved),
         "requests": len(results),
         "not_exact": sum(path_of(events) != "exact" for _, events in results),
         "median_ms": statistics.median(times),

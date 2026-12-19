@@ -1,8 +1,8 @@
 # Exam FAQ chatbot: design
 
-Updated 18 December 2026. This file is the one place for the design. The reasons for each tool are in `stack-research.md`.
+Updated 19 December 2026. This file is the one place for the design. The reasons for each tool are in `stack-research.md`.
 
-The chatbot is being built in stacked pull requests. `mockup/` shows the look of the landing page and the chat page, with made-up answers.
+Everything here is built unless a line says it is not.
 
 ## 1. What it is
 
@@ -51,7 +51,7 @@ It is a prototype for a college project, with clean, swappable parts.
 
 1. Clean the text: lowercase, single spaces, short forms expanded (`reval` to `revaluation`).
 2. Look for the same cleaned wording in the cache. Found: answer at once. **No Nemotron call.**
-3. Otherwise `bge-small` makes the vector. With it, find the category and the best 10 pieces this student may see.
+3. Otherwise `bge-small` makes the vector. With it, find the best 10 pieces this student may see, across all categories.
 4. If no piece is good enough, show the fallback: "Ask the exam section". **No Nemotron call.**
 5. Otherwise make **one** Nemotron call with the question and the pieces. It replies with an answer and its source, or with `NOT_FOUND`. The source line names each page once, even when the answer uses two pieces of that page.
 6. An answer is shown as it arrives, then saved. `NOT_FOUND` shows the fallback and saves nothing.
@@ -294,7 +294,7 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 | A student saw a wrong answer before it was corrected | Known limit: there is no login, so the student cannot be told. Each answer names its source, so the student can check it, and has a "Wrong answer?" button. |
 | API fails or the stream stops halfway | Cache only when the stream ends with `finish_reason = stop`, the text is not empty, is not `NOT_FOUND` and contains a source. `length` (hit max_tokens), errors and fallback text are never cached. |
 | NOT_FOUND flashes on screen while streaming | Tell the model to output only `NOT_FOUND` in that case. Hold the first 12 characters before showing anything. |
-| Many students ask the same new question at once | Single flight per (scheme, semester, branch, cleaned text): one LLM call, the others wait for it. If it fails, all get the fallback and nothing is cached. |
+| Many students ask the same new question at once | Single flight per (scheme, semester, branch, cleaned text): one LLM call, the others wait for it. If it fails, all get the fallback and nothing is cached. Each question has a thread of its own, so the waiting students cannot take the one that the running call needs. |
 | An answer generated during an update caches old data | Insert the answer inside a transaction that locks its source chunks `FOR SHARE` and checks they are all `approved`. |
 | The same cleaned question points to two answers | Unique index on (scheme, semester, branch, cleaned_text) for valid variants. |
 | Memory grows without limit | Keep at most 5,000 answers in memory and drop the lowest `hit_count` first (section 7). The database keeps everything. |
