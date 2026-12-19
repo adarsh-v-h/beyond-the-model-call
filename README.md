@@ -11,17 +11,15 @@ It began as a college assignment: build a chatbot for exam questions. Our first 
 ## What happens to a question
 
 ```mermaid
-flowchart LR
-    Q[Question] --> S{Saved<br>answer?}
-    S -- no --> G{Approved text<br>close enough?}
-    G -- yes --> M[One model call,<br>shared by all<br>who ask it now]
-    M --> A[Answer<br>with source]
-    S -- yes --> A
-    G -- no --> F[Ask the<br>exam section]
-    M -- not found --> F
-    D[Document<br>changes] -. clears its answers .-> S
-    F ~~~ X[" "]
-    style X fill:none,stroke:none
+flowchart TD
+    Q[Question] --> S([Is there a saved answer?])
+    D[Document changes] -. clears its answers .-> S
+    S -- no --> G([Is any approved text close enough?])
+    G -- yes --> M[One model call, shared by all who ask it now]
+    S -- yes --> A[Answer with its source]
+    M --> A
+    M -- not found --> F[Ask the exam section]
+    G -- no --> F
 ```
 
 ## The problems we ran into
