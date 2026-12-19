@@ -229,9 +229,10 @@ Each sits behind one small interface and is chosen in one place: embedder, answe
 - If two pieces disagree, follow the narrower one, then the newer one.
 - Whole documents, chat history and other students' questions are not sent.
 - The free key is for prototypes and testing, not for real users. About 40 requests a minute is reported by users; NVIDIA publishes no number.
-- Model ID: `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`. The key goes in `.env` as `NVIDIA_API_KEY`, and `.env` stays out of Git.
+- Main model: `nvidia/nemotron-3-ultra-550b-a55b`. If a call to it fails before any text came out, the fallback model `nvidia/nemotron-3.5-super-vl-120b-a12b` is tried once.
+- `.env` holds both IDs (`NVIDIA_MODEL`, `NVIDIA_FALLBACK_MODEL`) and the key (`NVIDIA_API_KEY`), and stays out of Git.
 
-Links: [bge-small](https://huggingface.co/BAAI/bge-small-en-v1.5), [NVIDIA key](https://build.nvidia.com/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning), [API reference](https://build.nvidia.com/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning/apireference).
+Links: [bge-small](https://huggingface.co/BAAI/bge-small-en-v1.5), [NVIDIA key and models](https://build.nvidia.com).
 
 ## 14. Test set and thresholds
 
