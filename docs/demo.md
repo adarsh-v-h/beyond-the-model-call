@@ -52,6 +52,7 @@ It asks each row through `POST /api/ask`. A row passes when its `expect` text is
 | `audience.csv` | same | 10 rows: five questions from a CS 2022 semester 5 student, then the same five from an EC 2022 semester 5 student |
 | `answers.csv` | `question,scheme,semester,branch,expect` | 40 rows for the real model check: a short fact the answer must hold, or `NOT_FOUND` for 10 questions the documents do not answer |
 | `topics.csv` | same as `answers.csv` | 38 rows for the same check: 20 exam questions the documents do not answer (`NOT_FOUND`), 18 about something else (`OFF_TOPIC`) |
+| `topics-unseen.csv` | same as `answers.csv` | 40 rows, 20 of each kind, that the prompt was never tried on. Once used to change the prompt, they are no longer unseen: write new ones |
 
 ## What happens when a document changes
 
