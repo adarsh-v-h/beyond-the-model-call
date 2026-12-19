@@ -18,6 +18,7 @@ from test_ask_api import ask, events, make_client
 from app.config import load_config
 from app.documents.approve import Action, approve, restore, withdraw
 from app.documents.errors import DocumentError, Problem
+from tests.replies import found
 
 
 @pytest.fixture
@@ -106,7 +107,7 @@ def test_a_document_with_only_replaced_pieces_has_nothing_to_restore(conn):
 
 def test_a_restored_document_answers_only_after_a_new_approval(settings, pool):
     doc, piece = seed(pool, "frabjous reprint counter room nine", SEM5, title="Frabjous notice")
-    reply = "Room nine.\nSource: 1"
+    reply = found("Room nine.", 1)
     with make_client(settings, pool, [reply, reply]) as client:
         question = "frabjous reprint counter room"
         assert events(ask(client, question))[-1][0] == "done"
@@ -133,18 +134,18 @@ def test_done_removes_an_unanswered_question_until_it_is_asked_again(settings, p
             listed = client.get("/api/admin/unanswered").json()
             return {row["question_text"]: row for row in listed}
 
-        asked = ("manxome tulgey foe", "callooh bander frumious", "jubjub bird shuns")
-        for question in (*asked, "callooh bander frumious"):
+        asked = ("manxome exam foe", "calloway exam frumious", "jabberwock exam shuns")
+        for question in (*asked, "calloway exam frumious"):
             ask(client, question)
         before = rows()
         assert set(asked) <= set(before)
-        assert before["callooh bander frumious"]["asked_count"] == 2
-        path = f"/api/admin/unanswered/{before['callooh bander frumious']['id']}"
+        assert before["calloway exam frumious"]["asked_count"] == 2
+        path = f"/api/admin/unanswered/{before['calloway exam frumious']['id']}"
         r = client.delete(path)
         assert (r.status_code, r.content) == (204, b"")
         after = rows()
-        assert set(before) - set(after) == {"callooh bander frumious"}
+        assert set(before) - set(after) == {"calloway exam frumious"}
         r = client.delete(path)
         assert (r.status_code, r.json()) == (404, {"detail": "question not found"})
-        ask(client, "callooh bander frumious")
-        assert rows()["callooh bander frumious"]["asked_count"] == 1
+        ask(client, "calloway exam frumious")
+        assert rows()["calloway exam frumious"]["asked_count"] == 1

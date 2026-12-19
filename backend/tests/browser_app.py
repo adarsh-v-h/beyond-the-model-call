@@ -11,8 +11,9 @@ from app.main import create_app
 from app.parts import build_parts
 from app.settings import Settings
 from tests.database import fresh_database
+from tests.replies import found
 
-REPLY = "The late fee is Rs 500.\nSource: 1"
+REPLY = found("The late fee is Rs 500.", 1)
 
 
 def build() -> FastAPI:

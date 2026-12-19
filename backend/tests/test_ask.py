@@ -7,14 +7,17 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.adapters.fakes import FakeAnswerModel, FakeEmbedder
-from app.adapters.ports import ModelError
+from app.adapters.ports import ModelCall, ModelError
 from app.asking.ask import Asker
 from app.asking.cache import AnswerCache
 from app.asking.events import Event, Path
+from app.asking.prompt import reply_schema
 from app.audience import Audience
 from app.config import load_config
 from app.documents.approve import Action, approve
+from app.documents.categories import fill_sample_vectors
 from app.parts import build_parts
+from tests.replies import MISSING, OTHER, found
 
 EMB = FakeEmbedder()
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -92,7 +95,7 @@ def answer_row(pool, answer_id):
 
 def test_a_new_question_costs_one_call_and_then_none(pool, settings, config):
     seed(pool, "when is the plinko exam date 12 january", SEM5, title="Plinko notice")
-    model = FakeAnswerModel(["The plinko exam is on 12 January.\nSource: 1"])
+    model = FakeAnswerModel([found("The plinko exam is on 12 January.", 1)])
     asker = make_asker(pool, settings, config, model)
     first = run(asker, "When is the plinko exam date?", CS5)
     assert tokens(first) == "The plinko exam is on 12 January."
@@ -136,7 +139,7 @@ def test_a_page_is_named_once_when_two_of_its_pieces_are_used(pool, settings, co
         {"title": "Frabjous notice", "issued_on": "2026-12-01", "page_no": 1},
         {"title": "Frabjous annex", "issued_on": "2026-12-01", "page_no": 1},
     ]
-    model = FakeAnswerModel(["The frabjous late fee is Rs 40.\nSource: 1, 2, 3, 4"])
+    model = FakeAnswerModel([found("The frabjous late fee is Rs 40.", 1, 2, 3, 4)])
     asker = make_asker(pool, settings, config, model)
     question = "frabjous exam late fee date"
     new = last(run(asker, question, SEM5)).data
@@ -158,7 +161,7 @@ def test_a_page_is_named_once_when_two_of_its_pieces_are_used(pool, settings, co
 def test_a_branch_document_takes_over_for_that_branch_only(pool, settings, config):
     seed(pool, "gromble project submission date 5 january", SEM5, title="Gromble all")
     model = FakeAnswerModel(
-        ["Submit by 5 January.\nSource: 1", "CS students submit by 10 January.\nSource: 1, 2"]
+        [found("Submit by 5 January.", 1), found("CS students submit by 10 January.", 1, 2)]
     )
     cache = AnswerCache(100)
     asker = make_asker(pool, settings, config, model, cache)
@@ -182,27 +185,6 @@ def test_a_branch_document_takes_over_for_that_branch_only(pool, settings, confi
     assert len(model.calls) == 2
 
 
-def test_nothing_relevant_gives_the_fallback_without_a_call(pool, settings, config):
-    seed(pool, "canteen menu for the week", SEM5)
-    asker = make_asker(pool, settings, config, FakeAnswerModel([]))
-    question = "quantum walrus ballet tickets"
-    events = run(asker, question, CS5)
-    assert [e.kind for e in events] == ["fallback"]
-    assert events[0].data == {
-        "kind": "not_found",
-        "message": "I could not find this in the exam documents. Ask the exam section.",
-        "path": "fallback",
-    }
-    run(asker, question, CS5)
-    with pool.connection() as c:
-        count = c.execute(
-            "select asked_count from unanswered where question_text = %s and branch = 'CS'",
-            (question,),
-        ).fetchone()[0]
-    assert count == 2
-    assert log_rows(pool, question) == [("fallback", 0, None), ("fallback", 0, None)]
-
-
 def test_a_semester_with_no_documents_says_so(pool, settings, config):
     asker = make_asker(pool, settings, config, FakeAnswerModel([]))
     (event,) = run(asker, "When is the first exam?", Audience("2025", "8", "CS"))
@@ -212,26 +194,8 @@ def test_a_semester_with_no_documents_says_so(pool, settings, config):
         "There are no documents for your semester yet. Ask the exam section."
     )
     assert event.data["path"] == "fallback"
-
-
-def test_not_found_from_the_model_is_never_shown_or_saved(pool, settings, config):
-    seed(pool, "yonder hall ticket download steps", SEM5)
-    model = FakeAnswerModel(["NOT_FOUND"])
-    asker = make_asker(pool, settings, config, model)
-    question = "yonder hall ticket download"
-    events = run(asker, question, CS5)
-    assert [e.kind for e in events] == ["fallback"]
-    assert events[0].data["kind"] == "not_found"
-    assert log_rows(pool, question) == [("fallback", 1, None)]
-
-
-def test_a_not_found_with_more_words_is_never_shown(pool, settings, config):
-    seed(pool, "callooh hall ticket reprint steps", SEM5)
-    asker = make_asker(
-        pool, settings, config, FakeAnswerModel(["NOT_FOUND. The pieces do not say."])
-    )
-    events = run(asker, "callooh hall ticket reprint", CS5)
-    assert [e.kind for e in events] == ["fallback"]
+    assert kinds(pool, "When is the first exam?") == ["no_documents"]
+    assert wanted(pool, "When is the first exam?") == 1
 
 
 def test_a_model_failure_gives_the_busy_message(pool, settings, config):
@@ -243,18 +207,8 @@ def test_a_model_failure_gives_the_busy_message(pool, settings, config):
     assert events[-1].data["path"] == "error"
     assert events[-1].data["message"] == "The answer service is busy. Try again in a minute."
     assert log_rows(pool, "frabjous calculator rules") == [("error", 1, None)]
-
-
-def test_an_answer_without_a_source_is_shown_but_not_saved(pool, settings, config):
-    seed(pool, "snark revaluation fee amount", SEM5)
-    model = FakeAnswerModel(["It is Rs 400.", "It is Rs 400.\nSource: 1"])
-    asker = make_asker(pool, settings, config, model)
-    first = last(run(asker, "snark revaluation fee amount", CS5))
-    assert (first.kind, first.data["answer_id"], first.data["path"]) == ("done", None, "new")
-    assert first.data["answer"] == "It is Rs 400."
-    second = last(run(asker, "snark revaluation fee amount", CS5))
-    assert isinstance(second.data["answer_id"], int)
-    assert len(model.calls) == 2
+    assert kinds(pool, "frabjous calculator rules") == ["error"]
+    assert wanted(pool, "frabjous calculator rules") == 0
 
 
 def test_screened_questions_never_reach_search(pool, settings, config):
@@ -263,42 +217,35 @@ def test_screened_questions_never_reach_search(pool, settings, config):
     assert event.kind == "fallback"
     assert (event.data["kind"], event.data["path"]) == ("greeting", "clarify")
     assert log_rows(pool, "hi")[-1][:2] == ("clarify", 0)
-
-
-def test_the_first_twelve_characters_are_held_back(pool, settings, config):
-    seed(pool, "borogove late fee amount", SEM5)
-    asker = make_asker(pool, settings, config, FakeAnswerModel(["Rs 500 only.\nSource: 1"]))
-    events = run(asker, "borogove late fee amount", CS5)
-    first_token = next(e for e in events if e.kind == "token")
-    assert len(first_token.data["text"]) >= 12
+    assert kinds(pool, "hi")[-1] == "greeting"
 
 
 def test_a_question_about_next_expires_at_midnight(pool, settings, config):
     seed(pool, "zibbet next exam date 4 february", SEM5)
-    asker = make_asker(pool, settings, config, FakeAnswerModel(["4 February.\nSource: 1"]))
+    asker = make_asker(pool, settings, config, FakeAnswerModel([found("4 February.", 1)]))
     done = last(run(asker, "zibbet next exam date", CS5))
     expires = answer_row(pool, done.data["answer_id"])[5]
     assert expires == datetime(2026, 12, 19, 0, 0, tzinfo=IST)
 
 
 class GatedModel:
-    def __init__(self, reply):
-        self.reply = reply
+    def __init__(self, text):
+        self.text = text
         self.count = 0
         self.started = threading.Event()
         self.release = threading.Event()
 
-    def stream(self, system, user, calls):
-        calls.append("gated")
+    def reply(self, system, user, schema, calls):
+        calls.append(ModelCall("gated", 1, 1, None))
         self.count += 1
         self.started.set()
         self.release.wait(5)
-        yield self.reply
+        return self.text
 
 
 def test_many_students_asking_at_once_share_one_call(pool, settings, config):
     seed(pool, "jubjub practical exam dates", SEM5)
-    model = GatedModel("Practicals start on 2 January.\nSource: 1")
+    model = GatedModel(found("Practicals start on 2 January.", 1))
     asker = make_asker(pool, settings, config, model)
     question = "jubjub practical exam dates"
     results = {}
@@ -322,33 +269,6 @@ def test_many_students_asking_at_once_share_one_call(pool, settings, config):
     assert results["second"][0].data["text"] == "Practicals start on 2 January."
     assert results["second"][-1].data["path"] == "new"
     assert sorted(r[1] for r in log_rows(pool, question)) == [0, 1]
-
-
-@pytest.mark.parametrize(
-    ("word", "reply", "answer"),
-    [
-        ("alder", "Rs 500 for each late form.\nSource: 1", "Rs 500 for each late form."),
-        ("birch", "Pay Rs 500 at the office. Source: 1", "Pay Rs 500 at the office."),
-        (
-            "cedar",
-            "Name the source: the exam notice. Then pay.\n\nSource: 1",
-            "Name the source: the exam notice. Then pay.",
-        ),
-        ("maple", "Rs 5.\nSource: 1", "Rs 5."),
-        ("olive", "Pay at the office and name the source", "Pay at the office and name the source"),
-    ],
-)
-def test_the_streamed_text_is_the_answer_without_the_source_line(
-    pool, settings, config, word, reply, answer
-):
-    seed(pool, f"{word} counter payment steps", SEM5)
-    asker = make_asker(pool, settings, config, FakeAnswerModel([reply]))
-    events = run(asker, f"{word} counter payment steps", CS5)
-    assert last(events).data["answer"] == answer
-    assert tokens(events) == answer
-    assert "Source: 1" not in tokens(events)
-    if len(answer) > 24:
-        assert sum(e.kind == "token" for e in events) > 1
 
 
 def test_the_same_gap_typed_differently_counts_as_one_question(pool, settings, config):
@@ -377,10 +297,194 @@ def test_the_paths_in_code_are_the_paths_the_log_allows(pool):
     assert set(re.findall(r"'(\w+)'", rule)) == {path.value for path in Path}
 
 
-def test_text_that_looks_like_a_source_is_sent_before_the_reply_ends(pool, settings, config):
-    seed(pool, "rosewood counter payment steps", SEM5)
-    reply = "Name the source: the exam notice. Then pay at the counter today.\n\nSource: 1"
+MISSING_MESSAGE = "I could not find this in the exam documents. Ask the exam section."
+OTHER_MESSAGE = "This assistant only answers questions about college exams."
+
+
+def wanted(pool, question):
+    with pool.connection() as c:
+        row = c.execute(
+            "select asked_count from unanswered where question_text = %s", (question,)
+        ).fetchone()
+    return row[0] if row else 0
+
+
+def kinds(pool, question):
+    with pool.connection() as c:
+        rows = c.execute(
+            "select kind from query_log where question_text = %s order by id", (question,)
+        ).fetchall()
+    return [row[0] for row in rows]
+
+
+def test_a_question_far_from_every_document_is_not_for_this_assistant(pool, settings, config):
+    seed(pool, "canteen menu for the week", SEM5)
+    asker = make_asker(pool, settings, config, FakeAnswerModel([]))
+    question = "quantum walrus ballet tickets"
+    events = run(asker, question, CS5)
+    assert [e.kind for e in events] == ["fallback"]
+    assert events[0].data == {"kind": "off_topic", "message": OTHER_MESSAGE, "path": "fallback"}
+    assert log_rows(pool, question) == [("fallback", 0, None)]
+    assert kinds(pool, question) == ["off_topic"]
+    assert wanted(pool, question) == 0
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "quokka exam snacks trolley",
+        "quokka hall tickets snacks trolley",
+        "Quokka EXAMS, snacks trolley?",
+        "quokka reval snacks trolley",
+    ],
+)
+def test_a_question_that_names_exams_is_a_missing_document(pool, settings, config, question):
+    seed(pool, "canteen menu for the week", SEM5)
+    asker = make_asker(pool, settings, config, FakeAnswerModel([]))
+    for count in (1, 2):
+        (event,) = run(asker, question, CS5)
+        assert event.data == {"kind": "not_found", "message": MISSING_MESSAGE, "path": "fallback"}
+        assert wanted(pool, question) == count
+    assert kinds(pool, question) == ["not_found", "not_found"]
+    assert [row[1] for row in log_rows(pool, question)] == [0, 0]
+
+
+def test_an_exam_word_inside_another_word_does_not_count(pool, settings, config):
+    seed(pool, "canteen menu for the week", SEM5)
+    asker = make_asker(pool, settings, config, FakeAnswerModel([]))
+    (event,) = run(asker, "quokka example trolley", CS5)
+    assert event.data["kind"] == "off_topic"
+
+
+@pytest.mark.parametrize(
+    ("question", "reply", "kind", "asked"),
+    [
+        ("yonder counter payment steps", MISSING, "not_found", 1),
+        ("zephyr counter payment steps", OTHER, "off_topic", 0),
+        ("xylem exam payment steps", OTHER, "not_found", 1),
+    ],
+)
+def test_the_model_tells_a_missing_document_from_another_subject(
+    pool, settings, config, question, reply, kind, asked
+):
+    seed(pool, question, SEM5)
     asker = make_asker(pool, settings, config, FakeAnswerModel([reply]))
+    (event,) = run(asker, question, CS5)
+    message = MISSING_MESSAGE if kind == "not_found" else OTHER_MESSAGE
+    assert event.data == {"kind": kind, "message": message, "path": "fallback"}
+    assert log_rows(pool, question) == [("fallback", 1, None)]
+    assert kinds(pool, question) == [kind]
+    assert wanted(pool, question) == asked
+
+
+@pytest.mark.parametrize(
+    ("word", "reply"),
+    [
+        ("alder", "The fee is Rs 400."),
+        ("birch", found("The fee is Rs 400.")),
+        ("cedar", found("The fee is Rs 400.", 99)),
+        ("maple", found("The fee is Rs 400.", 1)[:-9]),
+        ("olive", ""),
+    ],
+)
+def test_a_reply_with_no_usable_source_is_never_shown_or_saved(pool, settings, config, word, reply):
+    question = f"{word} snark revaluation fee amount"
+    seed(pool, question, SEM5)
+    model = FakeAnswerModel([reply, found("It is Rs 400.", 1)])
+    asker = make_asker(pool, settings, config, model)
+    (event,) = run(asker, question, CS5)
+    assert event.kind == "fallback"
+    assert (event.data["kind"], event.data["path"]) == ("error", "error")
+    assert "400" not in event.data["message"]
+    assert log_rows(pool, question) == [("error", 1, None)]
+    assert wanted(pool, question) == 0
+    second = last(run(asker, question, CS5))
+    assert isinstance(second.data["answer_id"], int)
+
+
+def test_an_answer_reaches_the_student_whole(pool, settings, config):
+    seed(pool, "rosewood counter payment steps", SEM5)
+    text = "Name the source: the exam notice. Then pay at the counter today. Keep the receipt."
+    asker = make_asker(pool, settings, config, FakeAnswerModel([found(text, 1)]))
     events = run(asker, "rosewood counter payment steps", CS5)
-    texts = [e.data["text"] for e in events if e.kind == "token"]
-    assert "the exam notice" in "".join(texts[:-2])
+    assert [e.kind for e in events] == ["token", "done"]
+    assert tokens(events) == last(events).data["answer"] == text
+    assert kinds(pool, "rosewood counter payment steps") == [None]
+
+
+def test_the_format_sent_to_the_model_allows_only_the_pieces_it_got(pool, settings, config):
+    for number in ("one", "two", "three"):
+        seed(pool, f"teak counter payment steps {number}", SEM5)
+    model = FakeAnswerModel([found("Pay at the counter.", 1)])
+    asker = make_asker(pool, settings, config, model)
+    run(asker, "teak counter payment steps", CS5)
+    (call,) = model.calls
+    sent = len(re.findall(r'<piece n="', call["user"]))
+    assert sent >= 3
+    assert call["schema"] == reply_schema(sent)
+
+
+def test_each_model_call_is_an_event_of_its_question(pool, settings, config):
+    class TwoCalls:
+        def reply(self, system, user, schema, calls):
+            calls.append(ModelCall("main", None, 4001, "ReadTimeout"))
+            calls.append(ModelCall("backup", 300, 700, None))
+            return found("Pay at the counter.", 1)
+
+    question = "ebony counter payment steps"
+    seed(pool, question, SEM5)
+    asker = make_asker(pool, settings, config, TwoCalls())
+    run(asker, question, CS5)
+    run(asker, question, CS5)
+    with pool.connection() as c:
+        asked = c.execute(
+            "select id, model_calls from query_log where question_text = %s order by id",
+            (question,),
+        ).fetchall()
+        rows = c.execute(
+            "select outcome, actor_type, target_type, data from events "
+            "where event_name = 'model.call' and target_id = any(%s) order by id",
+            ([row[0] for row in asked],),
+        ).fetchall()
+        targets = c.execute(
+            "select distinct target_id from events where event_name = 'model.call' "
+            "and target_id = any(%s)",
+            ([row[0] for row in asked],),
+        ).fetchall()
+    assert [row[1] for row in asked] == [2, 0]
+    assert targets == [(asked[0][0],)]
+    assert rows == [
+        (
+            "failure",
+            "system",
+            "question",
+            {"model": "main", "first_word_ms": None, "total_ms": 4001, "error": "ReadTimeout"},
+        ),
+        (
+            "success",
+            "system",
+            "question",
+            {"model": "backup", "first_word_ms": 300, "total_ms": 700, "error": None},
+        ),
+    ]
+
+
+@pytest.fixture
+def sample_vectors(pool):
+    with pool.connection() as c:
+        fill_sample_vectors(c, EMB)
+    yield
+    with pool.connection() as c:
+        c.execute("update category_samples set embedding = null, embedding_model = null")
+
+
+def test_a_missing_document_question_names_its_topic(pool, settings, config, sample_vectors):
+    asker = make_asker(pool, settings, config, FakeAnswerModel([]))
+    question = "Where is my exam hall, wattle?"
+    for _ in range(2):
+        run(asker, question, CS5)
+    with pool.connection() as c:
+        row = c.execute(
+            "select category from unanswered where question_text = %s", (question,)
+        ).fetchone()
+    assert row == ("Exam day",)

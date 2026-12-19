@@ -9,7 +9,7 @@ from app.adapters.answer_model import NvidiaAnswerModel
 from app.adapters.clock import SystemClock
 from app.adapters.embedder import FastEmbedEmbedder
 from app.adapters.fakes import FakeAnswerModel, FakeClock, FakeEmbedder
-from app.adapters.ports import ModelError
+from app.adapters.ports import ModelCall, ModelError
 from app.parts import Parts, build_parts
 
 
@@ -76,29 +76,28 @@ def test_fake_embedder_puts_shared_words_closer():
     assert cosine(q, near) > cosine(q, far)
 
 
-def test_fake_answer_model_streams_scripted_replies_and_counts_calls():
-    model = FakeAnswerModel(["The late fee is Rs 500.\nSource: 1", "NOT_FOUND"])
-    calls: list[str] = []
-    chunks = list(model.stream("system text", "user text", calls))
-    assert "".join(chunks) == "The late fee is Rs 500.\nSource: 1"
-    assert len(chunks) > 1
-    assert all(len(c) <= 8 for c in chunks)
-    assert calls == ["fake"]
-    assert model.calls == [{"system": "system text", "user": "user text"}]
-    assert "".join(model.stream("s", "u", calls)) == "NOT_FOUND"
-    assert calls == ["fake", "fake"]
+def test_fake_answer_model_gives_scripted_replies_and_counts_calls():
+    model = FakeAnswerModel(["first reply", "second reply"])
+    calls: list[ModelCall] = []
+    assert model.reply("system text", "user text", {"type": "object"}, calls) == "first reply"
+    assert [(c.model, c.error) for c in calls] == [("fake", None)]
+    assert model.calls == [
+        {"system": "system text", "user": "user text", "schema": {"type": "object"}}
+    ]
+    assert model.reply("s", "u", {}, calls) == "second reply"
+    assert len(calls) == 2
 
 
-def test_fake_answer_model_raises_a_scripted_error():
-    model = FakeAnswerModel([ModelError("down")])
+def test_fake_answer_model_raises_a_scripted_error_and_counts_it():
+    calls: list[ModelCall] = []
     with pytest.raises(ModelError):
-        list(model.stream("s", "u", []))
+        FakeAnswerModel([ModelError("down")]).reply("s", "u", {}, calls)
+    assert [(c.model, c.error) for c in calls] == [("fake", "ModelError")]
 
 
 def test_fake_answer_model_refuses_an_unplanned_call():
-    model = FakeAnswerModel([])
     with pytest.raises(AssertionError):
-        list(model.stream("s", "u", []))
+        FakeAnswerModel([]).reply("s", "u", {}, [])
 
 
 def sse(*deltas):
@@ -126,18 +125,30 @@ def nvidia(handler):
     )
 
 
-def test_nvidia_model_sends_reasoning_off_and_streams_content_only():
+def streamed(*deltas):
+    return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=sse(*deltas))
+
+
+SCHEMA = {"type": "object", "properties": {"found": {"const": True}}}
+
+
+def test_nvidia_model_forces_the_format_and_returns_the_whole_reply():
     seen = []
 
     def handler(request):
         seen.append(request)
-        body = sse({"reasoning_content": "thinking"}, {"content": "Rs "}, {"content": "500"})
-        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body)
+        return streamed(
+            {"role": "assistant", "content": ""},
+            {"reasoning_content": "thinking"},
+            {"content": '{"found"'},
+            {"content": ": true}"},
+        )
 
-    calls: list[str] = []
-    text = "".join(nvidia(handler).stream("rules", "question", calls))
-    assert text == "Rs 500"
-    assert calls == ["primary-model"]
+    calls: list[ModelCall] = []
+    assert nvidia(handler).reply("rules", "question", SCHEMA, calls) == '{"found": true}'
+    (call,) = calls
+    assert (call.model, call.error) == ("primary-model", None)
+    assert 0 <= call.first_word_ms <= call.total_ms
     assert len(seen) == 1
     sent = json.loads(seen[0].content)
     assert sent["model"] == "primary-model"
@@ -145,6 +156,10 @@ def test_nvidia_model_sends_reasoning_off_and_streams_content_only():
     assert sent["temperature"] == 0.2
     assert sent["max_tokens"] == 1024
     assert sent["chat_template_kwargs"] == {"enable_thinking": False}
+    assert sent["response_format"] == {
+        "type": "json_schema",
+        "json_schema": {"name": "reply", "strict": True, "schema": SCHEMA},
+    }
     assert sent["messages"] == [
         {"role": "system", "content": "rules"},
         {"role": "user", "content": "question"},
@@ -153,37 +168,58 @@ def test_nvidia_model_sends_reasoning_off_and_streams_content_only():
     assert str(seen[0].url) == "https://nvidia.test/v1/chat/completions"
 
 
-def test_nvidia_model_uses_the_backup_once_when_the_first_fails():
-    models = []
+def test_the_main_model_gets_four_silent_seconds_and_the_backup_twenty():
+    waits = {}
 
     def handler(request):
         model = json.loads(request.content)["model"]
-        models.append(model)
+        waits[model] = request.extensions["timeout"]
         if model == "primary-model":
-            return httpx.Response(503, json={"error": "busy"})
-        body = sse({"content": "NOT_FOUND"})
-        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body)
+            raise httpx.ReadTimeout("silent", request=request)
+        return streamed({"content": "{}"})
 
-    calls: list[str] = []
-    assert "".join(nvidia(handler).stream("s", "u", calls)) == "NOT_FOUND"
-    assert models == ["primary-model", "backup-model"]
-    assert calls == ["primary-model", "backup-model"]
+    calls: list[ModelCall] = []
+    assert nvidia(handler).reply("s", "u", SCHEMA, calls) == "{}"
+    assert (waits["primary-model"]["read"], waits["primary-model"]["connect"]) == (4.0, 4.0)
+    assert waits["backup-model"]["read"] == 20.0
+    main, backup = calls
+    assert (main.model, main.first_word_ms, main.error) == (
+        "primary-model",
+        None,
+        "APITimeoutError",
+    )
+    assert (backup.model, backup.error) == ("backup-model", None)
+
+
+def test_both_models_get_the_same_question_and_format():
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        if len(bodies) == 1:
+            return httpx.Response(503, json={"error": "secret detail"})
+        return streamed({"content": "{}"})
+
+    calls: list[ModelCall] = []
+    nvidia(handler).reply("rules", "question", SCHEMA, calls)
+    assert [body.pop("model") for body in bodies] == ["primary-model", "backup-model"]
+    assert bodies[0] == bodies[1]
+    assert calls[0].error == "InternalServerError 503"
+    assert calls[0].first_word_ms is None
 
 
 def test_nvidia_model_uses_the_backup_when_the_first_cannot_connect():
-    models = []
-
     def handler(request):
-        model = json.loads(request.content)["model"]
-        models.append(model)
-        if model == "primary-model":
+        if json.loads(request.content)["model"] == "primary-model":
             raise httpx.ConnectError("refused")
-        body = sse({"content": "Rs 500"})
-        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body)
+        return streamed({"content": "{}"})
 
-    calls: list[str] = []
-    assert "".join(nvidia(handler).stream("s", "u", calls)) == "Rs 500"
-    assert models == ["primary-model", "backup-model"]
+    calls: list[ModelCall] = []
+    assert nvidia(handler).reply("s", "u", SCHEMA, calls) == "{}"
+    assert [(c.model, c.error) for c in calls] == [
+        ("primary-model", "APIConnectionError"),
+        ("backup-model", None),
+    ]
 
 
 def test_nvidia_model_gives_up_when_both_fail():
@@ -193,34 +229,32 @@ def test_nvidia_model_gives_up_when_both_fail():
         count.append(1)
         return httpx.Response(500, json={"error": "down"})
 
-    calls: list[str] = []
+    calls: list[ModelCall] = []
     with pytest.raises(ModelError):
-        list(nvidia(handler).stream("s", "u", calls))
+        nvidia(handler).reply("s", "u", SCHEMA, calls)
     assert len(count) == 2
-    assert calls == ["primary-model", "backup-model"]
+    assert [c.error for c in calls] == ["InternalServerError 500"] * 2
 
 
-def test_nvidia_model_does_not_switch_after_text_has_started():
-    count = []
-
+def test_a_reply_that_breaks_off_is_dropped_and_the_backup_asked():
     def broken_stream():
-        yield sse({"content": "Rs "})[: -len(b"data: [DONE]\n\n")]
-        raise httpx.ReadError("cut")
+        yield sse({"content": '{"found": '})[: -len(b"data: [DONE]\n\n")]
+        raise httpx.ReadTimeout("silent")
 
     def handler(request):
-        count.append(1)
-        return httpx.Response(
-            200, headers={"content-type": "text/event-stream"}, content=broken_stream()
-        )
+        if json.loads(request.content)["model"] == "primary-model":
+            return httpx.Response(
+                200, headers={"content-type": "text/event-stream"}, content=broken_stream()
+            )
+        return streamed({"content": '{"found": true}'})
 
-    calls: list[str] = []
-    got = []
-    with pytest.raises(ModelError):
-        for chunk in nvidia(handler).stream("s", "u", calls):
-            got.append(chunk)
-    assert got == ["Rs "]
-    assert len(count) == 1
-    assert calls == ["primary-model"]
+    calls: list[ModelCall] = []
+    assert nvidia(handler).reply("s", "u", SCHEMA, calls) == '{"found": true}'
+    main, backup = calls
+    assert main.error
+    assert "silent" not in main.error
+    assert isinstance(main.first_word_ms, int)
+    assert backup.error is None
 
 
 @pytest.mark.model

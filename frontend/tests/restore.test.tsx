@@ -138,6 +138,7 @@ const ROWS = ["Is there a dress code?", "Can I bring water?"].map((question_text
   semester: "5",
   branch: "CS",
   asked_count: 4 - i,
+  category: "Exam day",
 }));
 
 describe("finishing an unanswered question", () => {
