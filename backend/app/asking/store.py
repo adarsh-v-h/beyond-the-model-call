@@ -1,13 +1,14 @@
 import re
 import time
 from collections import Counter
-from dataclasses import dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timedelta
 
 import numpy as np
 from psycopg import Connection
 from psycopg_pool import ConnectionPool
 
+from app import event_log
 from app.adapters.ports import ModelCall, Parts
 from app.asking.cache import AnswerCache, CachedAnswer, load
 from app.asking.events import Outcome
@@ -59,10 +60,10 @@ class Store:
 
     def log(self, question: str, student: Audience, outcome: Outcome, trace: Trace) -> None:
         with self._pool.connection() as conn:
-            conn.execute(
+            log_id = conn.execute(
                 "insert into query_log (question_text, scheme, semester, branch, path, "
                 "kind, model_calls, best_score, answer_id, ms) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id",
                 (
                     question,
                     student.scheme,
@@ -75,7 +76,17 @@ class Store:
                     outcome.answer_id,
                     round((time.monotonic() - trace.started) * 1000),
                 ),
-            )
+            ).fetchone()[0]
+            for call in trace.calls:
+                event_log.write(
+                    conn,
+                    "model.call",
+                    "system",
+                    "question",
+                    log_id,
+                    asdict(call),
+                    "failure" if call.error else "success",
+                )
             conn.commit()
 
     def hit(self, answer: CachedAnswer) -> None:

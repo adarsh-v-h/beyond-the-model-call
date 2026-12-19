@@ -1,3 +1,4 @@
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date
@@ -6,8 +7,10 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Form, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
+from psycopg import Connection
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app import event_log
 from app.adapters.ports import UnsupportedFile
 from app.api.audience import check_audience
 from app.documents import review
@@ -82,8 +85,28 @@ def _problems_as_http() -> Iterator[None]:
         raise HTTPException(PROBLEM_STATUS[error.problem], error.detail) from error
 
 
+@contextmanager
+def _logged_refusals(
+    request: Request, event_name: str, target_type: str, target_id: int | None = None
+) -> Iterator[Connection]:
+    pool = request.app.state.pool
+    try:
+        with _problems_as_http(), pool.connection() as conn, conn.transaction():
+            yield conn
+    except HTTPException as refusal:
+        reason = {"reason": refusal.detail}
+        with pool.connection() as conn:
+            event_log.write(conn, event_name, "admin", target_type, target_id, reason, "failure")
+            conn.commit()
+        raise
+
+
 def _result(result: ApproveResult) -> dict:
     return {"invalidated": sorted(result.invalidated), "blocked": sorted(result.blocked)}
+
+
+def _cleared(result: ApproveResult) -> dict:
+    return {"cleared": sorted(result.invalidated), "blocked": sorted(result.blocked)}
 
 
 @router.post("/documents", status_code=201)
@@ -109,7 +132,7 @@ def upload(
                 }
             ]
         )
-    with request.app.state.pool.connection() as conn:
+    with _logged_refusals(request, "document.upload", "document") as conn:
         try:
             document_id = ingest(
                 conn,
@@ -125,10 +148,11 @@ def upload(
             )
         except UnsupportedFile as error:
             raise HTTPException(415, "unsupported file") from error
-        conn.commit()
         pieces = conn.execute(
             "select count(*) from chunks where document_id = %s", (document_id,)
         ).fetchone()[0]
+        details = {"title": title, "pieces": pieces}
+        event_log.write(conn, "document.upload", "admin", "document", document_id, details)
     return {"id": document_id, "pieces": pieces}
 
 
@@ -173,50 +197,51 @@ def get_page(request: Request, document_id: int, number: int) -> Response:
 
 
 @router.patch("/chunks/{chunk_id}")
-@_problems_as_http()
 def edit_piece(request: Request, chunk_id: int, edit: PieceEdit) -> dict:
     check_audience(request, edit.scheme, edit.semester, edit.branch, allow_all=True)
-    with request.app.state.pool.connection() as conn:
+    values = edit.model_dump(exclude_unset=True)
+    with _logged_refusals(request, "piece.edit", "piece", chunk_id) as conn:
         piece = review.edit_piece(
             conn,
             request.app.state.parts.embedder,
             request.app.state.config,
             chunk_id,
-            edit.model_dump(exclude_unset=True),
+            values,
         )
-        conn.commit()
+        details = {"fields": sorted(values)}
+        event_log.write(conn, "piece.edit", "admin", "piece", chunk_id, details)
     return piece
 
 
 @router.post("/documents/{document_id}/approve")
-@_problems_as_http()
 def approve_document(request: Request, document_id: int, approval: Approval) -> dict:
     actions = [Action(item.chunk_id, item.action, item.target_id) for item in approval.actions]
     parts = request.app.state.parts
-    with request.app.state.pool.connection() as conn:
+    with _logged_refusals(request, "document.approve", "document", document_id) as conn:
         result = approve(conn, parts.embedder, request.app.state.config, document_id, actions)
-        conn.commit()
+        details = {"actions": Counter(item.action for item in actions), **_cleared(result)}
+        event_log.write(conn, "document.approve", "admin", "document", document_id, details)
     request.app.state.cache.forget(result.invalidated | result.blocked)
     return _result(result)
 
 
 @router.post("/documents/{document_id}/withdraw")
-@_problems_as_http()
 def withdraw_document(request: Request, document_id: int) -> dict:
-    with request.app.state.pool.connection() as conn:
+    with _logged_refusals(request, "document.withdraw", "document", document_id) as conn:
         result = withdraw(conn, document_id)
-        conn.commit()
+        event_log.write(
+            conn, "document.withdraw", "admin", "document", document_id, _cleared(result)
+        )
     request.app.state.cache.forget(result.invalidated | result.blocked)
     return _result(result)
 
 
 @router.post("/documents/{document_id}/restore")
-@_problems_as_http()
 def restore_document(request: Request, document_id: int) -> dict:
-    with request.app.state.pool.connection() as conn:
-        pieces = restore(conn, document_id)
-        conn.commit()
-    return {"pieces": pieces}
+    with _logged_refusals(request, "document.restore", "document", document_id) as conn:
+        reply = {"pieces": restore(conn, document_id)}
+        event_log.write(conn, "document.restore", "admin", "document", document_id, reply)
+    return reply
 
 
 @router.get("/unanswered")
@@ -233,10 +258,14 @@ def list_unanswered(request: Request) -> list[dict]:
 @router.delete("/unanswered/{question_id}", status_code=204)
 def remove_unanswered(request: Request, question_id: int) -> None:
     with request.app.state.pool.connection() as conn:
-        removed = conn.execute("delete from unanswered where id = %s", (question_id,)).rowcount
+        removed = conn.execute(
+            "delete from unanswered where id = %s returning asked_count", (question_id,)
+        ).fetchone()
+        if removed is None:
+            raise HTTPException(404, "question not found")
+        details = {"asked_count": removed[0]}
+        event_log.write(conn, "unanswered.done", "admin", "question", question_id, details)
         conn.commit()
-    if not removed:
-        raise HTTPException(404, "question not found")
 
 
 @router.get("/answers")
@@ -264,10 +293,13 @@ def edit_answer(request: Request, answer_id: int, edit: AnswerEdit) -> dict:
                 "where id = %s",
                 (edit.answer_text, answer_id),
             )
+            event_log.write(conn, "answer.edit", "admin", "answer", answer_id, {})
         elif edit.is_valid is not None:
             conn.execute(
                 "update answers set is_valid = %s where id = %s", (edit.is_valid, answer_id)
             )
+            event_name = "answer.mark_correct" if edit.is_valid else "answer.hide"
+            event_log.write(conn, event_name, "admin", "answer", answer_id, {})
         if edit.answer_text is not None or edit.is_valid:
             conn.execute("delete from answer_reports where answer_id = %s", (answer_id,))
         conn.commit()
