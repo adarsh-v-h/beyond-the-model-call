@@ -1,9 +1,10 @@
 import { ArrowUp } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { ask, getOptions, type AskEvent, type Options, type Profile } from "../api/client";
+import { ask, type AskEvent, type Options, type Profile } from "../api/client";
 import { ChoicesError } from "../components/ChoicesError";
 import { Nav } from "../components/Nav";
+import { useOptions } from "../components/options";
 import {
   ProfileFields,
   type ProfileErrors,
@@ -24,10 +25,6 @@ const MISSING: Record<ProfileKey, string> = {
   semester: "Pick a semester",
   branch: "Pick a branch",
 };
-
-const EMPTY_OPTIONS: Options = { schemes: [], semesters: [], branches: [] };
-
-type Choices = { status: "loading" } | { status: "failed" } | { status: "ready"; options: Options };
 
 function keepOffered(profile: Profile, options: Options): Profile {
   const offered: Record<ProfileKey, string[]> = {
@@ -50,7 +47,7 @@ function applyEvent(answer: Answer, event: AskEvent): Answer {
 }
 
 export function Chat() {
-  const [choices, setChoices] = useState<Choices>({ status: "loading" });
+  const { options, loaded, failed } = useOptions();
   const [profile, setProfile] = useState<Profile>(loadProfile);
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [turns, setTurns] = useState<TurnData[]>([]);
@@ -61,16 +58,11 @@ export function Chat() {
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    getOptions().then(
-      (options) => {
-        const kept = keepOffered(loadProfile(), options);
-        saveProfile(kept);
-        setProfile(kept);
-        setChoices({ status: "ready", options });
-      },
-      () => setChoices({ status: "failed" }),
-    );
-  }, []);
+    if (!loaded) return;
+    const kept = keepOffered(loadProfile(), options);
+    saveProfile(kept);
+    setProfile(kept);
+  }, [loaded, options]);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -130,13 +122,13 @@ export function Chat() {
       </Nav>
       <div className="page page-narrow chat-profile">
         <ProfileFields
-          options={choices.status === "ready" ? choices.options : EMPTY_OPTIONS}
+          options={options}
           profile={profile}
           errors={errors}
           selectRefs={selectRefs}
           onChange={changeProfile}
         />
-        {choices.status === "failed" && <ChoicesError />}
+        {failed && <ChoicesError />}
       </div>
       <main className="shell-main">
         <div className="page page-narrow">

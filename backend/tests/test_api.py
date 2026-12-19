@@ -23,6 +23,19 @@ def test_options_lists_schemes_semesters_and_branches(client):
     assert body["semesters"] == [1, 2, 3, 4, 5, 6, 7, 8]
     assert [b["code"] for b in body["branches"]] == ["CS", "CV", "EC", "EE", "IS", "ME"]
     assert all(set(b) == {"code", "name"} and b["name"] for b in body["branches"])
+    assert body["categories"] == sorted(body["categories"])
+    assert set(body["categories"]) == {
+        "Registration and fees",
+        "Eligibility",
+        "Timetable and hall ticket",
+        "Exam day",
+        "Absence and special cases",
+        "Marks and grading",
+        "Results",
+        "Revaluation",
+        "Backlogs and promotion",
+        "Documents",
+    }
 
 
 def test_options_follow_the_config(settings, pool):

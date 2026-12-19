@@ -1,6 +1,6 @@
 import type { Profile } from "./api/client";
 
-export const STORAGE_PREFIX = "exam.";
+const STORAGE_PREFIX = "exam.";
 
 const KEYS = ["scheme", "semester", "branch"] as const;
 const SESSION_KEY = `${STORAGE_PREFIX}session`;

@@ -1,7 +1,12 @@
 import { getSessionId } from "../storage";
 
-export type Branch = { code: string; name: string };
-export type Options = { schemes: string[]; semesters: number[]; branches: Branch[] };
+type Branch = { code: string; name: string };
+export type Options = {
+  schemes: string[];
+  semesters: number[];
+  branches: Branch[];
+  categories: string[];
+};
 export type Source = { title: string; issued_on: string | null; page_no: number | null };
 export type AskEvent =
   | { type: "token"; text: string }
