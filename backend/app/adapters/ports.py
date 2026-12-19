@@ -78,7 +78,7 @@ class PdfReader(Protocol):
 
 
 class ScanReader(Protocol):
-    def read(self, image: np.ndarray) -> list[TextBox]: ...
+    def read(self, image: np.ndarray) -> list[Block]: ...
 
 
 class FileStore(Protocol):
