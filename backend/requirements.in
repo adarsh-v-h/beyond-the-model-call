@@ -12,3 +12,6 @@ onnxruntime
 opencv-python-headless
 pypdfium2
 numpy
+huggingface-hub
+pillow
+mlx-vlm; sys_platform == "darwin" and platform_machine == "arm64"
