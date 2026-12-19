@@ -101,6 +101,9 @@ export function Questions() {
             </p>
           )}
           {unanswered.length > 0 && (
+            <p className="soft">Exam questions that no document answers. The most asked come first.</p>
+          )}
+          {unanswered.length > 0 && (
             <div className="table-wrap" role="region" tabIndex={0} aria-labelledby={UNANSWERED_HEADING}>
               <table className="table">
                 <thead>
@@ -108,6 +111,7 @@ export function Questions() {
                     <th scope="col">
                       <span className="visually-hidden">Question</span>
                     </th>
+                    <th scope="col">Topic</th>
                     <th scope="col">Scheme</th>
                     <th scope="col">Sem</th>
                     <th scope="col">Branch</th>
@@ -123,6 +127,7 @@ export function Questions() {
                   {unanswered.map((item) => (
                     <tr key={item.id}>
                       <td className="wrap">{item.question_text}</td>
+                      <td>{item.category}</td>
                       <td>{valueInWords(item.scheme)}</td>
                       <td>{valueInWords(item.semester)}</td>
                       <td>{valueInWords(item.branch)}</td>
