@@ -223,10 +223,10 @@ def restore_document(request: Request, document_id: int) -> dict:
 def list_unanswered(request: Request) -> list[dict]:
     with request.app.state.pool.connection() as conn:
         rows = conn.execute(
-            "select id, question_text, scheme, semester, branch, asked_count from unanswered "
-            "order by asked_count desc, id"
+            "select id, question_text, scheme, semester, branch, category, asked_count "
+            "from unanswered order by asked_count desc, id"
         ).fetchall()
-    keys = ("id", "question_text", "scheme", "semester", "branch", "asked_count")
+    keys = ("id", "question_text", "scheme", "semester", "branch", "category", "asked_count")
     return [dict(zip(keys, row, strict=True)) for row in rows]
 
 

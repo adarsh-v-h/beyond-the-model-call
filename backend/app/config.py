@@ -19,6 +19,7 @@ class Config(BaseModel):
     top_k: int = Field(ge=1)
     flight_wait_seconds: float = Field(gt=0)
     ask_slots: int = Field(ge=1)
+    exam_words: list[str] = Field(min_length=1)
 
 
 def load_config(path: Path = DEFAULT_PATH) -> Config:

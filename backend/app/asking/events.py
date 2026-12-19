@@ -27,6 +27,7 @@ class Outcome:
     path: Path
     events: tuple[Event, ...]
     answer_id: int | None = None
+    kind: str | None = None
 
 
 def token(text: str) -> Event:
@@ -39,4 +40,5 @@ def answered(answer_id: int | None, text: str, sources: list[dict], path: Path) 
 
 
 def fallback(kind: str, message: str, path: Path) -> Outcome:
-    return Outcome(path, (Event(Kind.FALLBACK, {"kind": kind, "message": message, "path": path}),))
+    event = Event(Kind.FALLBACK, {"kind": kind, "message": message, "path": path})
+    return Outcome(path, (event,), kind=kind)

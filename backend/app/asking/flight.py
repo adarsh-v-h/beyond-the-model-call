@@ -1,7 +1,7 @@
 import threading
-from collections.abc import Callable, Generator, Hashable
+from collections.abc import Callable, Hashable
 
-from app.asking.events import Event, Outcome
+from app.asking.events import Outcome
 
 
 class _Flight:
@@ -21,30 +21,22 @@ class SingleFlight:
         self,
         key: Hashable,
         find_saved: Callable[[], Outcome | None],
-        call: Callable[[], Generator[Event, None, Outcome]],
-    ) -> Generator[Event, None, Outcome]:
+        call: Callable[[], Outcome],
+    ) -> Outcome:
         with self._lock:
-            flight = self._flights.get(key)
-            outcome = find_saved() if flight is None else None
-            leading = flight is None and outcome is None
-            if leading:
+            running = self._flights.get(key)
+            if running is None:
+                saved = find_saved()
+                if saved is not None:
+                    return saved
                 flight = self._flights[key] = _Flight()
-        if leading:
-            return (yield from self._lead(key, flight, call))
-        if outcome is None:
-            flight.done.wait(self._wait_seconds)
-            outcome = flight.outcome or self._failed
-        yield from outcome.events
-        return outcome
-
-    def _lead(
-        self, key: Hashable, flight: _Flight, call: Callable[[], Generator[Event, None, Outcome]]
-    ) -> Generator[Event, None, Outcome]:
+        if running is not None:
+            running.done.wait(self._wait_seconds)
+            return running.outcome or self._failed
         try:
-            flight.outcome = yield from call()
+            flight.outcome = call()
+            return flight.outcome
         finally:
             with self._lock:
                 del self._flights[key]
             flight.done.set()
-        yield flight.outcome.events[-1]
-        return flight.outcome
