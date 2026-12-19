@@ -22,3 +22,11 @@ npm ci
 ```
 
 Create the two databases named in `.env`, with the user from `.env` as owner, and run `create extension vector` in each as a superuser.
+
+## Run the backend
+
+```
+cd backend && .venv/bin/python -m app.run
+```
+
+Host and port come from `.env`. It applies the database migrations on start. How the parts fit: `docs/backend.md`.
