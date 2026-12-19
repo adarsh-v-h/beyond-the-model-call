@@ -5,7 +5,9 @@ from fastapi import FastAPI
 from psycopg_pool import ConnectionPool
 from starlette.types import Lifespan
 
-from app.api import admin, health, options
+from app.api import admin, answers, ask, health, options
+from app.asking.ask import Asker
+from app.asking.cache import AnswerCache
 from app.config import Config, load_config
 from app.db import migrate, open_pool
 from app.documents.categories import fill_sample_vectors
@@ -23,9 +25,13 @@ def create_app(
     app.state.parts = parts
     app.state.pool = pool
     app.state.config = config
+    app.state.cache = AnswerCache(config.cache_size)
+    app.state.asker = Asker(pool, parts, config, app.state.cache)
     app.include_router(health.router)
     app.include_router(options.router)
     app.include_router(admin.router)
+    app.include_router(ask.router)
+    app.include_router(answers.router)
     return app
 
 

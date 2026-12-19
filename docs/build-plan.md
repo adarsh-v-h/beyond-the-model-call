@@ -40,7 +40,7 @@ The owner, 18 December: people mostly judge a college project by its UI, so an a
 | Method and path | Use |
 |---|---|
 | `GET /api/options` | Schemes, semesters and branches for the dropdowns |
-| `POST /api/ask` | Body: question, scheme, semester, branch. Streams events: `token`, `done` (answer id, sources, path), `fallback`, `error` |
+| `POST /api/ask` | Body: question, scheme, semester, branch. Streams events: `token`, `done` (answer id, answer, sources, path) and `fallback` (kind, message, path). A failure is a `fallback` with kind `error` |
 | `POST /api/answers/{id}/report` | Report a wrong answer |
 | `POST /api/admin/documents` | Upload a file with title and issue date |
 | `GET /api/admin/documents`, `GET /api/admin/documents/{id}` | List; one document with its pages, pieces, suggested labels and matching old pieces |

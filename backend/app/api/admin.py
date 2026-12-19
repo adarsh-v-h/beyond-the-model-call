@@ -9,8 +9,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.adapters.ports import UnsupportedFile
-from app.audience import ALL
-from app.config import Config
+from app.api.audience import check_audience
 from app.documents import review
 from app.documents.approve import Action, ApproveResult, approve, withdraw
 from app.documents.errors import DocumentError, Problem
@@ -19,6 +18,23 @@ from app.documents.ingest import ingest
 BYTES_PER_MB = 1024 * 1024
 MAX_UPLOAD_BYTES = 20 * BYTES_PER_MB
 PROBLEM_STATUS = {Problem.NOT_FOUND: 404, Problem.CONFLICT: 409, Problem.INVALID: 422}
+ANSWER_KEYS = (
+    "id",
+    "question_text",
+    "answer_text",
+    "scheme",
+    "semester",
+    "branch",
+    "reports",
+    "is_valid",
+    "is_manual",
+)
+ANSWERS = (
+    "select a.id, (select q.question_text from question_variants q where q.answer_id = a.id "
+    "order by q.id limit 1), a.answer_text, a.scheme, a.semester, a.branch, "
+    "(select count(*) from answer_reports r where r.answer_id = a.id) as reports, "
+    "a.is_valid, a.is_manual from answers a"
+)
 
 router = APIRouter(prefix="/api/admin")
 
@@ -51,29 +67,19 @@ class Approval(BaseModel):
     actions: list[ActionIn]
 
 
+class AnswerEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answer_text: str | None = Field(default=None, min_length=1, max_length=4000)
+    is_valid: bool | None = None
+
+
 @contextmanager
 def _problems_as_http() -> Iterator[None]:
     try:
         yield
     except DocumentError as error:
         raise HTTPException(PROBLEM_STATUS[error.problem], error.detail) from error
-
-
-def _invalid(field: str, message: str, value: object) -> RequestValidationError:
-    return RequestValidationError(
-        [{"type": "value_error", "loc": ("body", field), "msg": message, "input": value}]
-    )
-
-
-def _check_audience(config: Config, scheme: str | None, semester: str | None) -> None:
-    if scheme is not None and scheme != ALL and scheme not in config.schemes:
-        raise _invalid("scheme", "unknown scheme", scheme)
-    if (
-        semester is not None
-        and semester != ALL
-        and not (semester.isdigit() and int(semester) in config.semesters)
-    ):
-        raise _invalid("semester", "unknown semester", semester)
 
 
 def _result(result: ApproveResult) -> dict:
@@ -90,11 +96,18 @@ def upload(
     semester: Annotated[str, Form()],
 ) -> dict:
     config = request.app.state.config
-    _check_audience(config, scheme, semester)
+    check_audience(request, scheme, semester, None, allow_all=True)
     data = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
-        raise _invalid(
-            "file", f"file is larger than {MAX_UPLOAD_BYTES // BYTES_PER_MB} MB", file.filename
+        raise RequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("body", "file"),
+                    "msg": f"file is larger than {MAX_UPLOAD_BYTES // BYTES_PER_MB} MB",
+                    "input": file.filename,
+                }
+            ]
         )
     with request.app.state.pool.connection() as conn:
         try:
@@ -162,13 +175,12 @@ def get_page(request: Request, document_id: int, number: int) -> Response:
 @router.patch("/chunks/{chunk_id}")
 @_problems_as_http()
 def edit_piece(request: Request, chunk_id: int, edit: PieceEdit) -> dict:
-    config = request.app.state.config
-    _check_audience(config, edit.scheme, edit.semester)
+    check_audience(request, edit.scheme, edit.semester, edit.branch, allow_all=True)
     with request.app.state.pool.connection() as conn:
         piece = review.edit_piece(
             conn,
             request.app.state.parts.embedder,
-            config,
+            request.app.state.config,
             chunk_id,
             edit.model_dump(exclude_unset=True),
         )
@@ -184,6 +196,7 @@ def approve_document(request: Request, document_id: int, approval: Approval) -> 
     with request.app.state.pool.connection() as conn:
         result = approve(conn, parts.embedder, request.app.state.config, document_id, actions)
         conn.commit()
+    request.app.state.cache.forget(result.invalidated | result.blocked)
     return _result(result)
 
 
@@ -193,4 +206,53 @@ def withdraw_document(request: Request, document_id: int) -> dict:
     with request.app.state.pool.connection() as conn:
         result = withdraw(conn, document_id)
         conn.commit()
+    request.app.state.cache.forget(result.invalidated | result.blocked)
     return _result(result)
+
+
+@router.get("/unanswered")
+def list_unanswered(request: Request) -> list[dict]:
+    with request.app.state.pool.connection() as conn:
+        rows = conn.execute(
+            "select id, question_text, scheme, semester, branch, asked_count from unanswered "
+            "order by asked_count desc, id"
+        ).fetchall()
+    keys = ("id", "question_text", "scheme", "semester", "branch", "asked_count")
+    return [dict(zip(keys, row, strict=True)) for row in rows]
+
+
+@router.get("/answers")
+def list_answers(request: Request, reported: bool = False) -> list[dict]:
+    query = (
+        f"select * from ({ANSWERS}) x where reports > 0 order by reports desc, id"
+        if reported
+        else f"{ANSWERS} order by a.created_at desc, a.id desc"
+    )
+    with request.app.state.pool.connection() as conn:
+        rows = conn.execute(query).fetchall()
+    return [dict(zip(ANSWER_KEYS, row, strict=True)) for row in rows]
+
+
+@router.patch("/answers/{answer_id}")
+def edit_answer(request: Request, answer_id: int, edit: AnswerEdit) -> dict:
+    if edit.answer_text is not None and edit.is_valid is not None:
+        raise HTTPException(422, "send answer_text or is_valid, not both")
+    with request.app.state.pool.connection() as conn:
+        if conn.execute("select 1 from answers where id = %s", (answer_id,)).fetchone() is None:
+            raise HTTPException(404, "answer not found")
+        if edit.answer_text is not None:
+            conn.execute(
+                "update answers set answer_text = %s, is_manual = true, is_valid = true "
+                "where id = %s",
+                (edit.answer_text, answer_id),
+            )
+        elif edit.is_valid is not None:
+            conn.execute(
+                "update answers set is_valid = %s where id = %s", (edit.is_valid, answer_id)
+            )
+        if edit.answer_text is not None or edit.is_valid:
+            conn.execute("delete from answer_reports where answer_id = %s", (answer_id,))
+        conn.commit()
+        row = conn.execute(f"{ANSWERS} where a.id = %s", (answer_id,)).fetchone()
+    request.app.state.cache.forget([answer_id])
+    return dict(zip(ANSWER_KEYS, row, strict=True))

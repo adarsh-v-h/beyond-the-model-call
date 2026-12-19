@@ -51,7 +51,15 @@ TABLES = {
     "answer_sources": {"answer_id", "chunk_id"},
     "answer_blocks": {"answer_id", "chunk_id"},
     "chunk_overrides": {"old_chunk_id", "new_chunk_id"},
-    "unanswered": {"id", "question_text", "scheme", "semester", "branch", "asked_count"},
+    "unanswered": {
+        "id",
+        "question_text",
+        "cleaned_text",
+        "scheme",
+        "semester",
+        "branch",
+        "asked_count",
+    },
     "answer_reports": {"answer_id", "session_id", "reported_at"},
     "query_log": {
         "id",
@@ -243,8 +251,9 @@ def test_deleting_an_answer_removes_its_links(conn):
     conn.execute("insert into answer_blocks (answer_id, chunk_id) values (%s, %s)", (answer, chunk))
     conn.execute("delete from answers where id = %s", (answer,))
     left = conn.execute(
-        "select (select count(*) from answer_sources) + (select count(*) from answer_blocks) "
-        "where true"
+        "select (select count(*) from answer_sources where answer_id = %s) "
+        "+ (select count(*) from answer_blocks where answer_id = %s)",
+        (answer, answer),
     ).fetchone()[0]
     assert left == 0
 
@@ -264,3 +273,27 @@ def test_six_branches_are_seeded_with_spellings(conn):
 def test_the_ten_categories_are_seeded(conn):
     names = {r[0] for r in conn.execute("select name from categories").fetchall()}
     assert names == CATEGORIES
+
+
+def test_old_unanswered_rows_are_merged_by_their_cleaned_text(conn):
+    conn.execute("delete from unanswered")
+    conn.execute("alter table unanswered drop column cleaned_text")
+    conn.execute("alter table unanswered add unique (question_text, scheme, semester, branch)")
+    conn.execute(
+        "insert into unanswered (question_text, scheme, semester, branch, asked_count) values "
+        "('When is  the exam?', '2022', '5', 'CS', 2), ('when is the exam', '2022', '5', 'CS', 3), "
+        "('when is the exam', '2022', '5', 'EC', 1)"
+    )
+    conn.execute((MIGRATIONS / "005_unanswered_cleaned.sql").read_text())
+    rows = conn.execute(
+        "select question_text, cleaned_text, branch, asked_count from unanswered order by branch"
+    ).fetchall()
+    assert rows == [
+        ("When is  the exam?", "when is the exam", "CS", 5),
+        ("when is the exam", "when is the exam", "EC", 1),
+    ]
+    with pytest.raises(psycopg.errors.UniqueViolation), conn.transaction():
+        conn.execute(
+            "insert into unanswered (question_text, cleaned_text, scheme, semester, branch) "
+            "values ('When is the exam', 'when is the exam', '2022', '5', 'CS')"
+        )
