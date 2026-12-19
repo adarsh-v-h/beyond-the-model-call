@@ -44,7 +44,27 @@ def test_rapidocr_words_without_a_table_become_text_in_reading_order():
         TextBox("are out.", 120, 11, 200, 30),
         TextBox("Results", 10, 10, 100, 30),
     ]
-    assert to_blocks(page, boxes) == [Block("text", "Results are out.\nApply within 7 days.")]
+    assert to_blocks(page, boxes) == [Block("text", "Results are out. Apply within 7 days.")]
+
+
+def test_rapidocr_text_keeps_its_headings():
+    page = np.full((300, 400, 3), 255, dtype=np.uint8)
+    lines = [
+        "Sample notice for students.",
+        "Late fee",
+        "Pay Rs 500 before",
+        "5 January.",
+        "Refunds",
+        "No fee is returned.",
+    ]
+    boxes = [TextBox(line, 10, 10 + i * 30, 300, 30 + i * 30) for i, line in enumerate(lines)]
+    assert to_blocks(page, boxes) == [
+        Block("text", "Sample notice for students."),
+        Block("heading", "Late fee"),
+        Block("text", "Pay Rs 500 before 5 January."),
+        Block("heading", "Refunds"),
+        Block("text", "No fee is returned."),
+    ]
 
 
 def test_rapidocr_gives_nothing_for_a_page_without_words():
