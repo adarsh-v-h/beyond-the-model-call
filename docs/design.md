@@ -223,7 +223,7 @@ Each sits behind one small interface and is chosen in one place: embedder, answe
 | Instructions: answer only from the data, name the source, admit if unknown | 300 |
 | Top 10 pieces with scheme, semester, branch, source and date | 4,000 |
 | Question | 50 |
-| Room for the answer | 500 |
+| Room for the answer | 1,024 |
 
 - Reasoning is off and streaming is on.
 - If two pieces disagree, follow the narrower one, then the newer one.
@@ -298,7 +298,7 @@ One script prints the results at each threshold. Run it again after any model ch
 | An answer generated during an update caches old data | Insert the answer inside a transaction that locks its source chunks `FOR SHARE` and checks they are all `approved`. |
 | The same cleaned question points to two answers | Unique index on (scheme, semester, branch, cleaned_text) for valid variants. |
 | Memory grows without limit | Keep at most 5,000 answers in memory and drop the lowest `hit_count` first (section 7). The database keeps everything. |
-| Nobody can tell why a match happened | Write one `query_log` row per question: text, scheme, semester, branch, path (exact / same / new / fallback), number of Nemotron calls, best score, answer id, milliseconds. It is also the data for tuning thresholds. |
+| Nobody can tell why a match happened | Write one `query_log` row per question: text, scheme, semester, branch, path (exact / new / fallback / clarify / error), number of Nemotron calls, best score, answer id, milliseconds. It is also the data for tuning thresholds. |
 
 ### Router
 
