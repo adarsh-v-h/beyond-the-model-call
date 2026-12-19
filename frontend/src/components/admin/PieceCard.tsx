@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { editPiece, type Action, type Match, type Piece, type PieceChanges } from "../../api/admin";
 import type { Options } from "../../api/client";
+import { audienceLine } from "../audience";
 import { SelectField, type Choice } from "../fields";
 import {
   StatusBadge,
-  audienceLine,
   branchChoices,
   categoryChoices,
   schemeChoices,
@@ -62,21 +62,23 @@ function Matches({
         );
         return (
           <li key={match.id} className="match">
-            {pickable ? (
-              <label className="match-pick">
-                <input
-                  type="radio"
-                  name={`target-${piece.id}`}
-                  checked={targetId === match.id}
-                  onChange={() => onPick(match.id)}
-                />
-                <span>{heading}</span>
-              </label>
-            ) : (
-              <p>{heading}</p>
-            )}
+            <div className="match-head">
+              {pickable ? (
+                <label className="match-pick">
+                  <input
+                    type="radio"
+                    name={`target-${piece.id}`}
+                    checked={targetId === match.id}
+                    onChange={() => onPick(match.id)}
+                  />
+                  <span>{heading}</span>
+                </label>
+              ) : (
+                <p>{heading}</p>
+              )}
+              <p className="soft match-similar">{Math.round(match.similarity * 100)}% similar</p>
+            </div>
             <p className="match-text">{match.text}</p>
-            <p className="soft">{Math.round(match.similarity * 100)}% similar</p>
           </li>
         );
       })}
@@ -151,7 +153,6 @@ export function PieceCard({
     >
       <div className="piece-meta">
         {piece.page_no !== null && <span className="soft">Page {piece.page_no}</span>}
-        <StatusBadge status={piece.status} />
         {dirty && <span className="soft">Not saved</span>}
       </div>
       <div className="field">
@@ -226,12 +227,20 @@ export function PieceCard({
   );
 }
 
-export function ReadOnlyPiece({ index, piece }: { index: number; piece: Piece }) {
+export function ReadOnlyPiece({
+  index,
+  piece,
+  documentStatus,
+}: {
+  index: number;
+  piece: Piece;
+  documentStatus: string;
+}) {
   return (
     <article className="card card-tight piece stack" aria-label={`Piece ${index}`}>
       <div className="piece-meta">
         {piece.page_no !== null && <span className="soft">Page {piece.page_no}</span>}
-        <StatusBadge status={piece.status} />
+        {piece.status !== documentStatus && <StatusBadge status={piece.status} />}
       </div>
       <p>{piece.text}</p>
       {piece.scheme !== null && piece.semester !== null && piece.branch !== null && (

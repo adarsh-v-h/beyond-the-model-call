@@ -20,7 +20,8 @@ import {
   takesTarget,
   type ActionChoice,
 } from "../../components/admin/PieceCard";
-import { AdminPage, StatusBadge } from "../../components/admin/shared";
+import { Waiting } from "../../components/Waiting";
+import { AdminPage, StatusBadge, dateInWords } from "../../components/admin/shared";
 import { ChoicesError } from "../../components/ChoicesError";
 import { useOptions } from "../../components/options";
 
@@ -58,7 +59,13 @@ export function Review() {
       </AdminPage>
     );
   }
-  if (!doc) return <AdminPage>{null}</AdminPage>;
+  if (!doc) {
+    return (
+      <AdminPage>
+        <Waiting />
+      </AdminPage>
+    );
+  }
 
   const shown = page ?? doc.pieces[0]?.page_no ?? 1;
   const choiceOf = (piece: Piece) => choices[piece.id] ?? DEFAULT_CHOICE;
@@ -115,13 +122,15 @@ export function Review() {
     });
 
   const pending = doc.status === "pending";
+  const canApprove = pending && !reloadFailed;
+  const canWithdraw = doc.status === "approved" && !reloadFailed;
 
   return (
-    <AdminPage>
+    <AdminPage title={doc.title}>
       <header className="stack admin-head">
         <h1>{doc.title}</h1>
         <div className="piece-meta">
-          <span className="soft">Issued {doc.issued_on}</span>
+          <span className="soft">Issued {dateInWords(doc.issued_on)}</span>
           <StatusBadge status={doc.status} />
         </div>
       </header>
@@ -129,21 +138,23 @@ export function Review() {
         <div className="split-sticky stack">
           {doc.pages > 0 && (
             <>
-              <fieldset className="segmented page-picker">
-                <legend className="visually-hidden">Page</legend>
-                {Array.from({ length: doc.pages }, (_, i) => i + 1).map((n) => (
-                  <label key={n}>
-                    <input
-                      type="radio"
-                      className="visually-hidden"
-                      name="page"
-                      value={n}
-                      checked={shown === n}
-                      onChange={() => setPage(n)}
-                    />
-                    {n}
-                  </label>
-                ))}
+              <fieldset className="page-picker">
+                <legend className="label">Page</legend>
+                <div className="segmented">
+                  {Array.from({ length: doc.pages }, (_, i) => i + 1).map((n) => (
+                    <label key={n}>
+                      <input
+                        type="radio"
+                        className="visually-hidden"
+                        name="page"
+                        value={n}
+                        checked={shown === n}
+                        onChange={() => setPage(n)}
+                      />
+                      {n}
+                    </label>
+                  ))}
+                </div>
               </fieldset>
               <div className="frame">
                 <img src={pageUrl(id, shown)} alt={`Page ${shown} of ${doc.title}`} />
@@ -168,75 +179,79 @@ export function Review() {
                 onActivate={() => piece.page_no !== null && setPage(piece.page_no)}
               />
             ) : (
-              <ReadOnlyPiece key={piece.id} index={i + 1} piece={piece} />
+              <ReadOnlyPiece
+                key={piece.id}
+                index={i + 1}
+                piece={piece}
+                documentStatus={doc.status}
+              />
             ),
-          )}
-          {pending && !reloadFailed && (
-            <div className="stack admin-footer">
-              {blocked && <p className="hint">Fix the marked pieces before approving.</p>}
-              <div>
-                <button
-                  type="button"
-                  className="pill"
-                  disabled={blocked || busy}
-                  onClick={() => void approve()}
-                >
-                  Approve
-                </button>
-              </div>
-            </div>
-          )}
-          {doc.status === "approved" && !reloadFailed && (
-            <div className="stack admin-footer">
-              {confirming ? (
-                <>
-                  <p>Students will stop getting answers from this document.</p>
-                  <div className="piece-actions">
-                    <button
-                      type="button"
-                      className="pill"
-                      disabled={busy}
-                      onClick={() => void withdraw()}
-                    >
-                      Confirm withdraw
-                    </button>
-                    <button
-                      type="button"
-                      className="pill pill-quiet"
-                      disabled={busy}
-                      onClick={() => setConfirming(false)}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div>
-                  <button
-                    type="button"
-                    className="pill pill-secondary"
-                    disabled={busy}
-                    onClick={() => setConfirming(true)}
-                  >
-                    Withdraw
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-          {notice && <p role="status">{notice}</p>}
-          {reloadFailed && (
-            <p className="error" role="alert">
-              Could not load the new state. Reload the page.
-            </p>
-          )}
-          {failure && (
-            <p className="error" role="alert">
-              {failure}
-            </p>
           )}
         </div>
       </div>
+      {(canApprove || canWithdraw || notice || reloadFailed || failure) && (
+        <div className="approve-bar">
+          <div className="approve-bar-text">
+            {canApprove && blocked && <p className="hint">Fix the marked pieces before approving.</p>}
+            {canWithdraw && confirming && (
+              <p>Students will stop getting answers from this document.</p>
+            )}
+            {notice && <p role="status">{notice}</p>}
+            {reloadFailed && (
+              <p className="error" role="alert">
+                Could not load the new state. Reload the page.
+              </p>
+            )}
+            {failure && (
+              <p className="error" role="alert">
+                {failure}
+              </p>
+            )}
+          </div>
+          <div className="piece-actions">
+            {canApprove && (
+              <button
+                type="button"
+                className="pill"
+                disabled={blocked || busy}
+                onClick={() => void approve()}
+              >
+                Approve
+              </button>
+            )}
+            {canWithdraw && confirming && (
+              <>
+                <button
+                  type="button"
+                  className="pill"
+                  disabled={busy}
+                  onClick={() => void withdraw()}
+                >
+                  Confirm withdraw
+                </button>
+                <button
+                  type="button"
+                  className="pill pill-quiet"
+                  disabled={busy}
+                  onClick={() => setConfirming(false)}
+                >
+                  Cancel
+                </button>
+              </>
+            )}
+            {canWithdraw && !confirming && (
+              <button
+                type="button"
+                className="pill pill-secondary"
+                disabled={busy}
+                onClick={() => setConfirming(true)}
+              >
+                Withdraw
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </AdminPage>
   );
 }
