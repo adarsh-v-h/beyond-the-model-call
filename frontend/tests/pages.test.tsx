@@ -1,0 +1,327 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it } from "vitest";
+import { AppRoutes } from "../src/App";
+import { askCalls, block, json, liveStream, mockFetch, stream } from "./helpers";
+
+const NO_CHOICES = "Could not load the choices. Reload the page.";
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AppRoutes />
+    </MemoryRouter>,
+  );
+}
+
+function setProfile(scheme = "2022", semester = "5", branch = "CS") {
+  localStorage.setItem("exam.scheme", scheme);
+  localStorage.setItem("exam.semester", semester);
+  localStorage.setItem("exam.branch", branch);
+}
+
+function askBody(fetchMock: ReturnType<typeof mockFetch>, index: number) {
+  const call = askCalls(fetchMock)[index];
+  if (!call) throw new Error(`no ask call ${index}`);
+  return JSON.parse(String((call[1] as RequestInit).body));
+}
+
+function select(label: string) {
+  return screen.getByLabelText(label) as HTMLSelectElement;
+}
+
+const ANSWER = () =>
+  stream([
+    block("token", { text: "Rs 5" }),
+    block("token", { text: "00\nSource: 1" }),
+    block("done", {
+      answer_id: 7,
+      answer: "Rs 500",
+      sources: [
+        { title: "Fees circular", issued_on: "2026-12-01", page_no: 2 },
+        { title: "Notice", issued_on: null, page_no: null },
+      ],
+      path: "new",
+    }),
+  ]);
+
+describe("landing", () => {
+  it("shows the pitch and links to the demo", () => {
+    renderAt("/");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Exam answers, straight from the circular." }),
+    ).toBeTruthy();
+    const demoLinks = screen.getAllByRole("link", { name: "Take a demo" });
+    expect(demoLinks.length).toBe(2);
+    for (const link of demoLinks) expect(link.getAttribute("href")).toBe("/demo");
+    expect(screen.getByText("College project. Not an official exam service.")).toBeTruthy();
+    expect(screen.getByText("Sample")).toBeTruthy();
+    expect(screen.getByText("Your branch comes first.")).toBeTruthy();
+  });
+
+  it("shows a not found page for unknown paths", () => {
+    renderAt("/nowhere");
+    expect(screen.getByText("Page not found")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /home/i }).getAttribute("href")).toBe("/");
+  });
+});
+
+describe("chat profile", () => {
+  it("loads the choices, restores the saved profile and saves changes", async () => {
+    mockFetch([]);
+    setProfile("2022", "5", "CS");
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    expect(select("Scheme").value).toBe("2022");
+    expect(select("Semester").value).toBe("5");
+    expect(select("Branch").value).toBe("CS");
+    expect(within(select("Semester")).getByRole("option", { name: "Semester 5" })).toBeTruthy();
+    expect(screen.queryByText(NO_CHOICES)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await userEvent.selectOptions(select("Branch"), "EC");
+    expect(localStorage.getItem("exam.branch")).toBe("EC");
+  });
+
+  it("points to the first missing choice instead of sending", async () => {
+    const fetchMock = mockFetch([]);
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    await userEvent.type(screen.getByLabelText("Your question"), "When is my exam?");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    expect(document.activeElement).toBe(select("Scheme"));
+    expect(screen.getByText("Pick a scheme")).toBeTruthy();
+    expect(select("Scheme").getAttribute("aria-invalid")).toBe("true");
+
+    await userEvent.selectOptions(select("Scheme"), "2022");
+    await userEvent.selectOptions(select("Semester"), "5");
+    expect(screen.queryByText("Pick a scheme")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    expect(document.activeElement).toBe(select("Branch"));
+    expect(screen.getByText("Pick a branch")).toBeTruthy();
+    expect(askCalls(fetchMock).length).toBe(0);
+  });
+
+  it("drops a saved choice that is no longer offered and keeps the others", async () => {
+    mockFetch([]);
+    setProfile("2019", "5", "CS");
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    await waitFor(() => expect(localStorage.getItem("exam.scheme")).toBe(""));
+    expect(select("Scheme").value).toBe("");
+    expect(select("Semester").value).toBe("5");
+    expect(select("Branch").value).toBe("CS");
+    expect(localStorage.getItem("exam.semester")).toBe("5");
+    expect(localStorage.getItem("exam.branch")).toBe("CS");
+    await userEvent.click(screen.getByRole("button", { name: "When is the BCS501 exam?" }));
+    expect(screen.getByText("Pick a scheme")).toBeTruthy();
+  });
+
+  it.each([
+    ["the server fails", async () => json({ detail: "down" }, 500)],
+    ["the network is down", async () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("says so when %s and still asks with the saved profile", async (_, loadOptions) => {
+    const fetchMock = mockFetch([ANSWER]);
+    const answering = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) =>
+      String(input) === "/api/options" ? loadOptions() : answering(input, init),
+    );
+    setProfile("2022", "5", "CS");
+    renderAt("/demo");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(NO_CHOICES);
+    expect(alert.classList.contains("error")).toBe(true);
+    expect(alert.querySelector("svg")).toBeTruthy();
+    expect(localStorage.getItem("exam.scheme")).toBe("2022");
+    expect(localStorage.getItem("exam.semester")).toBe("5");
+    expect(localStorage.getItem("exam.branch")).toBe("CS");
+    await userEvent.click(screen.getByRole("button", { name: "When is the BCS501 exam?" }));
+    await screen.findByText("Rs 500");
+    expect(askBody(fetchMock, 0)).toMatchObject({ scheme: "2022", semester: 5, branch: "CS" });
+  });
+
+  it("does nothing for a blank question", async () => {
+    const fetchMock = mockFetch([]);
+    setProfile();
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    await userEvent.type(screen.getByLabelText("Your question"), "   ");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    expect(askCalls(fetchMock).length).toBe(0);
+  });
+});
+
+describe("chat answers", () => {
+  it("streams an answer, shows its sources and hides the samples", async () => {
+    const fetchMock = mockFetch([ANSWER]);
+    setProfile();
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    expect(screen.getByRole("button", { name: "When is the BCS501 exam?" })).toBeTruthy();
+    const input = screen.getByLabelText("Your question") as HTMLInputElement;
+    await userEvent.type(input, "What is the late fee?");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+
+    const log = screen.getByRole("log");
+    expect(log.getAttribute("aria-live")).toBe("polite");
+    await within(log).findByText("Rs 500");
+    expect(within(log).getByText("What is the late fee?")).toBeTruthy();
+    expect(within(log).getByText("Scheme 2022, semester 5, CS")).toBeTruthy();
+    expect(within(log).getByText("Source: Fees circular, page 2; Notice")).toBeTruthy();
+    expect(within(log).queryByText(/Source: 1/)).toBeNull();
+    expect(input.value).toBe("");
+    expect(screen.queryByRole("button", { name: "When is the BCS501 exam?" })).toBeNull();
+    expect(askCalls(fetchMock).length).toBe(1);
+    expect(askBody(fetchMock, 0)).toEqual({
+      question: "What is the late fee?",
+      scheme: "2022",
+      semester: 5,
+      branch: "CS",
+    });
+  });
+
+  it("shows tokens while streaming and blocks Send until the end", async () => {
+    const live = liveStream();
+    mockFetch([() => live.response]);
+    setProfile();
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    await userEvent.type(screen.getByLabelText("Your question"), "What is the late fee?");
+    const send = screen.getByRole("button", { name: /send/i }) as HTMLButtonElement;
+    await userEvent.click(send);
+    live.send(block("token", { text: "Rs 5" }));
+    await within(screen.getByRole("log")).findByText("Rs 5");
+    expect(send.disabled).toBe(true);
+    live.send(block("done", { answer_id: null, answer: "Rs 500", sources: [], path: "new" }));
+    live.close();
+    await screen.findByText("Rs 500");
+    await waitFor(() => expect(send.disabled).toBe(false));
+  });
+
+  it("reports a wrong answer once", async () => {
+    const fetchMock = mockFetch([ANSWER], (url) => {
+      if (url === "/api/answers/7/report") return json({ reports: 1 });
+      throw new Error(`unexpected ${url}`);
+    });
+    setProfile();
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    await userEvent.type(screen.getByLabelText("Your question"), "What is the late fee?");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    const report = await screen.findByRole("button", { name: "Report wrong answer" });
+    await userEvent.click(report);
+    await screen.findByText("Reported. Thank you.");
+    expect((report as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(report);
+    const reports = fetchMock.mock.calls.filter(([u]) => String(u) === "/api/answers/7/report");
+    expect(reports.length).toBe(1);
+  });
+
+  it("shows no report button for an unsaved answer", async () => {
+    mockFetch([
+      () =>
+        stream([block("done", { answer_id: null, answer: "Maybe.", sources: [], path: "new" })]),
+    ]);
+    setProfile();
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    await userEvent.click(screen.getByRole("button", { name: "When is the BCS501 exam?" }));
+    await screen.findByText("Maybe.");
+    expect(screen.queryByRole("button", { name: "Report wrong answer" })).toBeNull();
+  });
+
+  it("asks a sample question when its chip is clicked", async () => {
+    const fetchMock = mockFetch([ANSWER]);
+    setProfile();
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    await userEvent.click(
+      screen.getByRole("button", { name: "Can I take a calculator into the exam hall?" }),
+    );
+    await screen.findByText("Rs 500");
+    expect(askBody(fetchMock, 0).question).toBe("Can I take a calculator into the exam hall?");
+  });
+
+  it("shows the fallback message", async () => {
+    mockFetch([
+      () =>
+        stream([
+          block("fallback", {
+            kind: "not_found",
+            message: "I could not find this in the exam documents. Please ask the exam section.",
+            path: "fallback",
+          }),
+        ]),
+    ]);
+    setProfile();
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    await userEvent.type(screen.getByLabelText("Your question"), "Who won the cricket match?");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByText(
+      "I could not find this in the exam documents. Please ask the exam section.",
+    );
+  });
+
+  it("sends a long question whole, so the server can answer it", async () => {
+    const message = "Please shorten your question to under 500 characters.";
+    const fetchMock = mockFetch([
+      () => stream([block("fallback", { kind: "too_long", message, path: "clarify" })]),
+    ]);
+    setProfile();
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    const long = "When is the exam ".repeat(40).trim();
+    await userEvent.click(screen.getByLabelText("Your question"));
+    await userEvent.paste(long);
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByText(message);
+    expect(askBody(fetchMock, 0).question).toBe(long);
+  });
+
+  it("shows the server's reason when the question itself is refused", async () => {
+    mockFetch([
+      () => json({ detail: "unknown branch" }, 422),
+      () => new Response("", { status: 422 }),
+      () => json({ detail: "not now" }, 409),
+    ]);
+    setProfile();
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    await userEvent.type(screen.getByLabelText("Your question"), "First question here");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByText("unknown branch");
+    await userEvent.type(screen.getByLabelText("Your question"), "Second question here");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByText("Something went wrong. Please try again.");
+    await userEvent.type(screen.getByLabelText("Your question"), "Third question here");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByText("not now");
+  });
+
+  it("says something went wrong when the request fails or the stream stops", async () => {
+    mockFetch([
+      () => json({ detail: "boom" }, 500),
+      () => stream([block("token", { text: "Hal" })]),
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ]);
+    setProfile();
+    renderAt("/demo");
+    await screen.findByRole("option", { name: "Computer Science and Engineering" });
+    await userEvent.type(screen.getByLabelText("Your question"), "First question here");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByText("Something went wrong. Please try again.");
+    await userEvent.type(screen.getByLabelText("Your question"), "Second question here");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await waitFor(() =>
+      expect(screen.getAllByText("Something went wrong. Please try again.").length).toBe(2),
+    );
+    await userEvent.type(screen.getByLabelText("Your question"), "Third question here");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await waitFor(() =>
+      expect(screen.getAllByText("Something went wrong. Please try again.").length).toBe(3),
+    );
+  });
+});

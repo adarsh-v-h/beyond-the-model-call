@@ -1,0 +1,171 @@
+# Design system
+
+18 December 2026. The look of the exam help app, taken from the approved sample in `mockup/`. Every page is built from the four files in `frontend/src/styles/`. Light theme only. No gradients. No dark mode.
+
+## How to use it
+
+Import the files once, in this order, in the app's entry file, after the Doto font (`import "@fontsource-variable/doto/full.css";`):
+
+```ts
+import "./styles/tokens.css";
+import "./styles/base.css";
+import "./styles/components.css";
+import "./styles/pages.css";
+```
+
+- `tokens.css` holds every colour, size, radius and timing. No other file may name a colour.
+- `base.css` holds the reset and the rules for body, headings, links, focus and reduced motion.
+- `components.css` holds the classes below.
+- `pages.css` holds page layout that has no class below. It uses tokens only and sits outside the layers.
+- The styles sit in cascade layers (`reset`, `base`, `components`). Page CSS written outside a layer always wins over them, so a page can adjust a class without a specificity fight.
+- Icons come from `lucide-react`. An icon inside a pill, an icon button, a source line or the file drop sizes itself to the text.
+
+## Principles
+
+Ideas are taken as patterns. No logo, font, image or product name of Apple or Nothing is used.
+
+### From Apple
+
+| Principle | Rule in the CSS |
+|---|---|
+| Clarity | One text font (`--font-text`, the system font). Body text is 17px (`--text-body`) with 1.5 line height. Headings are weight 600 with tight tracking and `text-wrap: balance`. Every text pair meets WCAG AA. |
+| Deference to content | The answer has no bubble: `.msg-answer` is plain text on the page. Only the student's own words get a surface (`.msg-student`). Cards have no border and no shadow. Buttons are black or clear, never coloured. |
+| Depth through layering | Three layers only: page (`--bg`), card (`--card`), and raised (`--shadow-raised`, used once, on the chosen part of `.segmented`). The `.nav` bar is see-through with a blur, so content passes under it. |
+| Generous space | Spacing comes only from the scale `--space-1` to `--space-8`. Card padding grows with the screen (`--space-card`). Text lines stop at `--measure` (38rem). Every control is at least 44px high (`--target`). |
+
+### From Nothing
+
+| Principle | Rule in the CSS |
+|---|---|
+| Dot-matrix accents | The Doto dot font (`.dots`, with `ROND` at 100) is used only for the brand, the big display number (`.dots-number`) and short labels (`.dots-label`). The streaming caret and the badge mark are dots too. |
+| Monochrome with one red | All surfaces and text are warm black, grey and off-white. `--red` is the only colour. It marks one thing at a time: the accent dot, the focus ring, an error, the fallback, a withdrawn document. |
+| Precise grids | `.tiles` is a strict two-column grid with one gap (`--space-4`). `.stat` and the table head use a hard ink rule line. `.table .num` uses tabular figures so numbers line up. |
+
+## Tokens
+
+| Group | Tokens |
+|---|---|
+| Colour | `--bg` page, `--card` surface, `--ink` text and primary buttons, `--ink-hover` primary button on hover, `--soft` secondary text, `--line` hairlines and quiet fills, `--field` field borders, `--red` the one accent |
+| Font | `--font-text`, `--font-dots` (Doto Variable) |
+| Text size | `--text-xs` 13px, `--text-s` 14px, `--text-m` 16px, `--text-body` 17px, `--text-l` answer and lead text, `--text-xl` section heading, `--text-2xl` page heading, `--text-3xl` landing hero. The last four grow with the screen through `clamp()`. |
+| Dot size | `--text-dots-s` brand, `--text-dots-m` label, `--text-dots-l` display number |
+| Line and tracking | `--leading-body`, `--leading-heading`, `--tracking-heading`, `--leading-subheading` and `--tracking-subheading` for `h3`, `--tracking-dots` for `.dots`, `--tracking-label` for the table head |
+| Space | `--space-1` 4px, `--space-2` 8px, `--space-3` 12px, `--space-4` 16px, `--space-5` 24px, `--space-6` 32px, `--space-7` 48px, `--space-8` 72px, `--space-card` |
+| Radius | `--radius-s` 8px, `--radius-m` 14px fields, `--radius-l` 20px bubbles and small cards, `--radius-xl` 28px cards, `--radius-pill` |
+| Control size | `--target` 44px smallest target, `--control` 48px, `--control-l` 56px |
+| Layout | `--page-wide` 70rem, `--page-narrow` 52rem, `--page-gutter`, `--measure` |
+| Shadow | `--shadow-raised` |
+| Motion | `--dur-fast` 120ms press, `--dur` 180ms hover, `--dur-slow` 900ms caret blink, `--ease-out` |
+| Focus | `--focus-ring` 3px red outline, `--focus-offset` |
+
+## Components
+
+### Layout
+
+| Class | Use |
+|---|---|
+| `.shell`, `.shell-main` | On the page root and its main part. The page fills the screen and the footer stays at the bottom. |
+| `.shell-chat` | Add to `.shell` on the chat page. The page is exactly one screen high and only `.shell-main` (the chat log) scrolls. |
+| `.page` | Centres content at 70rem with side gutters. Add `.page-narrow` for the chat column (52rem). |
+| `.stack` | Even vertical gaps between children. Set `--stack-gap` to change the gap. |
+| `.nav`, `.nav-inner` | The sticky top bar. Put `.page` and `.nav-inner` on the inner element. |
+| `.nav-links`, `.nav-link` | Links in the bar (admin sections). Mark the open one with `aria-current="page"`. |
+| `.tiles` | The two-column grid of the landing page. A child takes one column; `.tile-wide` takes the full row. One column under 44rem. |
+| `.split` | Two equal columns that fall to one when narrow. Use for the scanned page beside its text pieces. Add `.split-sticky` to the side that should stay in view. |
+| `.frame` | A hairline frame around the scanned page image. |
+
+### Text and display
+
+| Class | Use |
+|---|---|
+| `.soft` | Secondary text. |
+| `.visually-hidden` | Text or inputs for screen readers only. |
+| `.dots` | The dot font. Always with a size class or `.brand`. Keep it to a few large words or numbers. |
+| `.dots-number` | The big display number, such as an exam date. Decorative: give it `aria-hidden="true"` and say the same in plain text. |
+| `.dots-label` | A short dot label, such as a branch code. |
+| `.dots-accent` | One red character inside dot text, such as the full stop. |
+| `.brand` | The "exam help." link in the bar. Use with `.dots`. |
+| `.stat` | A fact under a hard ink rule: a `.dots-label` and one soft line. |
+
+### Buttons
+
+| Class | Use |
+|---|---|
+| `.pill` | The primary action. One per view. Works on `<button>` and `<a>`. |
+| `.pill.pill-secondary` | A second action beside a primary one. |
+| `.pill.pill-quiet` | A low-key action, such as Cancel. |
+| `.pill.pill-small` | 44px high, for table rows. |
+| `.pill.pill-large` | 56px high, beside `.input-pill`. |
+| `.icon-button` | A round 44px button with one icon, such as "report this answer". Always give it an `aria-label`. |
+| `.chip`, `.chips` | A sample question the student can tap. `.chips` is the wrapping row. |
+
+Disabled buttons use the `disabled` attribute or `aria-disabled="true"`.
+
+### Fields
+
+| Class | Use |
+|---|---|
+| `.field` | Wraps one label, one control and an optional hint or error. |
+| `.field-row` | Fields side by side that wrap when narrow: the three profile dropdowns, the four label fields of a piece. |
+| `.label` | The visible label above a control. |
+| `.input` | Text input. On a `<textarea>` it becomes a tall box that resizes downward. |
+| `.select` | A native dropdown. |
+| `.input-pill` | Add to `.input` for the question box. |
+| `.hint`, `.error` | Help text and error text under a control. Link it with `aria-describedby`. An error also needs an icon or words, not only red. |
+| `.file-drop` | The upload area. It is a `<label>` around a `.visually-hidden` file input. Set `data-dragging="true"` while a file is dragged over it. |
+
+A control turns red after a wrong entry (`:user-invalid`) or when it has `aria-invalid="true"`. Use the second for "pick your branch first".
+
+### Chat
+
+| Class | Use |
+|---|---|
+| `.msg` | Every message. Sets the width and the gap. |
+| `.msg.msg-student` | The student's question, in a card bubble on the right. |
+| `.msg.msg-answer` | The answer, as plain text on the left. Its first paragraph is larger. |
+| `.msg-note` | A small soft line inside a message, such as the profile under a question. |
+| `.msg-source` | The source line under an answer, with a document icon. |
+| `.msg.msg-fallback` | "Please ask the exam section". A hairline box with a red edge and an icon. |
+| `.caret` | The red dot at the end of an answer while it streams. An empty `<span aria-hidden="true">`. Remove it when the answer is done. |
+
+### Admin
+
+| Class | Use |
+|---|---|
+| `.card` | A surface for one group of content. `.card-tight` has less padding, for one text piece. |
+| `.segmented` | Pick one of two to five choices, such as add, replace or update. It is a `<fieldset>` of labels, each holding a `.visually-hidden` radio input and its text. |
+| `.table-wrap`, `.table` | Data tables: documents, unanswered questions, reported answers. Give the wrapper `tabindex="0"`, `role="region"` and a name. Cells stay on one line and the wrapper scrolls sideways; put `.wrap` on a cell with long text and `.num` on a number cell. |
+| `.badge` | A document status. Add `.badge-pending` (outline, hollow dot), `.badge-approved` (black), `.badge-replaced` (grey) or `.badge-withdrawn` (red outline). The word is always shown. |
+
+### States
+
+- Hover: the surface or border gets darker.
+- Press: the control shrinks a little (`scale`).
+- Keyboard focus: a 3px red ring, the same on every control.
+- With "reduce motion" on, nothing moves and the caret does not blink.
+
+## Contrast
+
+Measured with the WCAG 2 formula. Text needs 4.5 to 1. Borders and the focus ring need 3 to 1.
+
+| Pair | Where | Ratio |
+|---|---|---|
+| `--ink` on `--bg` | Body text | 16.45 |
+| `--ink` on `--card` | Text on cards, fields | 17.94 |
+| `--ink` on `--line` | Segmented control, replaced badge, quiet button on hover | 12.73 |
+| `--card` on `--ink` | Primary button, approved badge | 17.94 |
+| `--card` on `--ink-hover` | Primary button on hover | 12.14 |
+| `--soft` on `--bg` | Secondary text | 5.90 |
+| `--soft` on `--card` | Labels, table head, notes | 6.43 |
+| `--red` on `--bg` | Error text, withdrawn badge, focus ring | 4.85 |
+| `--red` on `--card` | Error text, withdrawn badge, focus ring | 5.29 |
+| `--red` on `--line` | Focus ring on the segmented control | 3.75 |
+| `--field` on `--bg` | Field and file drop border | 3.63 |
+| `--field` on `--card` | Field border | 3.95 |
+
+`--line` (1.29 on `--bg`) is decoration only. It never carries meaning and is never the only edge of a control that takes input.
+
+## Limits
+
+- Narrow tables scroll sideways. They do not turn into stacked cards.
+- `.select` keeps the browser's own arrow.
