@@ -147,6 +147,15 @@ def row_sentences(rows: list[list[str]], header_rows: int) -> list[str]:
     return sentences
 
 
+def label_pieces(
+    texts: list[str], page_no: int, scheme: str, semester: str, spellings: dict[str, list[str]]
+) -> list[PieceDraft]:
+    return [
+        PieceDraft(text, page_no, scheme, semester, suggest_branch(text, spellings), None)
+        for text in texts
+    ]
+
+
 def _items(cell: str) -> list[str]:
     items = []
     for part in cell.split("/"):

@@ -1,11 +1,13 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 import numpy as np
 
 EMBEDDING_DIM = 384
+
+BlockKind = Literal["heading", "text", "caption", "table", "chart", "image"]
 
 
 class ModelError(Exception):
@@ -61,6 +63,14 @@ class TextBox:
     y0: float
     x1: float
     y1: float
+
+
+@dataclass(frozen=True)
+class Block:
+    kind: BlockKind
+    text: str
+    rows: list[list[str]] = field(default_factory=list)
+    header_rows: int = 0
 
 
 class PdfReader(Protocol):
