@@ -38,6 +38,8 @@ We ran this test three times as the code changed. All three cleared the same 16 
 
 The saved answers came at 997 requests a second. The times for new questions are read from `query_log`, the app's own record of each question; the others are measured by the script.
 
+Of the time for a new question, our own steps take 18 ms at the median, 21 ms at the 95th percentile and 23 ms at the slowest. The rest is the model.
+
 **The slowest question.** An earlier version waited up to 20 seconds for the main model. One question took 23.4 seconds, most likely that wait and then the second model. Now the second model takes over after 4 silent seconds. In the final runs of this page, 175 questions went to the model. The second model took over 7 times: 5 times because the main model was silent, and twice because the free tier refused the call (status 429). Every one of the 175 got a reply.
 
 The usual new question became slower, 1.9 seconds against 1.3. Two things changed at once: the reply now has a fixed format, and the whole of it is checked before it is shown. We did not measure them apart, and the speed of the free tier also changes from hour to hour.

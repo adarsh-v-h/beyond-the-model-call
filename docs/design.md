@@ -84,8 +84,8 @@ A question names exams when its cleaned text holds one of the `exam_words` in `c
 ### Why different wordings are not matched
 
 Nothing decides that two different wordings mean the same:
-- In tests, "2 backlogs" and "3 backlogs" scored higher than most true matches with every embedding model tried.
-- On 18 December, Nemotron was asked in the answer call whether a question matched a saved one. With one prompt it never said yes; with a stricter prompt it called "3 backlogs" the same as "2 backlogs".
+- In tests, "Can I go to the next year with 4 backlogs?" and the same question with 5 backlogs scored higher than all 15 true rewordings with each of the six embedding models tried on them. The answers are yes and no. Scores are in `stack-research.md`, section 2.
+- On 18 December, Nemotron was asked in the answer call whether a question matched a saved one. With one prompt it never said yes; with a stricter prompt it matched "3 backlogs" with "2 backlogs". Our rules give both the same answer, so this example does not show that the check is unsafe. It was not tested further.
 
 A new wording costs one call either way, so matching would only have saved answer length, and it risked wrong answers.
 
@@ -119,7 +119,7 @@ It does one job: it turns text into a vector. Two texts with close meanings get 
 |---|---|
 | Seeing that two questions mean the same | Writing, summarising or answering |
 | Finding the piece that fits a question | Following instructions |
-| Guessing a category from samples | Telling small differences apart: CS / EC, 2 / 3 backlogs, eligible / not eligible |
+| Guessing a category from samples | Telling small differences apart: CS / EC, 4 / 5 backlogs, eligible / not eligible |
 | Running fast on a normal laptop | Reading more than 512 tokens at once |
 
 ### Branch label test
@@ -291,7 +291,7 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 |---|---|
 | Similar but different: fee / late fee, revaluation / retotalling / photocopy, regular / supplementary, internal / external, theory / practical | Only the same cleaned wording reuses an answer (section 4). Similarity is never used for this. |
 | Negation: eligible / not eligible, can / cannot, with / without | Same as above. Never remove words like "not" when cleaning text. |
-| Numbers and dates: 2 vs 3 backlogs, 5 June vs 15 June, Rs 500 vs Rs 5000 | Same as above. The answer prompt sends numbers and codes unchanged. |
+| Numbers and dates: 4 vs 5 backlogs, 5 June vs 15 June, Rs 500 vs Rs 5000 | Same as above. The answer prompt sends numbers and codes unchanged. |
 | Question says "3rd sem", dropdown says 5 | Detect with a regex: `3rd sem`, `sem 3`, `third semester`, `III sem`, `1st year`. Ask which one; do not search and do not cache. |
 | Vague: "last date?", "fee?" | Fewer than 3 words, or no clear category: reply with topic buttons. The button builds a full question ("last date for revaluation"), so no chat history is needed. Vague text is never cached. |
 | Two questions in one | Two groups of question marks with a letter or digit between them: reply "Ask one question at a time.". No search, no cache. Do not trigger on one question with "and" ("exam fee and last date"). |

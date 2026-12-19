@@ -47,7 +47,7 @@ This is the most important finding. Similarity alone is not safe, with any of th
 
 | Question pair, different answers | bge-small score |
 |---|---|
-| 2 backlogs / 3 backlogs | 0.954 |
+| Next year with 4 backlogs / with 5 backlogs | 0.981 |
 | BCS501 exam / BCS502 exam | 0.936 |
 | Pairs that do mean the same, middle value | 0.869 |
 
@@ -62,7 +62,20 @@ The guard looked perfect on its own examples and failed on new ones: 13 of 15 wr
 
 A published test found the same: strict thresholds gave no wrong answers but only 5 to 27 hits in 100; a loose threshold plus a cheap yes/no model check served 340 answers with none wrong [1]. It is a vendor's test and a small one.
 
-**Pick:** only the same cleaned wording reuses an answer. The model check was tested on 18 December and failed: with one prompt neither model ever said "same"; with a stricter one both called "3 backlogs" the same as "2 backlogs". A new wording costs one call either way.
+**Pick:** only the same cleaned wording reuses an answer. The model check was tested on 18 December and failed: with one prompt neither model ever said "same"; with a stricter one both matched "3 backlogs" with "2 backlogs". Our rules give those two the same answer, so that example does not prove the check unsafe. It was not tested further. A new wording costs one call either way.
+
+**Correction, 19 December.** Set A first held "Can I write the exam with 2 backlogs?" and the same question with 3 as a pair with different answers. That was wrong: by our rules the answer is the same. The pair is now "Can I go to the next year with 4 backlogs?" and the same question with 5 (yes and no, because the limit is 4), and set A was counted again. The table above did not change.
+
+| Model | 4 / 5 backlogs | True rewordings, middle value | Right hits with no wrong one |
+|---|---|---|---|
+| bge-small-en-v1.5 | 0.981 | 0.869 | 0 of 15 |
+| bge-base-en-v1.5 | 0.957 | 0.862 | 0 of 15 |
+| all-MiniLM-L6-v2 | 0.971 | 0.805 | 0 of 15 |
+| gte-base | 0.980 | 0.929 | 0 of 15 |
+| nomic v1.5, quantised | 0.964 | 0.828 | 0 of 15 |
+| Arctic embed s | 0.995 | 0.940 | 0 of 15 |
+
+EmbeddingGemma, Granite small r2 and Qwen3 0.6B were not run again. In their first run, "When is BCS501 exam?" and "When is BCS502 exam?" also scored above the middle true rewording: 0.896 against 0.878, 0.975 against 0.940, and 0.966 against 0.804.
 
 ## 3. Answer model
 
