@@ -29,6 +29,8 @@ const MISSING: Record<ProfileKey, string> = {
 
 const PROFILE_KEYS = Object.keys(MISSING) as ProfileKey[];
 
+const PREVIOUS_REPLY_LENGTH = 4000;
+
 function keepOffered(profile: Profile, options: Options): Profile {
   const offered: Record<ProfileKey, string[]> = {
     scheme: options.schemes,
@@ -37,6 +39,12 @@ function keepOffered(profile: Profile, options: Options): Profile {
   };
   const kept = (key: ProfileKey) => (offered[key].includes(profile[key]) ? profile[key] : "");
   return { scheme: kept("scheme"), semester: kept("semester"), branch: kept("branch") };
+}
+
+function replyText(answer: Answer | undefined): string | undefined {
+  if (answer?.status === "done") return answer.text.slice(-PREVIOUS_REPLY_LENGTH);
+  if (answer?.status === "fallback" && !answer.error) return answer.message.slice(-PREVIOUS_REPLY_LENGTH);
+  return undefined;
 }
 
 function applyEvent(answer: Answer, event: AskEvent): Answer {
@@ -98,6 +106,7 @@ export function Chat() {
       selectRefs.current[missing[0]]?.focus();
       return;
     }
+    const previousReply = replyText(turns.at(-1)?.answer);
     const id = nextId.current++;
     setQuestion("");
     setBusy(true);
@@ -109,7 +118,12 @@ export function Chat() {
     const failed = (answer: Answer): Answer =>
       answer.status === "streaming" ? { status: "fallback", message: FAILED, error: true } : answer;
     try {
-      await ask(trimmed, profile, (event) => update(id, (answer) => applyEvent(answer, event)));
+      await ask(
+        trimmed,
+        profile,
+        (event) => update(id, (answer) => applyEvent(answer, event)),
+        previousReply,
+      );
       update(id, failed);
     } catch (error) {
       update(id, () => failedAnswer(error));
