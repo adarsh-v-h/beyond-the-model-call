@@ -250,11 +250,17 @@ def restore_document(request: Request, document_id: int) -> dict:
 def list_unanswered(request: Request) -> list[dict]:
     with request.app.state.pool.connection() as conn:
         rows = conn.execute(
-            "select id, question_text, scheme, semester, branch, category, asked_count "
-            "from unanswered order by asked_count desc, id"
+            "select u.id, u.question_text, u.scheme, u.semester, u.branch, u.category, "
+            "u.asked_count, d.id, d.title from unanswered u "
+            "left join documents d on d.id = u.answered_by "
+            "order by u.answered_by is not null, u.asked_count desc, u.id"
         ).fetchall()
     keys = ("id", "question_text", "scheme", "semester", "branch", "category", "asked_count")
-    return [dict(zip(keys, row, strict=True)) for row in rows]
+    return [
+        dict(zip(keys, row[:7], strict=True))
+        | ({"answered_by": {"id": row[7], "title": row[8]}} if row[7] is not None else {})
+        for row in rows
+    ]
 
 
 @router.delete("/unanswered/{question_id}", status_code=204)

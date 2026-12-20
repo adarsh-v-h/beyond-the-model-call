@@ -10,7 +10,7 @@ The app is React, Vite and TypeScript in `frontend/`. The look comes from `docs/
 | `/demo` | `src/pages/Chat.tsx` | Profile selects, sample questions, the conversation and the question form. |
 | `/admin` | `src/pages/admin/Documents.tsx` | Upload form with its own field checks (file, title, date, scheme and semester must all be given; scheme and semester start on "Pick"; a "Sample document" box, unticked, sends `is_sample` as "true" or "false"), and the table of uploaded documents, pending ones first. |
 | `/admin/documents/:id` | `src/pages/admin/Review.tsx` | The scanned page beside one card per piece. Edit labels, pick an action, approve; withdraw an approved document after a confirm step; restore a withdrawn one. |
-| `/admin/questions` | `src/pages/admin/Questions.tsx` | Two sections, each with its count in the heading: reported answers (edit, mark correct, hide) and the table of unanswered questions with their topic, each row with a Done button. A line above the table says what the list is for. |
+| `/admin/questions` | `src/pages/admin/Questions.tsx` | Two sections, each with its count in the heading: reported answers (edit, mark correct, hide) and the table of unanswered questions with their topic, each row with a Done button. A question that an approved document now answers shows "Answered by" and a link to that document under its text. A line above the table says what the list is for. |
 | anything else | `src/pages/NotFound.tsx` | The shared nav, "Page not found" and a link home. |
 
 Routes are set in `src/App.tsx`. The admin pages share the `Nav` with a Documents and a Questions link (`AdminPage` in `src/components/admin/shared.tsx`). Their extra styles are in `src/styles/admin.css`, with tokens only.

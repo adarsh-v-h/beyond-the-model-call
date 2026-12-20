@@ -14,6 +14,7 @@ class Config(BaseModel):
     similar_question_min: float = Field(ge=0, le=1)
     match_min: float = Field(ge=0, le=1)
     retrieve_min: float = Field(ge=0, le=1)
+    answered_min: float = Field(ge=0, le=1)
     cache_size: int = Field(ge=1)
     report_limit: int = Field(ge=1)
     top_k: int = Field(ge=1)

@@ -102,7 +102,7 @@ class Store:
                 "category) values (%(question)s, %(cleaned)s, %(scheme)s, %(semester)s, "
                 "%(branch)s, %(category)s) "
                 "on conflict (cleaned_text, scheme, semester, branch) "
-                "do update set asked_count = unanswered.asked_count + 1",
+                "do update set asked_count = unanswered.asked_count + 1, answered_by = null",
                 {
                     **audience_params(asked.student),
                     "question": asked.question,
