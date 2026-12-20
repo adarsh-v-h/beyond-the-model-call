@@ -92,6 +92,8 @@ Nemotron 3.5 Lightning refused 7 of the 100 calls for the rate limit.
 
 **After the build**, on the 98, from `cd backend && .venv/bin/python -m scripts.eval.closing`: no real message of 53 got a thumbs-up, and 37 of 45 closings were caught. A message took 2.4 ms on average, 3.2 ms at the 95th percentile and 3.4 ms at the slowest. The first message after a start took 486 ms, because it loads the embedder and trains the classifier.
 
+**After the edge-case fixes of 20 Dec** (251 training rows, the wider question-mark guard, the request words, the emoji rule and the previous reply), on the same 98 unseen messages: no real message of 53 got the reaction, and 36 of 45 closings were caught. None of the 147 training rows that need a reply gets the reaction. A message took 1.9 ms on average, 3.3 ms at the 95th percentile and 3.6 ms at the slowest. The unseen messages were not changed and none was added to the training rows.
+
 **What it costs in the flow.** The same requests were sent to the app before and after this change, on the same machine and data.
 
 | Request | Before | After |
