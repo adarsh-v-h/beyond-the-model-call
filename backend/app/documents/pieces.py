@@ -17,6 +17,8 @@ HEADING_BAD_ENDINGS = (*SENTENCE_ENDINGS, ":", ",", ";")
 BULLETS = ("•", "●", "▪", "◦", "-", "–", "*")
 MIN_LEADING_WORDS = 20
 
+type Section = tuple[str | None, list[str]]
+
 
 @dataclass
 class PieceDraft:
@@ -60,8 +62,8 @@ def _is_heading(lines: list[str], i: int) -> bool:
     )
 
 
-def _sections(text: str) -> list[tuple[str | None, list[str]]]:
-    sections: list[tuple[str | None, list[str]]] = [(None, [])]
+def find_sections(text: str) -> list[Section]:
+    sections: list[Section] = [(None, [])]
     for lines in _paragraphs(text):
         start = 0
         for i, line in enumerate(lines):
@@ -75,12 +77,11 @@ def _sections(text: str) -> list[tuple[str | None, list[str]]]:
     return sections
 
 
-def _join_short_leading(
-    sections: list[tuple[str | None, list[str]]],
-) -> list[tuple[str | None, list[str]]]:
+def _join_short_leading(sections: list[Section]) -> list[Section]:
+    if len(sections) < 2 or sections[0][0] is not None:
+        return sections
     leading = sections[0][1]
-    words = sum(len(paragraph.split()) for paragraph in leading)
-    if len(sections) == 1 or words >= MIN_LEADING_WORDS:
+    if sum(len(paragraph.split()) for paragraph in leading) >= MIN_LEADING_WORDS:
         return sections
     heading, paragraphs = sections[1]
     return [(heading, leading + paragraphs), *sections[2:]]
@@ -110,13 +111,49 @@ def _cut(paragraph: str, max_words: int) -> list[str]:
     return _pack(sentences, max_words, " ")
 
 
-def split_text(title: str, text: str, max_words: int = MAX_PIECE_WORDS) -> list[str]:
+def split_sections(
+    title: str, sections: list[Section], max_words: int = MAX_PIECE_WORDS
+) -> list[str]:
     pieces = []
-    for heading, paragraphs in _join_short_leading(_sections(text)):
+    for heading, paragraphs in _join_short_leading(sections):
         top = f"{title}\n{heading}" if heading else title
         units = [unit for paragraph in paragraphs for unit in _cut(paragraph, max_words)]
         pieces += [f"{top}\n\n{body}" for body in _pack(units, max_words, "\n\n")]
     return pieces
+
+
+def split_text(title: str, text: str, max_words: int = MAX_PIECE_WORDS) -> list[str]:
+    return split_sections(title, find_sections(text), max_words)
+
+
+def _column_name(header: list[list[str]], col: int) -> str:
+    cells = [row[col].strip() for row in header]
+    return ", ".join(dict.fromkeys(cell for cell in cells if cell))
+
+
+def row_sentences(rows: list[list[str]], header_rows: int) -> list[str]:
+    header, data = rows[:header_rows], rows[header_rows:]
+    if not data:
+        header, data = [], rows
+    sentences = []
+    for row in data:
+        parts = []
+        for col, cell in enumerate(row):
+            if value := cell.strip():
+                name = _column_name(header, col)
+                parts.append(f"{name}: {value}" if name else value)
+        if parts:
+            sentences.append("; ".join(parts).rstrip(".") + ".")
+    return sentences
+
+
+def label_pieces(
+    texts: list[str], page_no: int, scheme: str, semester: str, spellings: dict[str, list[str]]
+) -> list[PieceDraft]:
+    return [
+        PieceDraft(text, page_no, scheme, semester, suggest_branch(text, spellings), None)
+        for text in texts
+    ]
 
 
 def _items(cell: str) -> list[str]:

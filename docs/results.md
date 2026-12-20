@@ -72,6 +72,51 @@ Run on the full demo set: twelve circulars and six pages of a real timetable.
 
 The prompt was chosen with the help of 37 of the 38 questions in `topics.csv`, so that score proves little. The 40 in `topics-unseen.csv` were written and committed afterwards, before they were asked once. The one miss: "Which chapters are important for the DBMS paper?" was taken for a question that is not about exams. So this one was not recorded as a missing document. We did not change the prompt after seeing it.
 
+## Scans and photos
+
+A scan or a photo is made straight and then read by PaddleOCR-VL-1.8, a small vision model that runs on the laptop. We chose it by reading the same 27 pages with five readers:
+- 11 come from a real timetable: five different pages, two of them also in a tilted, a photographed and a curved version.
+- 16 come from four pages we made, with lists, tables, merged cells, a chart and a map, each in the same four versions.
+
+A script made the tilted, photographed and curved versions, so these are simulated photos, not photos from a phone.
+
+| Read correctly, after straightening | RapidOCR | PaddleOCR-VL-1.8 |
+|---|---|---|
+| Timetable cells | 112 of 230 | 224 of 224 |
+| Cells of other tables | 0 of 248 | 248 of 248 |
+| List items, each as its own item | 17 of 48 | 48 of 48 |
+| Chart values | 0 of 16 | 16 of 16 |
+| Subject codes with their date, three list pages | 77 of 77 | 76 of 77 |
+| Time for a page, median | 1.7 s | 4.8 s |
+| Memory | not measured | 2.9 GB |
+
+The two totals for timetable cells differ (230 and 224) although both readers read the same 11 pages. The pages and the count sheets of that comparison were not kept, so the difference cannot be explained or repeated.
+
+**Counted again on 20 Dec, both readers on the same pages.** We read the five table pages of the real timetable (pages 2 to 6, scanned straight, no tilted or photographed versions) with both readers and checked every exam entry against the page by eye. An entry is one subject code, or one group of codes in a grid cell, and it counts as right when the code, its date and its time are all right.
+
+| Page | Entries | RapidOCR | PaddleOCR-VL-1.8 |
+|---|---|---|---|
+| 2, list, no merged dates | 35 | 35 | 35 |
+| 3, grid | 29 | 29 | 29 |
+| 4, list with merged cells | 41 | 25 | 41 |
+| 5, list with merged cells | 25 | 17 | 24 |
+| 6, grid | 27 | 27 | 27 |
+| All | 157 | 133 | 156 |
+| Time for a page | | 1.2 to 1.8 s | 7.2 to 7.8 s |
+
+On a straight grid page both readers get every entry right. RapidOCR leaves the `--` cells empty and loses the "Date, Day" heading, which changes no entry. It fails where one date or one serial number spans several rows: the date lands in one row only, or is split into "12-02-2027" in one row and "Friday" in the next, so 24 of the 66 entries on those two pages have no date. It also read one serial number wrong and joined the heading row of page 5 into one cell. PaddleOCR-VL repeats a merged cell in every row it spans. Its one miss is the code BKBKK107/207, read as KBKKK107/207. It also wrote "Subject Title" where the page prints "Subject Tittle".
+
+What it gets wrong:
+- It read one subject code wrong, BKBKK107.
+- It reads the printed 1 in front of some codes as the letter I, and joins words that stand on separate lines of one cell. Two small rules put the codes on our test pages right; without them, 41 of the 77 were right. On timetable pages of other courses, such as MBA, some codes still run together. The project covers only B.E.
+- On one page it took a map for a chart and made up three values.
+- It lost one sentence on one photo.
+- It turns signatures into short words or formulas, and it cannot read a Kannada letterhead.
+
+So a person still checks every piece next to the page before a student can see it.
+
+All 14 pages of the timetable, uploaded through the app, took 122 seconds, because its pages are dense. Scans are read one at a time, so a second upload waits. Other requests did not slow down: listing the documents took 2 ms at the median and 9 ms at the slowest while the long scan ran.
+
 ## What these numbers do not show
 
 - The set is small, and we wrote both the circulars and the questions.
