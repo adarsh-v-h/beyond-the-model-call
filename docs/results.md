@@ -90,6 +90,22 @@ A script made the tilted, photographed and curved versions, so these are simulat
 | Time for a page, median | 1.7 s | 4.8 s |
 | Memory | not measured | 2.9 GB |
 
+The two totals for timetable cells differ (230 and 224) although both readers read the same 11 pages. The pages and the count sheets of that comparison were not kept, so the difference cannot be explained or repeated.
+
+**Counted again on 20 Dec, both readers on the same pages.** We read the five table pages of the real timetable (pages 2 to 6, scanned straight, no tilted or photographed versions) with both readers and checked every exam entry against the page by eye. An entry is one subject code, or one group of codes in a grid cell, and it counts as right when the code, its date and its time are all right.
+
+| Page | Entries | RapidOCR | PaddleOCR-VL-1.8 |
+|---|---|---|---|
+| 2, list, no merged dates | 35 | 35 | 35 |
+| 3, grid | 29 | 29 | 29 |
+| 4, list with merged cells | 41 | 25 | 41 |
+| 5, list with merged cells | 25 | 17 | 24 |
+| 6, grid | 27 | 27 | 27 |
+| All | 157 | 133 | 156 |
+| Time for a page | | 1.2 to 1.8 s | 7.2 to 7.8 s |
+
+On a straight grid page both readers get every entry right. RapidOCR leaves the `--` cells empty and loses the "Date, Day" heading, which changes no entry. It fails where one date or one serial number spans several rows: the date lands in one row only, or is split into "12-02-2027" in one row and "Friday" in the next, so 24 of the 66 entries on those two pages have no date. It also read one serial number wrong and joined the heading row of page 5 into one cell. PaddleOCR-VL repeats a merged cell in every row it spans. Its one miss is the code BKBKK107/207, read as KBKKK107/207. It also wrote "Subject Title" where the page prints "Subject Tittle".
+
 What it gets wrong:
 - It read one subject code wrong, BKBKK107.
 - It reads the printed 1 in front of some codes as the letter I, and joins words that stand on separate lines of one cell. Two small rules put the codes on our test pages right; without them, 41 of the 77 were right. On timetable pages of other courses, such as MBA, some codes still run together. The project covers only B.E.

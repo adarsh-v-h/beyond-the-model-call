@@ -40,7 +40,7 @@ flowchart TD
 
 **A class asks at the same moment.** Identical new questions share one model call. Our first version passed its tests with two students. With 50 it failed: the waiting students held all the server's threads, the running call could not finish, and 11 of them got an error after 60 seconds. Each question now has its own thread, and a test with 60 students keeps it that way.
 
-**Real documents are messy.** Timetables are tables, and some circulars are scans. PDFs with text are read directly. Scans and photos are made straight and read on the laptop by PaddleOCR-VL-1.8, a small open model that keeps tables, lists and charts in their form, so each subject code stays under its semester. On 27 test pages it got 548 of the 549 table cells and subject codes we checked right. [docs/results.md](docs/results.md) lists its mistakes. A person checks every piece next to the page before any student can see it.
+**Real documents are messy.** Timetables are tables, and some circulars are scans. PDFs with text are read directly. Scans and photos are made straight and read on the laptop by PaddleOCR-VL-1.8, a small open model that keeps tables, lists and charts in their form, so each subject code stays under its semester. On 27 test pages it got 548 of the 549 table cells and subject codes we checked right. On the five table pages of the real timetable, scanned straight, it gave 156 of 157 subject codes with the right date and time; RapidOCR gave 133, because it loses the date in merged cells. [docs/results.md](docs/results.md) lists its mistakes. A person checks every piece next to the page before any student can see it.
 
 ## Results
 
@@ -133,7 +133,11 @@ cd backend && .venv/bin/python -m app.run
 cd frontend && npm run dev
 ```
 
-The first start downloads the embedding model (about 70 MB) and creates the tables. PaddleOCR-VL needs a Mac with an Apple chip; the first scan you upload downloads it (about 1.9 GB). Other machines read scans with RapidOCR, which loses tables on tilted pages.
+The first start downloads the embedding model (about 70 MB) and creates the tables. Scans are read by PaddleOCR-VL on a Mac with an Apple chip and by RapidOCR on every other machine. RapidOCR loses tables on tilted pages and the dates in merged cells. The first scan you upload downloads PaddleOCR-VL (about 1.9 GB); without a network that upload fails. To download it before, for example before a demo:
+
+```
+cd backend && .venv/bin/hf download PaddlePaddle/PP-DocLayoutV3_safetensors --revision e4f489dc536556fc1be02b973ba06756e0d4a2ac --cache-dir ../data/models && .venv/bin/hf download mlx-community/PaddleOCR-VL-1.8-bf16 --revision 219fa00947a7e8b1af42acf87fe7ad0ab0c29198 --cache-dir ../data/models
+```
 
 **5. Load the twelve sample circulars** in a third terminal.
 
