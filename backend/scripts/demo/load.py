@@ -27,6 +27,7 @@ class Item:
     issued_on: date
     audience: Audience
     replaces: str | None
+    is_sample: bool
 
 
 def _json(response) -> dict | list:
@@ -81,6 +82,7 @@ def _upload(client, item: Item) -> int:
         "issued_on": item.issued_on.isoformat(),
         "scheme": audience.scheme,
         "semester": audience.semester,
+        "is_sample": str(item.is_sample).lower(),
     }
     files = {"file": (item.name, item.make_pdf(), "application/pdf")}
     return _json(client.post("/api/admin/documents", data=form, files=files))["id"]
@@ -107,6 +109,7 @@ def _items(documents: list[DemoDocument], timetable: Path | None) -> list[Item]:
                 TIMETABLE_ISSUED_ON,
                 everyone,
                 None,
+                False,
             )
         )
     for document in documents:
@@ -119,6 +122,7 @@ def _items(documents: list[DemoDocument], timetable: Path | None) -> list[Item]:
                 document.issued_on,
                 audience,
                 document.replaces,
+                True,
             )
         )
     return items

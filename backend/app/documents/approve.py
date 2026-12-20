@@ -1,9 +1,10 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from psycopg import Connection
 
 from app.adapters.ports import Embedder
+from app.asking.retrieve import audience_params, fits
 from app.audience import Audience, narrower
 from app.config import Config
 from app.documents.errors import DocumentError, Problem
@@ -22,6 +23,7 @@ class Action:
 class ApproveResult:
     invalidated: frozenset[int]
     blocked: frozenset[int]
+    answered: tuple[tuple[int, str], ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True)
@@ -162,6 +164,43 @@ def _check_saved_questions(
     )
 
 
+def _delete_answered(
+    conn: Connection, embedder: Embedder, config: Config, piece_ids: list[int]
+) -> tuple[tuple[int, str], ...]:
+    if not piece_ids:
+        return ()
+    questions = conn.execute(
+        "select id, cleaned_text, scheme, semester, branch, embedding, embedding_model "
+        "from unanswered order by id"
+    ).fetchall()
+    answered = []
+    for question_id, cleaned, *audience, vector, model in questions:
+        if vector is None or model != embedder.model_name:
+            vector = embedder.embed_query(cleaned)
+            conn.execute(
+                "update unanswered set embedding = %s, embedding_model = %s where id = %s",
+                (vector, embedder.model_name, question_id),
+            )
+        found = conn.execute(
+            "select 1 from chunks c where c.id = any(%(pieces)s) "
+            f"and c.embedding_model = %(model)s and {fits('c')} "
+            "and 1 - (c.embedding <=> %(vector)s) >= %(min)s limit 1",
+            {
+                **audience_params(Audience(*audience)),
+                "pieces": piece_ids,
+                "model": embedder.model_name,
+                "vector": vector,
+                "min": config.answered_min,
+            },
+        ).fetchone()
+        if found is not None:
+            answered.append(question_id)
+    rows = conn.execute(
+        "delete from unanswered where id = any(%s) returning id, question_text", (answered,)
+    ).fetchall()
+    return tuple(sorted((row[0], row[1]) for row in rows))
+
+
 def approve(
     conn: Connection,
     embedder: Embedder,
@@ -193,8 +232,9 @@ def approve(
             approved.append(piece)
         for piece in approved:
             _check_saved_questions(conn, config, piece, invalidated, blocked)
+        answered = _delete_answered(conn, embedder, config, [piece.id for piece in approved])
         conn.execute("update documents set status = 'approved' where id = %s", (document_id,))
-    return ApproveResult(frozenset(invalidated), frozenset(blocked))
+    return ApproveResult(frozenset(invalidated), frozenset(blocked), answered)
 
 
 def _move_document(conn: Connection, document_id: int, old: str, new: str) -> list[int]:

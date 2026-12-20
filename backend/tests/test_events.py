@@ -71,6 +71,7 @@ def test_approve_withdraw_and_restore_are_logged_with_the_answers_they_clear(set
                 doc,
                 {
                     "actions": {"add": 1},
+                    "answered": [],
                     "cleared": approved["invalidated"],
                     "blocked": approved["blocked"],
                 },
@@ -103,6 +104,30 @@ def test_the_actions_of_an_approval_are_counted(client, pool):
     assert client.post(f"/api/admin/documents/{doc}/approve", json=body).status_code == 200
     ((*_, data),) = log(pool, "document.approve", doc)
     assert data["actions"] == {"add": 2, "skip": 1}
+
+
+def test_an_approval_logs_the_open_questions_it_answers(client, pool):
+    doc, piece = seed(pool, "quokka revaluation fee notice", SEM5, status="pending")
+    with pool.connection() as c:
+        ids = [
+            c.execute(
+                "insert into unanswered (question_text, cleaned_text, scheme, semester, branch) "
+                "values (%s, %s, '2022', '5', %s) returning id",
+                (f"{text.capitalize()}?", text, branch),
+            ).fetchone()[0]
+            for branch in ("CS", "EC", "ME", "CV")
+            for text in ("quokka revaluation fee notice", "bilby canteen opening hours")
+        ]
+    body = approve_body(piece)
+    assert client.post(f"/api/admin/documents/{doc}/approve", json=body).status_code == 200
+    ((*_, data),) = log(pool, "document.approve", doc)
+    assert data["answered"] == [
+        {"id": question, "question": "Quokka revaluation fee notice?"}
+        for question in sorted(ids[::2])
+    ]
+    with pool.connection() as c:
+        left = [row[0] for row in c.execute("select id from unanswered where id = any(%s)", (ids,))]
+    assert sorted(left) == sorted(ids[1::2])
 
 
 @pytest.mark.parametrize("action", ["approve", "withdraw", "restore"])

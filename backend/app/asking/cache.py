@@ -64,13 +64,15 @@ def load(conn: Connection, cleaned: str) -> list[CachedAnswer]:
     ).fetchall()
     ids = [row[0] for row in rows]
     sources: dict[int, list[dict]] = {answer_id: [] for answer_id in ids}
-    for answer_id, title, issued_on, page_no in conn.execute(
-        "select s.answer_id, d.title, d.issued_on, c.page_no from answer_sources s "
+    for answer_id, title, issued_on, page_no, sample in conn.execute(
+        "select s.answer_id, d.title, d.issued_on, c.page_no, d.is_sample from answer_sources s "
         "join chunks c on c.id = s.chunk_id join documents d on d.id = c.document_id "
         "where s.answer_id = any(%s) order by s.chunk_id",
         (ids,),
     ):
-        sources[answer_id].append({"title": title, "issued_on": issued_on, "page_no": page_no})
+        sources[answer_id].append(
+            {"title": title, "issued_on": issued_on, "page_no": page_no, "sample": sample}
+        )
     blocks: dict[int, list[Audience]] = {answer_id: [] for answer_id in ids}
     for answer_id, *audience in conn.execute(
         "select b.answer_id, c.scheme, c.semester, c.branch from answer_blocks b "

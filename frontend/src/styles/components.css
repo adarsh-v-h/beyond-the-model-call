@@ -270,6 +270,10 @@
     block-size: 1em;
   }
 
+  input[type="checkbox"] {
+    accent-color: var(--ink);
+  }
+
   .input,
   .select {
     inline-size: 100%;

@@ -54,15 +54,17 @@ def ingest(
     uploaded_by: str,
     scheme: str,
     semester: str,
+    is_sample: bool = False,
 ) -> int:
     pages = [_straighten_scan(page) for page in parts.pdf_reader.pages(data)]
     spellings = dict(conn.execute("select code, spellings from branches").fetchall())
     subjects = load_subjects()
     with conn.transaction():
         document_id = conn.execute(
-            "insert into documents (title, file_path, uploaded_by, issued_on, status, page_count) "
-            "values (%s, '', %s, %s, 'pending', %s) returning id",
-            (title, uploaded_by, issued_on, len(pages)),
+            "insert into documents "
+            "(title, file_path, uploaded_by, issued_on, status, page_count, is_sample) "
+            "values (%s, '', %s, %s, 'pending', %s, %s) returning id",
+            (title, uploaded_by, issued_on, len(pages), is_sample),
         ).fetchone()[0]
         key = f"documents/{document_id}/original{PurePath(filename).suffix}"
         conn.execute("update documents set file_path = %s where id = %s", (key, document_id))

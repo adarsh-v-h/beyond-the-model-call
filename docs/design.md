@@ -18,7 +18,7 @@ It is a prototype for a college project, with clean, swappable parts.
 | Students | B.E. only. Schemes 2021, 2022, 2025. Branches CS, IS, EC, EE, ME, CV |
 | Look | Light and warm, black text, one red accent, dot font for a few headings. No dark mode, no gradients |
 | Admin page | No login. The backend listens on this laptop only |
-| Demo documents | Pages 1 to 6 of the VTU timetable, plus made-up ones close to real life, marked "Sample" in the file and in answers, with no official letterhead |
+| Demo documents | Pages 1 to 6 of the VTU timetable, plus made-up ones close to real life, with a "Sample" line in each file and no official letterhead. They are uploaded as samples, so an answer built on them says "Sample" on its source line |
 | Nemotron calls | As few as possible: one for a new question, none for a repeat |
 | Student profile | Scheme, semester and branch, from dropdowns. No USN |
 | Embedding model | `bge-small-en-v1.5`, runs locally |
@@ -60,7 +60,7 @@ It is a prototype for a college project, with clean, swappable parts.
 
 | Kind | When | The student sees | Recorded in `unanswered` |
 |---|---|---|---|
-| Missing document (`not_found`) | The question is about exams, but no approved document answers it | "I could not find this in the exam documents. Ask the exam section." | Yes, with a topic. The list tells the college which document to upload |
+| Missing document (`not_found`) | The question is about exams, but no approved document answers it | "Sorry, I am not sure about this. Please ask the exam section." | Yes, with a topic. The list tells the college which document to upload |
 | Not about exams (`off_topic`) | Cricket, the weather | "This assistant only answers questions about college exams." | No |
 
 A question names exams when its cleaned text holds one of the `exam_words` in `config.yaml` as a whole word or phrase.
@@ -98,8 +98,19 @@ Tests use a fake answer model. Real calls are made only for the final check, wit
 3. Suggest labels (section 6).
 4. The reviewer sees the page beside the text, corrects the labels and picks Replace, Update (merge) or Add. Nothing is live before approval.
 5. Update the cache (section 9).
+6. Delete the open `unanswered` questions that the document now answers (below).
 
 Labels belong to each piece, not to the file. One timetable PDF can hold CS, EC and ME.
+
+### Sample documents
+
+The upload form has a "Sample document" box. It sets `documents.is_sample` once, at upload. An answer built on a piece of a sample document says "Sample" after the title on its source line, also when it comes from the saved answers. The made-up demo circulars are samples; the real timetable is not. The mark exists so nobody mistakes a made-up circular for a real notice.
+
+### Questions that a document answers
+
+On approval, each open `unanswered` question is compared, using the vector stored when the student asked (only a question without one is embedded), with the pieces this approval made live and that the question's student may see. When the best score is at least `answered_min`, the question is deleted in the same transaction. Skipped pieces and pieces of other documents never count. The `document.approve` event keeps the id and text of each deleted question. Withdrawing the document leaves the list alone, and a question that misses again after a withdraw comes back as a new row.
+
+The cut-off `answered_min` is 0.72. It was measured on the 80 exam questions in `eval/`: at 0.72 it deletes 28 of the 30 questions a document answers and wrongly deletes 1 of the 50 that no document answers; at 0.65 it wrongly deletes 30 of the 50. The same questions were used to choose it, so the numbers are not an independent test. It was a one-off measurement made with a script that is not in the repository, so it cannot be repeated from `eval/` as it stands; measure again before the cut-off is changed.
 
 ## 6. Who decides the labels
 
@@ -210,7 +221,7 @@ An unneeded block costs one extra Nemotron call. A missed block is the real risk
 
 | Table | Holds | Columns |
 |---|---|---|
-| `documents` | Uploaded files | id, title, file_path, uploaded_by, uploaded_at, issued_on, status |
+| `documents` | Uploaded files | id, title, file_path, uploaded_by, uploaded_at, issued_on, status, is_sample (set at upload; answers show "Sample") |
 | `chunks` | Pieces of a file | id, document_id, scheme, semester, branch, category, text, page_no, embedding, embedding_model, valid_until, status (pending / approved / replaced / withdrawn) |
 | `answers` | One row per answer | id, scheme, semester, branch, category, answer_text, is_valid, expires_at, hit_count, is_manual, created_at |
 | `question_variants` | Ways to ask | id, answer_id, scheme, semester, branch, question_text, cleaned_text, embedding, embedding_model, status (original / reviewed) |
@@ -257,7 +268,7 @@ Links: [bge-small](https://huggingface.co/BAAI/bge-small-en-v1.5), [NVIDIA key a
 
 ## 14. Test set and thresholds
 
-All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar_question_min` and `match_min` are set by hand, and `eval/audience.csv` is read by hand to judge them. `dedupe_max` and the router values are not built.
+All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar_question_min` and `match_min` are set by hand, and `eval/audience.csv` is read by hand to judge them. `answered_min` was chosen on the 80 exam questions in `eval/` (section 5). `dedupe_max` and the router values are not built.
 
 | File | Holds | Sets |
 |---|---|---|

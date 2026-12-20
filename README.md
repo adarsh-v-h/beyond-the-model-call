@@ -1,3 +1,5 @@
+<img src="docs/images/mark.svg" alt="" width="72">
+
 # Beyond the model call
 
 An exam assistant that answers only from documents a person has approved. It names the page each answer came from. When the documents do not hold the answer, it says so and records the question, so the college can see which document is missing.
@@ -42,6 +44,10 @@ flowchart TD
 
 **Real documents are messy.** Timetables are tables, and some circulars are scans. PDFs with text are read directly. Scans and photos are made straight and read on the laptop by PaddleOCR-VL-1.8, a small open model that keeps tables, lists and charts in their form, so each subject code stays under its semester. On 27 test pages it got 548 of the 549 table cells and subject codes we checked right. On the five table pages of the real timetable, scanned straight, it gave 156 of 157 subject codes with the right date and time; RapidOCR gave 133, because it loses the date in merged cells. [docs/results.md](docs/results.md) lists its mistakes. A person checks every piece next to the page before any student can see it.
 
+![The admin review page: the uploaded page on the left, one piece of its text on the right with its scheme, semester, branch and topic, and the existing piece it is 98% similar to](docs/images/admin-review.png)
+
+*The review page. The admin reads each piece next to its page, sets who it is for, and chooses to add it, replace an older piece or skip it. Nothing reaches a student before "Approve".*
+
 ## Results
 
 Measured on one laptop (Apple M5, 16 GB) with the real model. How each number was taken, and what went wrong, is in [docs/results.md](docs/results.md).
@@ -72,6 +78,20 @@ Measured on one laptop (Apple M5, 16 GB) with the real model. How each number wa
 - Clearing works on links to pieces, so it clears more than it must: 12 answers that were still right were cleared as well.
 - The format guarantees that an answer names a piece it was given. It does not prove that the piece says it. That is what the accuracy tests are for.
 - A new wording always costs a model call.
+
+## Built with
+
+| Part | Tool |
+|---|---|
+| Server | Python 3.13, FastAPI, psycopg 3, plain SQL |
+| Database and search | PostgreSQL with pgvector |
+| Embeddings | bge-small-en-v1.5, run on the laptop with FastEmbed |
+| Answers | Nemotron 3 Ultra on the NVIDIA API, with Nemotron 3.5 Super VL as the backup |
+| Scans | PaddleOCR-VL-1.8 on Apple chips, RapidOCR elsewhere |
+| Pages | React, Vite, TypeScript, plain CSS |
+| Tests | pytest, Vitest, Playwright |
+
+Why each one was chosen, and what we tried first, is in [docs/stack-research.md](docs/stack-research.md).
 
 ## What gets recorded
 

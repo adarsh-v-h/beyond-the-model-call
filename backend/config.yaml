@@ -3,6 +3,7 @@ semesters: [1, 2, 3, 4, 5, 6, 7, 8]
 similar_question_min: 0.75
 match_min: 0.75
 retrieve_min: 0.55
+answered_min: 0.72
 cache_size: 5000
 report_limit: 3
 top_k: 10

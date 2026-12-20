@@ -72,6 +72,7 @@ export function uploadDocument(form: {
   issued_on: string;
   scheme: string;
   semester: string;
+  is_sample?: boolean;
 }): Promise<{ id: number; pieces: number }> {
   const body = new FormData();
   body.append("file", form.file);
@@ -79,6 +80,7 @@ export function uploadDocument(form: {
   body.append("issued_on", form.issued_on);
   body.append("scheme", form.scheme);
   body.append("semester", form.semester);
+  body.append("is_sample", String(form.is_sample ?? false));
   return request("/api/admin/documents", { method: "POST", body });
 }
 

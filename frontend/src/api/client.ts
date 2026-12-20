@@ -7,7 +7,12 @@ export type Options = {
   branches: Branch[];
   categories: string[];
 };
-export type Source = { title: string; issued_on: string | null; page_no: number | null };
+export type Source = {
+  title: string;
+  issued_on: string | null;
+  page_no: number | null;
+  sample?: boolean;
+};
 export type AskEvent =
   | { type: "token"; text: string }
   | { type: "done"; answer_id: number | null; answer: string; sources: Source[]; path: string }

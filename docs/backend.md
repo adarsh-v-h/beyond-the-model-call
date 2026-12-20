@@ -3,7 +3,7 @@
 All code is in `backend/app/`. It is sync Python.
 
 - `settings.py`: every value from `.env`, all required.
-- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` and `match_min` (both 0.75) and `retrieve_min` (0.55), and the asking limits: `top_k` (10 pieces per search), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). `exam_words` is the list of words and phrases that mark a question as one about exams. `retrieve_min` 0.55 was confirmed with `eval/retrieval.csv` (see `docs/demo.md`). `similar_question_min` and `match_min` are set by hand. No field has a default in the code: `config.yaml` is the one source, and a missing value stops the start-up. `INDIA` (UTC+5:30) is defined here once, for the end of a valid-until day and for asking.
+- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` and `match_min` (both 0.75) `retrieve_min` (0.55) and `answered_min` (0.72, when an approval deletes an open question that it answers), and the asking limits: `top_k` (10 pieces per search), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). `exam_words` is the list of words and phrases that mark a question as one about exams. `retrieve_min` 0.55 was confirmed with `eval/retrieval.csv` (see `docs/demo.md`). `similar_question_min` and `match_min` are set by hand. No field has a default in the code: `config.yaml` is the one source, and a missing value stops the start-up. `INDIA` (UTC+5:30) is defined here once, for the end of a valid-until day and for asking.
 - `db.py`: `open_pool` opens the connection pool and registers the vector type. `migrate` applies the numbered files in `backend/migrations/` once each and records them in `schema_migrations`. Table changes are new numbered files.
 - `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Parts` bundle, the `Page`, `Block`, `TextBox` and `ModelCall` shapes, `ModelError`, `UnsupportedFile` and `check_key` (the file key check used by both file stores). `parts.py` imports `Parts` from there, so `documents/` and `asking/` never import `parts.py`.
 - Another `EMBEDDING_MODEL` needs a new migration for the vector size, a new `EMBEDDING_DIM` in `adapters/ports.py`, and its own query prefix.
@@ -24,7 +24,7 @@ The code is in `backend/app/documents/`. An admin uploads a file with `POST /api
 2. In one database transaction, the document row is written as pending. The branches and the subject names are read once per document and passed down.
 3. A page with at least 30 characters of text is digital: its text is split into pieces.
 4. Any other page is a scan. `straighten` has already made its picture flat and level, right after step 1. The scan reader turns the straight picture into blocks, and `scan_pieces` turns the blocks into pieces.
-5. All pieces are embedded in one call and saved as pending chunks with their labels. Text and chart pieces get scheme and semester from the upload form, a branch from word matching and a category from the closest sample question. Timetable pieces get their labels from the table itself.
+5. All pieces are embedded in one call and saved as pending chunks with their labels. The document row keeps `is_sample` from the upload form's optional `is_sample` field (default false). Text and chart pieces get scheme and semester from the upload form, a branch from word matching and a category from the closest sample question. Timetable pieces get their labels from the table itself.
 
 6. Last, still inside the transaction, the original file and a PNG of each page go to the file store under `documents/<id>/`. The original file is kept as it came. The PNG of a scan is the straight picture. If reading, embedding or a row fails, no file is written. If a file cannot be written, the error passes through and the rows are rolled back.
 
@@ -156,9 +156,13 @@ The call returns the ids of the answers made invalid and the answers that got a 
 3. A CS student asks. The shared answer is skipped, the search runs, and a new answer is saved for CS.
 4. An EC student asks and still gets the shared answer at once.
 
+### Answered questions leave the list
+
+Inside the approve transaction, after the pieces are approved, `_delete_answered` takes each `unanswered` row, uses the vector the row already stores (made when the student asked), and asks pgvector for a piece of this approval, with the same embedding model, that fits the row's audience (the `FITS` rule) and scores `1 - (embedding <=> vector)` of at least `answered_min`. Matching rows are deleted in the same transaction. Only a row with no stored vector, or one from another embedding model, is embedded here with `embed_query`, and the new vector is saved on the row so the next approval embeds nothing for it. An approval that approves no piece embeds nothing. `ApproveResult.answered` holds the `(id, question_text)` pairs deleted, sorted by id; it has `compare=False`, the approve reply does not show it, and the `document.approve` event lists them as `answered`, each as `{"id", "question"}`. The cut-off `answered_min` is 0.72. It was measured on the 80 exam questions in `eval/`: at 0.72 it deletes 28 of the 30 questions a document answers and wrongly deletes 1 of the 50 that no document answers; at 0.65 it wrongly deletes 30 of the 50. The same questions were used to choose it, so the numbers are not an independent test.
+
 ### Withdrawing
 
-`POST /api/admin/documents/{id}/withdraw` takes back an approved document. The document and its approved pieces become withdrawn, every answer built from them becomes invalid, and their `chunk_overrides` rows are deleted, so the wider piece they hid reaches everyone again. Blocks stay, but a block counts only while its piece is approved. `withdraw` returns the answers made invalid and, as `blocked`, every answer that has a block for a piece it withdrew. The route makes memory forget both, so a shared answer reaches the narrower audience again at once.
+`POST /api/admin/documents/{id}/withdraw` takes back an approved document. The document and its approved pieces become withdrawn, every answer built from them becomes invalid, and their `chunk_overrides` rows are deleted, so the wider piece they hid reaches everyone again. The `unanswered` list is not touched. Blocks stay, but a block counts only while its piece is approved. `withdraw` returns the answers made invalid and, as `blocked`, every answer that has a block for a piece it withdrew. The route makes memory forget both, so a shared answer reaches the narrower audience again at once.
 
 Correcting or replacing has no undo. A piece that was replaced stays `replaced` when its replacement is withdrawn: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. In the example above, withdrawing C leaves B replaced, so CS students see A again.
 
@@ -209,7 +213,7 @@ The category router, `dedupe_max` and the token budget of the design are not bui
    - The cleaned question holds one of the `exam_words` as a whole word or phrase: the not-found message, and the question goes into `unanswered`.
    - Otherwise: the off-topic message. Nothing is recorded in `unanswered`.
 
-   `unanswered` counts by cleaned wording and audience, and keeps the first wording typed and the category suggested then.
+   `unanswered` counts by cleaned wording and audience, and keeps the first wording typed and the category suggested then. A question that misses again after a withdraw comes back as a new row.
 6. **One model call** (`prompt.py`). The pieces at `retrieve_min` or above go to Nemotron with today's India date and the student's profile. `&`, `<` and `>` in a piece are escaped, so its text cannot close its own tag. `parse_reply` checks the whole reply (see "The reply format") and gives one of four kinds:
    - `answer`: goes on to step 7.
    - `not_in_documents`: the not-found message and an `unanswered` row.
@@ -254,7 +258,7 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 | Event | Data |
 |---|---|
 | `token` | `{"text"}`: the whole answer, in one event, for a new answer as for a saved or shared one |
-| `done` | `{"answer_id", "answer", "sources", "path"}`; `answer_id` is null when nothing was saved; each source is `{"title", "issued_on", "page_no"}` with `issued_on` as `YYYY-MM-DD` or null; path `exact` or `new` |
+| `done` | `{"answer_id", "answer", "sources", "path"}`; `answer_id` is null when nothing was saved; each source is `{"title", "issued_on", "page_no"}` with `issued_on` as `YYYY-MM-DD` or null, plus `"sample": true` only when its document is a sample; path `exact` or `new` |
 | `fallback` | `{"kind", "message", "path"}`; kind is one of the screen kinds, `not_found`, `off_topic`, `no_documents` or `error`; path `clarify`, `fallback` or `error` |
 
 ### Calls (design section 4)
@@ -276,7 +280,7 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 ### Reports and the admin answer routes
 
 - `POST /api/answers/{id}/report` with `{"session_id"}` counts one report per session. At `report_limit` reports the answer becomes invalid and leaves memory.
-- `GET /api/admin/unanswered` lists the exam questions that no document answers, most asked first, each with its `category` (or null).
+- `GET /api/admin/unanswered` lists the exam questions that no document answers, each with its `category` (or null). The most asked come first, then the lowest id.
 - `DELETE /api/admin/unanswered/{id}` removes one of them: 204 with no body, or 404 `question not found`. If a student asks it again and there is still no answer, it comes back with a count of 1.
 - `GET /api/admin/answers` lists all answers, newest first; with `?reported=true` only reported ones, most reported first.
 - `PATCH /api/admin/answers/{id}` takes `answer_text` or `is_valid`; both together are a 422 and change nothing. New text makes the answer manual and valid. New text or `is_valid` true deletes its reports. The answer leaves memory.
@@ -288,7 +292,7 @@ Every admin action, every report and every model call writes one row in `events`
 | `event_name` | Actor | Target | `data` on success |
 |---|---|---|---|
 | `document.upload` | admin | document | `title`, `pieces` |
-| `document.approve` | admin | document | `actions` (how many of each action), `cleared` and `blocked` (answer ids) |
+| `document.approve` | admin | document | `actions` (how many of each action), `cleared` and `blocked` (answer ids), `answered` (the open questions this approval deleted, each as `{"id", "question"}`) |
 | `document.withdraw` | admin | document | `cleared`, `blocked` |
 | `document.restore` | admin | document | `pieces` |
 | `piece.edit` | admin | piece | `fields`, the names of the fields sent |

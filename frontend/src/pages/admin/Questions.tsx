@@ -126,7 +126,9 @@ export function Questions() {
                 <tbody>
                   {unanswered.map((item) => (
                     <tr key={item.id}>
-                      <td className="wrap">{item.question_text}</td>
+                      <td className="wrap">
+                        {item.question_text}
+                      </td>
                       <td>{item.category}</td>
                       <td>{valueInWords(item.scheme)}</td>
                       <td>{valueInWords(item.semester)}</td>

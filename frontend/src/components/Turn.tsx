@@ -21,7 +21,10 @@ export function failedAnswer(error: unknown): Answer {
 
 function sourceLine(sources: Source[]): string {
   const parts = sources.map(
-    (source) => source.title + (source.page_no === null ? "" : `, page ${source.page_no}`),
+    (source) =>
+      source.title +
+      (source.sample ? " (Sample)" : "") +
+      (source.page_no === null ? "" : `, page ${source.page_no}`),
   );
   return `Source: ${parts.join("; ")}`;
 }

@@ -297,7 +297,7 @@ def test_the_paths_in_code_are_the_paths_the_log_allows(pool):
     assert set(re.findall(r"'(\w+)'", rule)) == {path.value for path in Path}
 
 
-MISSING_MESSAGE = "I could not find this in the exam documents. Ask the exam section."
+MISSING_MESSAGE = "Sorry, I am not sure about this. Please ask the exam section."
 OTHER_MESSAGE = "This assistant only answers questions about college exams."
 
 

@@ -117,6 +117,7 @@ def upload(
     issued_on: Annotated[date, Form()],
     scheme: Annotated[str, Form()],
     semester: Annotated[str, Form()],
+    is_sample: Annotated[bool, Form()] = False,
 ) -> dict:
     config = request.app.state.config
     check_audience(request, scheme, semester, None, allow_all=True)
@@ -145,6 +146,7 @@ def upload(
                 "admin",
                 scheme,
                 semester,
+                is_sample,
             )
         except UnsupportedFile as error:
             raise HTTPException(415, "unsupported file") from error
@@ -219,7 +221,11 @@ def approve_document(request: Request, document_id: int, approval: Approval) -> 
     parts = request.app.state.parts
     with _logged_refusals(request, "document.approve", "document", document_id) as conn:
         result = approve(conn, parts.embedder, request.app.state.config, document_id, actions)
-        details = {"actions": Counter(item.action for item in actions), **_cleared(result)}
+        details = {
+            "actions": Counter(item.action for item in actions),
+            **_cleared(result),
+            "answered": [{"id": id_, "question": text} for id_, text in result.answered],
+        }
         event_log.write(conn, "document.approve", "admin", "document", document_id, details)
     request.app.state.cache.forget(result.invalidated | result.blocked)
     return _result(result)
@@ -248,8 +254,8 @@ def restore_document(request: Request, document_id: int) -> dict:
 def list_unanswered(request: Request) -> list[dict]:
     with request.app.state.pool.connection() as conn:
         rows = conn.execute(
-            "select id, question_text, scheme, semester, branch, category, asked_count "
-            "from unanswered order by asked_count desc, id"
+            "select u.id, u.question_text, u.scheme, u.semester, u.branch, u.category, "
+            "u.asked_count from unanswered u order by u.asked_count desc, u.id"
         ).fetchall()
     keys = ("id", "question_text", "scheme", "semester", "branch", "category", "asked_count")
     return [dict(zip(keys, row, strict=True)) for row in rows]
