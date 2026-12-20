@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
@@ -28,8 +28,10 @@ describe("a closing message", () => {
     openChat();
     await send("ok thanks bye");
     const reaction = await screen.findByRole("img", { name: "Thumbs up" });
-    expect(reaction.querySelector("svg")).not.toBeNull();
-    expect(reaction.textContent).toBe("");
+    expect(reaction.textContent).toBe("\u{1F44D}");
+    expect(reaction.querySelector("svg")).toBeNull();
+    const bubble = screen.getByText("ok thanks bye").closest(".msg-student") as HTMLElement;
+    expect(within(bubble).getByRole("img", { name: "Thumbs up" })).toBe(reaction);
     expect(document.querySelector(".msg-fallback")).toBeNull();
     expect(document.querySelector(".msg-answer")).toBeNull();
     expect(screen.queryByRole("button", { name: "Wrong answer?" })).toBeNull();
@@ -44,6 +46,24 @@ describe("a closing message", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /send/i })).toHaveProperty("disabled", false),
     );
+  });
+
+  it("puts the reaction on the closing message only", async () => {
+    mockFetch([
+      () => stream([block("fallback", { kind: "greeting", message: "Hello there.", path: "clarify" })]),
+      () => stream([block("fallback", { kind: "closing", message: "", path: "clarify" })]),
+    ]);
+    openChat();
+    await send("hi");
+    await screen.findByText("Hello there.");
+    await userEvent.type(screen.getByLabelText("Your question"), "got it bye");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByRole("img", { name: "Thumbs up" });
+    expect(screen.getAllByRole("img", { name: "Thumbs up" })).toHaveLength(1);
+    const first = screen.getByText("hi").closest(".msg-student") as HTMLElement;
+    const second = screen.getByText("got it bye").closest(".msg-student") as HTMLElement;
+    expect(within(first).queryByRole("img", { name: "Thumbs up" })).toBeNull();
+    expect(within(second).getByRole("img", { name: "Thumbs up" })).toBeTruthy();
   });
 
   it("does not turn any other fixed reply into a reaction", async () => {
