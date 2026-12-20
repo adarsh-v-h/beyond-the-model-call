@@ -72,3 +72,11 @@ class InMemoryFileStore:
 
     def load(self, key: str) -> bytes:
         return self.files[check_key(key)]
+
+
+class FakeClosingJudge:
+    def __init__(self, scores: dict[str, float]) -> None:
+        self._scores = scores
+
+    def score(self, text: str) -> float:
+        return self._scores.get(text, 0.0)

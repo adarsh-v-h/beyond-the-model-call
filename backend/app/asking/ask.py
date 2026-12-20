@@ -8,6 +8,7 @@ from psycopg_pool import ConnectionPool
 from app.adapters.ports import ModelCall, ModelError, Parts
 from app.asking.cache import AnswerCache, CachedAnswer, load, pick, usable
 from app.asking.clean import clean
+from app.asking.closing import only_closes
 from app.asking.events import Event, Outcome, Path, answered, fallback
 from app.asking.flight import SingleFlight
 from app.asking.prompt import build_prompt, parse_reply, reply_schema
@@ -32,6 +33,7 @@ OFF_TOPIC = fallback(
     "This assistant only answers questions about college exams.",
     Path.FALLBACK,
 )
+CLOSING = fallback("closing", "", Path.CLARIFY)
 BUSY = fallback("error", "The answer service is busy. Try again in a minute.", Path.ERROR)
 
 
@@ -81,6 +83,10 @@ class Asker:
 
     def _before_model(self, question: str, student: Audience, trace: Trace) -> Outcome | Asked:
         screened = screen(question, int(student.semester))
+        if screened is not None and screened.kind in ("empty", "too_long"):
+            return fallback(screened.kind, screened.message, Path.CLARIFY)
+        if only_closes(self._parts.closing_judge, question, self._config.closing_min):
+            return CLOSING
         if screened is not None:
             return fallback(screened.kind, screened.message, Path.CLARIFY)
         cleaned = clean(question)
