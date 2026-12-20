@@ -103,3 +103,11 @@ def test_regions_keep_the_order_they_came_in():
     upper = Region("text", (0, 100, 900, 200), 0.9)
     middle = Region("text", (0, 300, 900, 400), 0.7)
     assert keep_regions([lower, upper, middle]) == [lower, upper, middle]
+
+
+def test_an_image_never_hides_what_lies_inside_it():
+    image = Region("image", (0, 0, 1000, 1000), 0.95)
+    text = Region("text", (100, 100, 400, 200), 0.5)
+    table = Region("table", (100, 300, 900, 900), 0.6)
+    assert keep_regions([image, text, table]) == [image, text, table]
+    assert keep_regions([text, image]) == [text, image]

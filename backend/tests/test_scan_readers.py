@@ -6,9 +6,10 @@ import threading
 import cv2
 import numpy as np
 import pytest
+from PIL import Image
 
 from app.adapters.fakes import FakeScanReader
-from app.adapters.paddle_reader import PaddleOcrReader
+from app.adapters.paddle_reader import PaddleOcrReader, _crop
 from app.adapters.ports import Block, TextBox
 from app.adapters.scan_reader import RapidOcrReader, to_blocks
 from app.parts import build_parts
@@ -143,6 +144,28 @@ def test_a_fault_in_the_paddle_thread_reaches_the_caller(tmp_path, monkeypatch):
     monkeypatch.setattr(reader, "_read", broken)
     with pytest.raises(OSError, match="no model"):
         reader.read(np.zeros((2, 2, 3), dtype=np.uint8))
+
+
+class StubLayout:
+    def detect(self, page, conf, img_size):
+        return [
+            {"label": "text", "bbox": [500, 100, 900, 300], "score": 0.9, "reading_order": 2},
+            {"label": "doc_title", "bbox": [0, 0, 100, 1000], "score": 0.8, "reading_order": 1},
+        ]
+
+
+def test_paddle_regions_come_in_reading_order_with_their_place_on_the_page(tmp_path):
+    reader = PaddleOcrReader(tmp_path)
+    reader._layout = StubLayout()
+    image = np.zeros((200, 400, 3), dtype=np.uint8)
+    image[110, 50] = 255
+    page = Image.fromarray(image)
+    title, text = reader._find_regions(page)
+    assert (title.label, text.label) == ("doc_title", "text")
+    assert _crop(page, title).size == (400, 28)
+    part = _crop(page, text)
+    assert part.size == (96, 96)
+    assert part.getpixel((18, 18)) == (255, 255, 255)
 
 
 @pytest.mark.model
