@@ -710,5 +710,297 @@
   {
     "text": "ok so what is the dress code",
     "closing": false
+  },
+  {
+    "text": "tnx",
+    "closing": true
+  },
+  {
+    "text": "thank u da",
+    "closing": true
+  },
+  {
+    "text": "ok da",
+    "closing": true
+  },
+  {
+    "text": "thanks da",
+    "closing": true
+  },
+  {
+    "text": "nandri",
+    "closing": true
+  },
+  {
+    "text": "shukriya",
+    "closing": true
+  },
+  {
+    "text": "dhanyavad",
+    "closing": true
+  },
+  {
+    "text": "theek hai",
+    "closing": true
+  },
+  {
+    "text": "seri ok",
+    "closing": true
+  },
+  {
+    "text": "thanks anyway",
+    "closing": true
+  },
+  {
+    "text": "thanks again",
+    "closing": true
+  },
+  {
+    "text": "ok thanks da",
+    "closing": true
+  },
+  {
+    "text": "thx bro",
+    "closing": true
+  },
+  {
+    "text": "thanku",
+    "closing": true
+  },
+  {
+    "text": "thnk u",
+    "closing": true
+  },
+  {
+    "text": "ok tnx",
+    "closing": true
+  },
+  {
+    "text": "kk thanks",
+    "closing": true
+  },
+  {
+    "text": "okie",
+    "closing": true
+  },
+  {
+    "text": "okay da",
+    "closing": true
+  },
+  {
+    "text": "thanks yaar",
+    "closing": true
+  },
+  {
+    "text": "ok boss",
+    "closing": true
+  },
+  {
+    "text": "thanks boss",
+    "closing": true
+  },
+  {
+    "text": "fine da",
+    "closing": true
+  },
+  {
+    "text": "super da",
+    "closing": true
+  },
+  {
+    "text": "thanks why",
+    "closing": false
+  },
+  {
+    "text": "thanks tell me more",
+    "closing": false
+  },
+  {
+    "text": "ok tell me",
+    "closing": false
+  },
+  {
+    "text": "ok tell me more",
+    "closing": false
+  },
+  {
+    "text": "thanks how",
+    "closing": false
+  },
+  {
+    "text": "thanks when",
+    "closing": false
+  },
+  {
+    "text": "thanks but why",
+    "closing": false
+  },
+  {
+    "text": "ok and",
+    "closing": false
+  },
+  {
+    "text": "ok one more",
+    "closing": false
+  },
+  {
+    "text": "one more thing thanks",
+    "closing": false
+  },
+  {
+    "text": "thanks also",
+    "closing": false
+  },
+  {
+    "text": "thanks also tell me the fee",
+    "closing": false
+  },
+  {
+    "text": "bye when is the result",
+    "closing": false
+  },
+  {
+    "text": "ok what",
+    "closing": false
+  },
+  {
+    "text": "ok then tell me",
+    "closing": false
+  },
+  {
+    "text": "thanks explain",
+    "closing": false
+  },
+  {
+    "text": "ok explain",
+    "closing": false
+  },
+  {
+    "text": "thanks for nothing",
+    "closing": false
+  },
+  {
+    "text": "not helpful thanks",
+    "closing": false
+  },
+  {
+    "text": "thanks for the wrong answer",
+    "closing": false
+  },
+  {
+    "text": "ok not clear",
+    "closing": false
+  },
+  {
+    "text": "thanks i still dont get it",
+    "closing": false
+  },
+  {
+    "text": "ok so",
+    "closing": false
+  },
+  {
+    "text": "ok also",
+    "closing": false
+  },
+  {
+    "text": "ok repeat",
+    "closing": false
+  },
+  {
+    "text": "thanks repeat",
+    "closing": false
+  },
+  {
+    "text": "thanks one more doubt",
+    "closing": false
+  },
+  {
+    "text": "ok next",
+    "closing": false
+  },
+  {
+    "text": "ok wait",
+    "closing": false
+  },
+  {
+    "text": "thanks wait",
+    "closing": false
+  },
+  {
+    "text": "ok but",
+    "closing": false
+  },
+  {
+    "text": "thanks but",
+    "closing": false
+  },
+  {
+    "text": "hmm ok but",
+    "closing": false
+  },
+  {
+    "text": "thanks give me the link",
+    "closing": false
+  },
+  {
+    "text": "ok send the timetable",
+    "closing": false
+  },
+  {
+    "text": "thanks show me the timetable",
+    "closing": false
+  },
+  {
+    "text": "thanks i need the hall ticket",
+    "closing": false
+  },
+  {
+    "text": "ok i want the fee details",
+    "closing": false
+  },
+  {
+    "text": "thanks can you tell the date",
+    "closing": false
+  },
+  {
+    "text": "welcome",
+    "closing": false
+  },
+  {
+    "text": "sorry",
+    "closing": false
+  },
+  {
+    "text": "pardon",
+    "closing": false
+  },
+  {
+    "text": "thanks where",
+    "closing": false
+  },
+  {
+    "text": "ok which one",
+    "closing": false
+  },
+  {
+    "text": "thanks who do i ask",
+    "closing": false
+  },
+  {
+    "text": "ok then",
+    "closing": false
+  },
+  {
+    "text": "thanks then what",
+    "closing": false
+  },
+  {
+    "text": "ok now tell me the date",
+    "closing": false
+  },
+  {
+    "text": "thanks now the fee",
+    "closing": false
   }
 ]

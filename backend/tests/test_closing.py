@@ -197,6 +197,138 @@ def test_the_examples_are_loaded_cleaned():
     assert ("what is the revaluation fee", False) in loaded
 
 
+VETO = load_config().closing_veto_words
+SORRY = "Sorry, I am not sure about this. Please ask the exam section."
+NO_DOCUMENTS = "There are no documents for your semester yet. Ask the exam section."
+AFTER_NO_ANSWER = {
+    "kind": "closing_unanswered",
+    "message": "No problem. The exam section can help with that question.",
+    "path": "clarify",
+}
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["thanks\uff1f", "\u00bfthanks", "thanks\u061f", "thanks \u2753", "thanks\u037e", "ok \u2047"],
+)
+def test_every_kind_of_question_mark_stops_the_reaction(pool, settings, config, question):
+    assert kind_of(make_asker(pool, settings, config, Always()), question) != "closing"
+
+
+def test_the_words_that_stop_a_reaction_are_in_the_config():
+    assert {"why", "when", "what", "how", "where", "which", "who", "tell", "explain"} <= set(VETO)
+    assert {"but", "not", "wrong", "also", "give", "send", "show", "need", "want", "can"} <= set(
+        VETO
+    )
+    assert all(word == word.lower().strip() and " " not in word for word in VETO)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "thanks why",
+        "TELL more",
+        "ok when",
+        "thanks but",
+        "Wrong, thanks",
+        "ok also",
+        "thanks explain",
+        "ok send",
+        "need it",
+    ],
+)
+def test_a_request_word_stops_the_reaction(pool, settings, config, question):
+    assert kind_of(make_asker(pool, settings, config, Always()), question) != "closing"
+
+
+def test_a_request_word_counts_only_as_a_whole_word(pool, settings, config):
+    asker = make_asker(pool, settings, config, Always())
+    assert kind_of(asker, "somehow nothing whatever thanks") == "closing"
+
+
+def test_the_stop_words_come_from_the_config(pool, settings, config):
+    plain = config.model_copy(update={"closing_veto_words": ["brillig"]})
+    asker = make_asker(pool, settings, plain, Always())
+    assert kind_of(asker, "thanks why") == "closing"
+    assert kind_of(asker, "thanks brillig") != "closing"
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "\U0001f44d",
+        "\U0001f64f",
+        " \U0001f44d\U0001f44d ",
+        "\U0001f44d\U0001f3fd",
+        "\U0001f64f \U0001f44d",
+    ],
+)
+def test_a_closing_emoji_alone_gets_the_reaction_without_the_judge(
+    pool, settings, config, question
+):
+    asker = make_asker(pool, settings, config, FakeClosingJudge({}))
+    assert ask(asker, question) == [("fallback", CLOSING)]
+
+
+def test_other_signs_alone_are_still_an_empty_question(pool, settings, config):
+    asker = make_asker(pool, settings, config, Always())
+    assert kind_of(asker, "\u2753") == "empty"
+    assert kind_of(asker, "\U0001f389") == "empty"
+    assert kind_of(asker, "\U0001f44d\u2753") == "empty"
+
+
+def test_the_closing_emoji_are_in_the_config():
+    assert {"\U0001f44d", "\U0001f64f"} <= set(load_config().closing_emoji)
+
+
+def ask_after(asker, question, previous):
+    return [(event.kind, event.data) for event in asker.ask(question, CS5, previous)]
+
+
+@pytest.mark.parametrize(
+    "previous", ["Is this for the regular exam?", "Which one\uff1f  ", "Do you mean CS \u2753\n"]
+)
+def test_an_answer_to_the_assistants_question_is_not_a_closing(pool, settings, config, previous):
+    asker = make_asker(pool, settings, config, Always())
+    events = ask_after(asker, "ok", previous)
+    assert events[0][1]["kind"] != "closing"
+    events = ask_after(asker, "\U0001f44d", previous)
+    assert events[0][1]["kind"] != "closing"
+
+
+def test_a_closing_after_a_plain_reply_gets_the_reaction(pool, settings, config):
+    asker = make_asker(pool, settings, config, Always())
+    assert ask_after(asker, "ok thanks", "The late fee is Rs 750.") == [("fallback", CLOSING)]
+    assert ask_after(asker, "ok thanks", None) == [("fallback", CLOSING)]
+    assert ask_after(asker, "ok thanks", "") == [("fallback", CLOSING)]
+
+
+@pytest.mark.parametrize("previous", [SORRY, NO_DOCUMENTS, f"  {SORRY}\n"])
+def test_a_closing_after_no_answer_gets_a_short_text(pool, settings, config, previous):
+    asker = make_asker(pool, settings, config, Always())
+    question = "ok thanks anyway"
+    assert ask_after(asker, question, previous) == [("fallback", AFTER_NO_ANSWER)]
+    assert logged(pool, question)[-1] == ("clarify", "closing_unanswered", 0)
+    assert ask_after(asker, "why now", previous)[0][1]["kind"] != "closing_unanswered"
+
+
+def test_the_api_takes_the_previous_reply(client):
+    who = {"scheme": "2022", "semester": 5, "branch": "CS"}
+    plain = client.post("/api/ask", json={"question": "\U0001f44d", **who})
+    assert plain.status_code == 200
+    assert '"closing"' in plain.text
+    after = client.post(
+        "/api/ask",
+        json={"question": "\U0001f44d", "previous_reply": "Is it the 2022 scheme?", **who},
+    )
+    assert after.status_code == 200
+    assert '"closing"' not in after.text
+    empty = client.post("/api/ask", json={"question": "\U0001f44d", "previous_reply": None, **who})
+    assert '"closing"' in empty.text
+    long = client.post("/api/ask", json={"question": "hi", "previous_reply": "a" * 4001, **who})
+    assert long.status_code == 422
+
+
 def test_the_example_file_is_clean_and_apart_from_the_test_set():
     examples = json.loads((ROOT / "backend" / "closing_examples.json").read_text())
     held_out = json.loads((ROOT / "eval" / "closing-test.json").read_text())

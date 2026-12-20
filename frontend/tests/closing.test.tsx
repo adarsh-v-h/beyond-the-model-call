@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { AppRoutes } from "../src/App";
-import { block, mockFetch, stream } from "./helpers";
+import { askCalls, block, mockFetch, stream } from "./helpers";
 
 function openChat() {
   localStorage.setItem("exam.scheme", "2022");
@@ -74,5 +74,27 @@ describe("a closing message", () => {
     await send("hi");
     await screen.findByText("Hello there.");
     expect(screen.queryByRole("img", { name: "Thumbs up" })).toBeNull();
+  });
+
+  it("sends the last reply along with the next question", async () => {
+    const fetchMock = mockFetch([
+      () => stream([block("fallback", { kind: "greeting", message: "Hello there.", path: "clarify" })]),
+      () => stream([block("fallback", { kind: "closing", message: "", path: "clarify" })]),
+      () => stream([block("fallback", { kind: "greeting", message: "Hello again.", path: "clarify" })]),
+    ]);
+    openChat();
+    const body = (index: number) =>
+      JSON.parse(String((askCalls(fetchMock)[index]![1] as RequestInit).body));
+    await send("hi");
+    await screen.findByText("Hello there.");
+    expect("previous_reply" in body(0)).toBe(false);
+    await userEvent.type(screen.getByLabelText("Your question"), "ok thanks");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByRole("img", { name: "Thumbs up" });
+    expect(body(1).previous_reply).toBe("Hello there.");
+    await userEvent.type(screen.getByLabelText("Your question"), "hello");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByText("Hello again.");
+    expect("previous_reply" in body(2)).toBe(false);
   });
 });
