@@ -1,4 +1,4 @@
-import { AlertCircle, Check, FileText, Flag, Info, ThumbsUp } from "lucide-react";
+import { AlertCircle, Check, FileText, Flag, Info } from "lucide-react";
 import { useState } from "react";
 import { Waiting } from "./Waiting";
 import { audienceLine } from "./audience";
@@ -65,11 +65,7 @@ function Report({ answerId }: { answerId: number }) {
 
 function AnswerView({ answer }: { answer: Answer }) {
   if (answer.status === "reaction") {
-    return (
-      <div className="msg msg-reaction" role="img" aria-label="Thumbs up">
-        <ThumbsUp aria-hidden="true" />
-      </div>
-    );
+    return null;
   }
   if (answer.status === "fallback") {
     return (
@@ -115,6 +111,11 @@ export function Turn({ turn, previous }: { turn: TurnData; previous?: Profile })
       <div className="msg msg-student">
         <p>{turn.question}</p>
         {changed && <p className="msg-note">{audienceLine(turn.profile)}</p>}
+        {turn.answer.status === "reaction" && (
+          <span className="msg-reaction" role="img" aria-label="Thumbs up">
+            {"\u{1F44D}"}
+          </span>
+        )}
       </div>
       <AnswerView answer={turn.answer} />
     </>
