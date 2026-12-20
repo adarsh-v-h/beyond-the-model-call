@@ -99,6 +99,8 @@ def _area(box: tuple[float, float, float, float]) -> float:
 
 
 def _is_covered(region: Region, other: Region) -> bool:
+    if other.label == "image" and region.label != "image":
+        return False
     x0, y0, x1, y1 = region.box
     other_x0, other_y0, other_x1, other_y1 = other.box
     shared = _area((max(x0, other_x0), max(y0, other_y0), min(x1, other_x1), min(y1, other_y1)))
