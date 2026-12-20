@@ -72,6 +72,32 @@ Run on the full demo set: twelve circulars and six pages of a real timetable.
 
 The prompt was chosen with the help of 37 of the 38 questions in `topics.csv`, so that score proves little. The 40 in `topics-unseen.csv` were written and committed afterwards, before they were asked once. The one miss: "Which chapters are important for the DBMS paper?" was taken for a question that is not about exams. So this one was not recorded as a missing document. We did not change the prompt after seeing it.
 
+## Closing messages
+
+A message that only closes the chat ("thanks", "ok bye") gets a thumbs-up instead of a reply (design section 4). The owner's hard rule: a message that needs a reply must never get the thumbs-up. So the first column below counts the mistakes that matter.
+
+The test set is 100 unseen messages written by a separate writer: 46 closings and 54 real messages. Two were later removed because they repeated training rows, which leaves 98 in `eval/closing-test.json`. The table is on the 100. Memory is the extra memory the classifier needs on the laptop.
+
+| Classifier | Real messages given a thumbs-up (of 54) | Closings caught (of 46) | Average time | Worst time | Extra memory |
+|---|---|---|---|---|---|
+| Trained head on bge-small (chosen) | 0 | 38 | 2.7 ms | 3.6 ms | none |
+| Llama 3.2 3B, 4-bit (MLX, local) | 1: "thx bro and the hall ticket?" | 45 | 461 ms | 545 ms | 2.5 GB |
+| Nemotron 3.5 Super VL (remote) | 0 | 45 | 415 ms | 1,967 ms | remote |
+| Nemotron 3.5 Lightning (remote) | 0 | 43 | 450 ms | 1,249 ms | remote |
+| DeBERTa-v3-small, zero-shot | 1 | 17 | 13.6 ms | not recorded | 0.7 GB |
+| DeBERTa-v3-base, zero-shot | 3 | 31 | 26.5 ms | not recorded | 1.6 GB |
+| Qwen2.5 1.5B, 4-bit | 12 | 45 | 233 ms | not recorded | 1.4 GB |
+
+Nemotron 3.5 Lightning refused 7 of the 100 calls for the rate limit.
+
+The numbers after the build, on the 98, come from `cd backend && .venv/bin/python -m scripts.eval.closing` and are filled in by the lead.
+
+Limits:
+
+- 54 real messages with no mistake does not prove that mistakes never happen.
+- Both the training set and the test set were written by AI models, not taken from real students.
+- Each message is judged alone, without the earlier turns of the chat.
+
 ## What these numbers do not show
 
 - The set is small, and we wrote both the circulars and the questions.

@@ -144,6 +144,7 @@ The code is in `backend/app/asking/` and the routes in `backend/app/api/ask.py` 
 - `events.py`: `Event`, `Outcome`, the event kinds (`Kind`) and the paths (`Path`), which are the values `query_log` allows.
 - `screen.py`: the questions that get a short message and go no further.
 - `clean.py`: the cleaned wording, used as the key everywhere.
+- `closing.py`: `load_examples`, which reads the labelled closing examples, and `only_closes`, the closing rule of step 1.
 - `cache.py`: `AnswerCache`, loading saved answers and picking one for a student.
 - `retrieve.py`: the search, and the SQL that fits a row to a student.
 - `prompt.py`: the prompt, `reply_schema` (the JSON format the model must use) and `parse_reply`.
@@ -155,6 +156,8 @@ The category router, `dedupe_max` and the token budget of the design are not bui
 ### The steps of `Asker.ask`
 
 1. **Screen** (`screen.py`). Empty text, text over `MAX_LENGTH` (500) characters, a greeting, two questions (two groups of question marks with a letter or digit between them, so `exam??` is one question), a semester other than the profile's (`3rd sem`, `sem 3`, `third semester`, `III sem`, `2nd year`) or fewer than 3 words gets a short message with path `clarify`. Replies to students are short and plain and leave out "Please". Nothing is embedded, searched or cached.
+
+   **Closing**. After an empty or too-long message, and before every other screen message, comes the closing rule (`only_closes` in `closing.py`): a message with no `?` whose cleaned text gets a `closing_judge` score of `closing_min` (0.8) or above is a closing. It gets one `fallback` event with kind `closing`, an empty message and path `clarify`, which the page shows as a thumbs-up. There is no search, no model call and no `unanswered` row; the `query_log` row is written as for any question. Any other message goes on to the screen messages as before.
 2. **Clean** (`clean.py`). NFKC, lowercase, single spaces, no trailing `?`, `.` or `!`, and the short forms in `backend/glossary.json` expanded as whole words, longest first. Words such as "not" are never dropped.
 3. **Memory** (`cache.py`). The answers saved for the same cleaned wording are taken from memory, or loaded from the database and kept in memory when there are any. `pick` keeps the answers whose audience fits the student, that are not expired and not blocked for the student, and takes the narrowest; two different answers equally narrow is a miss. A hit adds 1 to `hit_count` and answers at once with path `exact`.
 4. **Reported**. If the same wording for this student belongs to an answer with `report_limit` reports or more, the student gets the not-found message. The answer stays hidden until an admin edits it or sets it valid.
@@ -209,12 +212,13 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 |---|---|
 | `token` | `{"text"}`: the whole answer, in one event, for a new answer as for a saved or shared one |
 | `done` | `{"answer_id", "answer", "sources", "path"}`; `answer_id` is null when nothing was saved; each source is `{"title", "issued_on", "page_no"}` with `issued_on` as `YYYY-MM-DD` or null, plus `"sample": true` only when its document is a sample; path `exact` or `new` |
-| `fallback` | `{"kind", "message", "path"}`; kind is one of the screen kinds, `not_found`, `off_topic`, `no_documents` or `error`; path `clarify`, `fallback` or `error` |
+| `fallback` | `{"kind", "message", "path"}`; kind is one of the screen kinds, `closing` (with an empty message), `not_found`, `off_topic`, `no_documents` or `error`; path `clarify`, `fallback` or `error` |
 
 ### Calls (design section 4)
 
 | Case | Calls |
 |---|---|
+| A message that only closes the chat | 0 |
 | Same wording again, also after a restart | 0 |
 | Nothing relevant in the documents | 0 |
 | Many students ask the same new question at once | 1 for all |
@@ -226,6 +230,14 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 ### Memory
 
 `AnswerCache` keeps up to `cache_size` answers grouped by cleaned wording, under one lock. When it is full, the groups with the lowest total `hit_count` leave first; they stay in the database. Approve and withdraw call `forget` with the answers they made invalid or blocked, after the commit. Memory is never cleared as a whole.
+
+### Closing messages
+
+`TrainedClosingJudge` (`adapters/closing_judge.py`) is the real closing judge. At the first message after a start it embeds each example of `backend/closing_examples.json` once with the embedder and fits a logistic regression in numpy: Newton steps until they stop changing, an L2 penalty on the weights with C = 10 (the intercept is not penalised), and balanced class weights. Each later message costs one embedding. Building the parts loads no model; the examples file is only read.
+
+To retrain, add a row `{"text": "...", "closing": true}` (or `false`) to `backend/closing_examples.json` and restart the server; the new fit happens at the first message. Never add rows from `eval/closing-test.json`, which is the unseen test.
+
+`cd backend && .venv/bin/python -m scripts.eval.closing` scores every row of `eval/closing-test.json` with the same rule as the asker and prints the real messages wrongly given a thumbs-up with their texts, the closings caught, the time of the first call (embedder load and training), and the average, 95th percentile and worst time per message after it.
 
 ### Reports and the admin answer routes
 
@@ -263,3 +275,5 @@ Every admin action, every report and every model call writes one row in `events`
 3. Change the one line for it in `build_parts` in `parts.py`.
 
 No caller changes, because callers only use the interface.
+
+The closing judge (`ClosingJudge`, one method `score(text)` that returns a share from 0 to 1) is swapped the same way. The fake, `FakeClosingJudge(scores)`, returns the given score for a text and 0 for any other, so the fake parts never give a thumbs-up.
