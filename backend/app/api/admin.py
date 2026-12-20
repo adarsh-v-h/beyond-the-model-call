@@ -224,7 +224,7 @@ def approve_document(request: Request, document_id: int, approval: Approval) -> 
         details = {
             "actions": Counter(item.action for item in actions),
             **_cleared(result),
-            "answered": sorted(result.answered),
+            "answered": [{"id": id_, "question": text} for id_, text in result.answered],
         }
         event_log.write(conn, "document.approve", "admin", "document", document_id, details)
     request.app.state.cache.forget(result.invalidated | result.blocked)
@@ -255,16 +255,10 @@ def list_unanswered(request: Request) -> list[dict]:
     with request.app.state.pool.connection() as conn:
         rows = conn.execute(
             "select u.id, u.question_text, u.scheme, u.semester, u.branch, u.category, "
-            "u.asked_count, d.id, d.title from unanswered u "
-            "left join documents d on d.id = u.answered_by "
-            "order by u.answered_by is not null, u.asked_count desc, u.id"
+            "u.asked_count from unanswered u order by u.asked_count desc, u.id"
         ).fetchall()
     keys = ("id", "question_text", "scheme", "semester", "branch", "category", "asked_count")
-    return [
-        dict(zip(keys, row[:7], strict=True))
-        | ({"answered_by": {"id": row[7], "title": row[8]}} if row[7] is not None else {})
-        for row in rows
-    ]
+    return [dict(zip(keys, row, strict=True)) for row in rows]
 
 
 @router.delete("/unanswered/{question_id}", status_code=204)

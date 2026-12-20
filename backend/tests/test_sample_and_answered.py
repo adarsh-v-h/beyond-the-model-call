@@ -1,4 +1,5 @@
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -25,18 +26,26 @@ def config():
     return load_config().model_copy(update={"answered_min": 0.72})
 
 
-def open_question(conn, text, aud, answered_by=None, asked=1, shown="What does the notice say?"):
+@pytest.fixture
+def no_questions(conn):
+    conn.execute("delete from unanswered")
+
+
+SHOWN = "What does the notice say?"
+
+
+def open_question(conn, text, aud, asked=1, shown=SHOWN):
     return conn.execute(
         "insert into unanswered (question_text, cleaned_text, scheme, semester, branch, "
-        "asked_count, answered_by) values (%s, %s, %s, %s, %s, %s, %s) returning id",
-        (shown, text, aud.scheme, aud.semester, aud.branch, asked, answered_by),
+        "asked_count) values (%s, %s, %s, %s, %s, %s) returning id",
+        (shown, text, aud.scheme, aud.semester, aud.branch, asked),
     ).fetchone()[0]
 
 
-def answered_by(conn, question):
-    return conn.execute("select answered_by from unanswered where id = %s", (question,)).fetchone()[
-        0
-    ]
+def is_open(conn, question):
+    return (
+        conn.execute("select 1 from unanswered where id = %s", (question,)).fetchone() is not None
+    )
 
 
 def is_sample(pool, document):
@@ -48,24 +57,24 @@ def test_the_cut_off_for_an_answered_question_is_a_share():
     assert 0 < load_config().answered_min < 1
 
 
-def test_approval_marks_an_open_question_that_a_new_piece_answers(conn, config):
+def test_approval_removes_an_open_question_that_a_new_piece_answers(conn, config, no_questions):
     question = open_question(conn, "mimsy uniform rule", CS5)
     other = open_question(conn, "borogove canteen menu", CS5)
     doc = make_doc(conn)
     piece = make_chunk(conn, doc, "mimsy uniform rule", SEM5)
     result = approve(conn, EMB, config, doc, [Action(piece, "add")])
-    assert answered_by(conn, question) == doc
-    assert answered_by(conn, other) is None
-    assert result.answered == frozenset({question})
+    assert not is_open(conn, question)
+    assert is_open(conn, other)
+    assert result.answered == ((question, SHOWN),)
     assert (result.invalidated, result.blocked) == (frozenset(), frozenset())
 
 
-def test_an_approval_that_answers_nothing_reports_nothing(conn, config):
+def test_an_approval_that_answers_nothing_reports_nothing(conn, config, no_questions):
     doc = make_doc(conn)
     piece = make_chunk(conn, doc, "wabe gyre gimble outgrabe", SEM5)
     result = approve(conn, EMB, config, doc, [Action(piece, "add")])
     assert result == ApproveResult(frozenset(), frozenset())
-    assert result.answered == frozenset()
+    assert result.answered == ()
 
 
 def test_a_piece_that_shares_half_the_words_is_not_enough(conn, config):
@@ -73,7 +82,7 @@ def test_a_piece_that_shares_half_the_words_is_not_enough(conn, config):
     doc = make_doc(conn)
     piece = make_chunk(conn, doc, "mimsy uniform canteen menu", SEM5)
     approve(conn, EMB, config, doc, [Action(piece, "add")])
-    assert answered_by(conn, question) is None
+    assert is_open(conn, question)
 
 
 def test_the_cut_off_comes_from_the_config(conn, config):
@@ -82,7 +91,7 @@ def test_the_cut_off_comes_from_the_config(conn, config):
     piece = make_chunk(conn, doc, "mimsy uniform canteen menu", SEM5)
     low = config.model_copy(update={"answered_min": 0.45})
     approve(conn, EMB, low, doc, [Action(piece, "add")])
-    assert answered_by(conn, question) == doc
+    assert not is_open(conn, question)
 
 
 def test_only_pieces_of_the_approved_document_count(conn, config):
@@ -92,81 +101,79 @@ def test_only_pieces_of_the_approved_document_count(conn, config):
     doc = make_doc(conn)
     piece = make_chunk(conn, doc, "wabe gyre gimble", SEM5)
     approve(conn, EMB, config, doc, [Action(piece, "add")])
-    assert answered_by(conn, question) is None
+    assert is_open(conn, question)
 
 
-def test_only_a_piece_the_student_may_see_counts(conn, config):
+def test_only_a_piece_the_student_may_see_counts(conn, config, no_questions):
     ec = open_question(conn, "slithy viva slot", EC5)
     cs = open_question(conn, "slithy viva slot", CS5)
     third = open_question(conn, "slithy viva slot", Audience("2022", "3", "CS"))
     old = open_question(conn, "slithy viva slot", Audience("2021", "5", "CS"))
     doc = make_doc(conn)
+    later = open_question(conn, "slot viva slithy", CS5)
     piece = make_chunk(conn, doc, "slithy viva slot", CS5)
-    approve(conn, EMB, config, doc, [Action(piece, "add")])
-    assert answered_by(conn, ec) is None
-    assert answered_by(conn, third) is None
-    assert answered_by(conn, old) is None
-    assert answered_by(conn, cs) == doc
+    result = approve(conn, EMB, config, doc, [Action(piece, "add")])
+    assert is_open(conn, ec)
+    assert is_open(conn, third)
+    assert is_open(conn, old)
+    assert result.answered == ((cs, SHOWN), (later, SHOWN))
 
 
-def test_a_skipped_piece_marks_nothing(conn, config):
+def test_a_skipped_piece_removes_nothing(conn, config):
     question = open_question(conn, "tove footer line", CS5)
     doc = make_doc(conn)
     skipped = make_chunk(conn, doc, "tove footer line", SEM5)
     kept = make_chunk(conn, doc, "wabe gyre gimble", SEM5)
     approve(conn, EMB, config, doc, [Action(skipped, "skip"), Action(kept, "add")])
-    assert answered_by(conn, question) is None
+    assert is_open(conn, question)
 
 
-def test_the_first_document_keeps_the_question(conn, config):
-    first = make_doc(conn, status="approved", title="First")
-    question = open_question(conn, "rath outgrabe fee", CS5, answered_by=first)
-    doc = make_doc(conn)
-    piece = make_chunk(conn, doc, "rath outgrabe fee", SEM5)
-    result = approve(conn, EMB, config, doc, [Action(piece, "add")])
-    assert answered_by(conn, question) == first
-    assert result.answered == frozenset()
-
-
-def test_withdrawing_the_document_opens_its_questions_again(conn, config):
+def test_withdrawing_a_document_leaves_the_list_alone(conn, config):
     question = open_question(conn, "jubjub bird permit", CS5)
+    waiting = open_question(conn, "frumious pass rule", CS5)
     doc = make_doc(conn)
     piece = make_chunk(conn, doc, "jubjub bird permit", SEM5)
     approve(conn, EMB, config, doc, [Action(piece, "add")])
-    assert answered_by(conn, question) == doc
-    kept_doc = make_doc(conn, status="approved", title="Kept")
-    kept = open_question(conn, "frumious pass rule", CS5, answered_by=kept_doc)
+    before = conn.execute("select id, asked_count from unanswered order by id").fetchall()
     withdraw(conn, doc)
-    assert answered_by(conn, question) is None
-    assert answered_by(conn, kept) == kept_doc
+    assert conn.execute("select id, asked_count from unanswered order by id").fetchall() == before
+    assert not is_open(conn, question)
+    assert is_open(conn, waiting)
 
 
-def test_the_unanswered_list_names_the_answering_document(client, pool):
+def test_the_unanswered_list_is_ordered_by_times_asked_and_names_no_document(client, pool):
     with pool.connection() as c:
         c.execute("delete from unanswered")
-        doc = make_doc(c, status="approved", title="Tulgey notice")
-        solved = open_question(c, "tulgey wood entry", CS5, answered_by=doc, asked=9)
-        waiting = open_question(c, "bandersnatch refund", CS5, asked=2)
+        rare = open_question(c, "tulgey wood entry", CS5, asked=2)
+        often = open_question(c, "bandersnatch refund", CS5, asked=9)
         c.commit()
     rows = client.get("/api/admin/unanswered").json()
-    assert [row["id"] for row in rows] == [waiting, solved]
-    assert "answered_by" not in rows[0]
-    assert rows[1]["answered_by"] == {"id": doc, "title": "Tulgey notice"}
+    assert [row["id"] for row in rows] == [often, rare]
+    assert all("answered_by" not in row for row in rows)
 
 
-def test_a_question_asked_again_without_an_answer_is_open_again(settings, pool):
-    doc, _ = seed(pool, "tumtum canteen opening hours", SEM5, title="Tumtum notice")
-    with pool.connection() as c:
-        question = open_question(c, "whiffling exam burble", CS5, answered_by=doc)
-        c.commit()
+def test_a_question_asked_again_after_a_withdraw_is_on_the_list_again(settings, pool):
+    doc, piece = seed(
+        pool, "whiffling exam burble", SEM5, title="Whiffling notice", status="pending"
+    )
+
+    def listed():
+        with pool.connection() as c:
+            return c.execute(
+                "select asked_count from unanswered where cleaned_text = 'whiffling exam burble'"
+            ).fetchall()
+
     with make_client(settings, pool, []) as client:
-        name, data = events(ask(client, "Whiffling exam burble?"))[-1]
-    assert (name, data["kind"]) == ("fallback", "not_found")
-    with pool.connection() as c:
-        row = c.execute(
-            "select answered_by, asked_count from unanswered where id = %s", (question,)
-        ).fetchone()
-    assert row == (None, 2)
+        assert events(ask(client, "Whiffling exam burble?"))[-1][1]["kind"] == "not_found"
+        assert listed() == [(1,)]
+        path = f"/api/admin/documents/{doc}"
+        body = {"actions": [{"chunk_id": piece, "action": "add"}]}
+        assert client.post(f"{path}/approve", json=body).status_code == 200
+        assert listed() == []
+        assert client.post(f"{path}/withdraw").status_code == 200
+        assert listed() == []
+        assert events(ask(client, "Whiffling exam burble?"))[-1][1]["kind"] == "not_found"
+        assert listed() == [(1,)]
 
 
 def test_upload_stores_the_sample_mark(client, pool):
@@ -228,11 +235,6 @@ class CountingEmbedder(FakeEmbedder):
         return super().embed_query(text)
 
 
-@pytest.fixture
-def no_questions(conn):
-    conn.execute("delete from unanswered")
-
-
 def give_vector(conn, question, text, model=EMB.model_name):
     conn.execute(
         "update unanswered set embedding = %s, embedding_model = %s where id = %s",
@@ -282,8 +284,8 @@ def test_approval_uses_the_stored_vector_and_embeds_nothing(conn, config, no_que
     piece = make_chunk(conn, doc, "mimsy uniform rule", SEM5)
     embedder = CountingEmbedder()
     result = approve(conn, embedder, config, doc, [Action(piece, "add")])
-    assert answered_by(conn, question) == doc
-    assert result.answered == frozenset({question})
+    assert not is_open(conn, question)
+    assert result.answered == ((question, SHOWN),)
     assert embedder.queries == []
 
 
@@ -294,36 +296,26 @@ def test_a_question_without_a_vector_gets_one_at_the_next_approval(conn, config,
     first = CountingEmbedder()
     approve(conn, first, config, doc, [Action(piece, "add")])
     assert first.queries == ["borogove canteen menu"]
-    assert answered_by(conn, question) is None
+    assert is_open(conn, question)
     assert vector_of(conn, question, "borogove canteen menu") == (True, EMB.model_name)
     other = make_doc(conn)
     fitting = make_chunk(conn, other, "borogove canteen menu", SEM5)
     second = CountingEmbedder()
     approve(conn, second, config, other, [Action(fitting, "add")])
     assert second.queries == []
-    assert answered_by(conn, question) == other
+    assert not is_open(conn, question)
 
 
 def test_a_vector_of_another_model_is_made_again(conn, config, no_questions):
-    question = open_question(conn, "mimsy uniform rule", CS5)
-    give_vector(conn, question, "borogove canteen menu", model="older-model")
+    question = open_question(conn, "borogove canteen menu", CS5)
+    give_vector(conn, question, "mimsy uniform rule", model="older-model")
     doc = make_doc(conn)
     piece = make_chunk(conn, doc, "mimsy uniform rule", SEM5)
     embedder = CountingEmbedder()
-    approve(conn, embedder, config, doc, [Action(piece, "add")])
-    assert embedder.queries == ["mimsy uniform rule"]
-    assert answered_by(conn, question) == doc
-    assert vector_of(conn, question, "mimsy uniform rule") == (True, EMB.model_name)
-
-
-def test_a_question_that_is_already_answered_is_not_embedded(conn, config, no_questions):
-    earlier = make_doc(conn, status="approved")
-    open_question(conn, "mimsy uniform rule", CS5, answered_by=earlier)
-    doc = make_doc(conn)
-    piece = make_chunk(conn, doc, "mimsy uniform rule", SEM5)
-    embedder = CountingEmbedder()
-    approve(conn, embedder, config, doc, [Action(piece, "add")])
-    assert embedder.queries == []
+    result = approve(conn, embedder, config, doc, [Action(piece, "add")])
+    assert embedder.queries == ["borogove canteen menu"]
+    assert result.answered == ()
+    assert vector_of(conn, question, "borogove canteen menu") == (True, EMB.model_name)
 
 
 def test_a_stored_vector_still_needs_a_piece_the_student_may_see(conn, config, no_questions):
@@ -334,5 +326,15 @@ def test_a_stored_vector_still_needs_a_piece_the_student_may_see(conn, config, n
     doc = make_doc(conn)
     piece = make_chunk(conn, doc, "mimsy uniform rule", CS5)
     approve(conn, EMB, config, doc, [Action(piece, "add")])
-    assert answered_by(conn, question) is None
-    assert answered_by(conn, low) is None
+    assert is_open(conn, question)
+    assert is_open(conn, low)
+
+
+def test_the_unanswered_table_names_no_answering_document(conn):
+    columns = conn.execute(
+        "select column_name from information_schema.columns where table_name = 'unanswered'"
+    ).fetchall()
+    assert ("answered_by",) not in columns
+    assert ("embedding",) in columns
+    migrations = Path(__file__).resolve().parents[1] / "migrations"
+    assert all("answered_by" not in file.read_text() for file in migrations.glob("*.sql"))

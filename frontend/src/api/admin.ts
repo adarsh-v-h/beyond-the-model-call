@@ -51,7 +51,6 @@ export type Unanswered = {
   branch: string;
   category: string | null;
   asked_count: number;
-  answered_by?: { id: number; title: string };
 };
 export type SavedAnswer = {
   id: number;

@@ -113,7 +113,7 @@ def test_an_approval_logs_the_open_questions_it_answers(client, pool):
             c.execute(
                 "insert into unanswered (question_text, cleaned_text, scheme, semester, branch) "
                 "values (%s, %s, '2022', '5', %s) returning id",
-                (text, text, branch),
+                (f"{text.capitalize()}?", text, branch),
             ).fetchone()[0]
             for branch in ("CS", "EC", "ME", "CV")
             for text in ("quokka revaluation fee notice", "bilby canteen opening hours")
@@ -121,7 +121,13 @@ def test_an_approval_logs_the_open_questions_it_answers(client, pool):
     body = approve_body(piece)
     assert client.post(f"/api/admin/documents/{doc}/approve", json=body).status_code == 200
     ((*_, data),) = log(pool, "document.approve", doc)
-    assert data["answered"] == sorted(ids[::2])
+    assert data["answered"] == [
+        {"id": question, "question": "Quokka revaluation fee notice?"}
+        for question in sorted(ids[::2])
+    ]
+    with pool.connection() as c:
+        left = [row[0] for row in c.execute("select id from unanswered where id = any(%s)", (ids,))]
+    assert sorted(left) == sorted(ids[1::2])
 
 
 @pytest.mark.parametrize("action", ["approve", "withdraw", "restore"])

@@ -111,7 +111,7 @@ Tests use a fake answer model. Real calls are made only for the final check, wit
 3. Suggest labels (section 6).
 4. The reviewer sees the page beside the text, corrects the labels and picks Replace, Update (merge) or Add. Nothing is live before approval.
 5. Update the cache (section 9).
-6. Mark the open `unanswered` questions that the document now answers (below).
+6. Delete the open `unanswered` questions that the document now answers (below).
 
 Labels belong to each piece, not to the file. One timetable PDF can hold CS, EC and ME.
 
@@ -119,11 +119,11 @@ Labels belong to each piece, not to the file. One timetable PDF can hold CS, EC 
 
 The upload form has a "Sample document" box. It sets `documents.is_sample` once, at upload. An answer built on a piece of a sample document says "Sample" after the title on its source line, also when it comes from the saved answers. The made-up demo circulars are samples; the real timetable is not. The mark exists so nobody mistakes a made-up circular for a real notice.
 
-### Which document answered a question
+### Questions that a document answers
 
-The college wants to see which upload solved which open question. On approval, each open `unanswered` question is compared, using the vector stored when the student asked (only a question without one is embedded), with the pieces this approval made live and that the question's student may see. When the best score is at least `answered_min`, the question gets this document in `answered_by`. Skipped pieces and pieces of other documents never count. A question keeps the first document that answered it. Withdrawing the document opens its questions again, and so does a student asking the question again with no answer. The Questions page lists open questions first and links each marked one to its document. Marking only shows; the admin still presses Done.
+On approval, each open `unanswered` question is compared, using the vector stored when the student asked (only a question without one is embedded), with the pieces this approval made live and that the question's student may see. When the best score is at least `answered_min`, the question is deleted in the same transaction. Skipped pieces and pieces of other documents never count. The `document.approve` event keeps the id and text of each deleted question. Withdrawing the document leaves the list alone, and a question that misses again after a withdraw comes back as a new row.
 
-The cut-off `answered_min` is 0.72. It was measured on the 80 exam questions in `eval/`: at 0.72 it marks 28 of the 30 questions a document answers and wrongly marks 1 of the 50 that no document answers; at 0.65 it wrongly marks 30 of the 50. The same questions were used to choose it, so the numbers are not an independent test. It was a one-off measurement made with a script that is not in the repository, so it cannot be repeated from `eval/` as it stands; measure again before the cut-off is changed.
+The cut-off `answered_min` is 0.72. It was measured on the 80 exam questions in `eval/`: at 0.72 it deletes 28 of the 30 questions a document answers and wrongly deletes 1 of the 50 that no document answers; at 0.65 it wrongly deletes 30 of the 50. The same questions were used to choose it, so the numbers are not an independent test. It was a one-off measurement made with a script that is not in the repository, so it cannot be repeated from `eval/` as it stands; measure again before the cut-off is changed.
 
 ## 6. Who decides the labels
 
@@ -241,7 +241,7 @@ An unneeded block costs one extra Nemotron call. A missed block is the real risk
 | `answer_sources` | Pieces behind an answer | answer_id, chunk_id |
 | `answer_blocks` | Who must not get an answer | answer_id, chunk_id |
 | `chunk_overrides` | A narrower piece that hides a wider one | old_chunk_id, new_chunk_id |
-| `unanswered` | Exam questions that no document answers | id, question_text (first wording typed), cleaned_text, scheme, semester, branch, category (suggested when it is first asked), asked_count, answered_by (the document whose approval answered it, or null while open); unique on (cleaned_text, scheme, semester, branch) |
+| `unanswered` | Exam questions that no document answers | id, question_text (first wording typed), cleaned_text, scheme, semester, branch, category (suggested when it is first asked), asked_count; unique on (cleaned_text, scheme, semester, branch) |
 | `answer_reports` | Wrong-answer reports | answer_id, session_id, reported_at; unique on (answer_id, session_id) |
 | `query_log` | One row per question | id, asked_at, question_text, scheme, semester, branch, path, kind (which message the student got; null for an answer), model_calls, best_score, answer_id, ms |
 | `events` | One row per admin action, report and model call | id, occurred_at, event_name, outcome (success / failure), actor_type (admin / student / system), target_type, target_id, data |
