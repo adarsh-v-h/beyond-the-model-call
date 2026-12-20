@@ -60,7 +60,7 @@ It is a prototype for a college project, with clean, swappable parts.
 
 | Kind | When | The student sees | Recorded in `unanswered` |
 |---|---|---|---|
-| Missing document (`not_found`) | The question is about exams, but no approved document answers it | "I could not find this in the exam documents. Ask the exam section." | Yes, with a topic. The list tells the college which document to upload |
+| Missing document (`not_found`) | The question is about exams, but no approved document answers it | "Sorry, I am not sure about this. Please ask the exam section." | Yes, with a topic. The list tells the college which document to upload |
 | Not about exams (`off_topic`) | Cricket, the weather | "This assistant only answers questions about college exams." | No |
 
 A question names exams when its cleaned text holds one of the `exam_words` in `config.yaml` as a whole word or phrase.

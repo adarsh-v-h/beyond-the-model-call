@@ -354,7 +354,7 @@ describe("chat answers", () => {
         stream([
           block("fallback", {
             kind: "not_found",
-            message: "I could not find this in the exam documents. Ask the exam section.",
+            message: "Sorry, I am not sure about this. Please ask the exam section.",
             path: "fallback",
           }),
         ]),
@@ -365,7 +365,7 @@ describe("chat answers", () => {
     await userEvent.type(screen.getByLabelText("Your question"), "Who won the cricket match?");
     await userEvent.click(screen.getByRole("button", { name: /send/i }));
     await screen.findByText(
-      "I could not find this in the exam documents. Ask the exam section.",
+      "Sorry, I am not sure about this. Please ask the exam section.",
     );
   });
 

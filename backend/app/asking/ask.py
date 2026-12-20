@@ -24,7 +24,7 @@ NO_DOCUMENTS = fallback(
 )
 NOT_IN_DOCUMENTS = fallback(
     "not_found",
-    "I could not find this in the exam documents. Ask the exam section.",
+    "Sorry, I am not sure about this. Please ask the exam section.",
     Path.FALLBACK,
 )
 OFF_TOPIC = fallback(
