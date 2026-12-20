@@ -221,7 +221,11 @@ def approve_document(request: Request, document_id: int, approval: Approval) -> 
     parts = request.app.state.parts
     with _logged_refusals(request, "document.approve", "document", document_id) as conn:
         result = approve(conn, parts.embedder, request.app.state.config, document_id, actions)
-        details = {"actions": Counter(item.action for item in actions), **_cleared(result)}
+        details = {
+            "actions": Counter(item.action for item in actions),
+            **_cleared(result),
+            "answered": sorted(result.answered),
+        }
         event_log.write(conn, "document.approve", "admin", "document", document_id, details)
     request.app.state.cache.forget(result.invalidated | result.blocked)
     return _result(result)

@@ -158,7 +158,7 @@ The call returns the ids of the answers made invalid and the answers that got a 
 
 ### Marking answered questions
 
-Inside the approve transaction, after the pieces are approved, `_mark_answered` takes each `unanswered` row whose `answered_by` is null, uses the vector the row already stores (made when the student asked), and asks pgvector for a piece of this approval, with the same embedding model, that fits the row's audience (the `FITS` rule) and scores `1 - (embedding <=> vector)` of at least `answered_min`. Matching rows get the document id. A row already marked keeps its document and is never embedded. Only a row with no stored vector, or one from another embedding model, is embedded here with `embed_query`, and the new vector is saved on the row so the next approval embeds nothing for it. An approval that approves no piece embeds nothing. `ApproveResult.answered` holds the ids marked; it has `compare=False`, and neither the approve reply nor the `document.approve` event shows it. The cut-off `answered_min` is 0.72. It was measured on the 80 exam questions in `eval/`: at 0.72 it marks 28 of the 30 questions a document answers and wrongly marks 1 of the 50 that no document answers; at 0.65 it wrongly marks 30 of the 50. The same questions were used to choose it, so the numbers are not an independent test.
+Inside the approve transaction, after the pieces are approved, `_mark_answered` takes each `unanswered` row whose `answered_by` is null, uses the vector the row already stores (made when the student asked), and asks pgvector for a piece of this approval, with the same embedding model, that fits the row's audience (the `FITS` rule) and scores `1 - (embedding <=> vector)` of at least `answered_min`. Matching rows get the document id. A row already marked keeps its document and is never embedded. Only a row with no stored vector, or one from another embedding model, is embedded here with `embed_query`, and the new vector is saved on the row so the next approval embeds nothing for it. An approval that approves no piece embeds nothing. `ApproveResult.answered` holds the ids marked; it has `compare=False`, and the approve reply does not show it, and the `document.approve` event lists it as `answered`. The cut-off `answered_min` is 0.72. It was measured on the 80 exam questions in `eval/`: at 0.72 it marks 28 of the 30 questions a document answers and wrongly marks 1 of the 50 that no document answers; at 0.65 it wrongly marks 30 of the 50. The same questions were used to choose it, so the numbers are not an independent test.
 
 ### Withdrawing
 
@@ -292,7 +292,7 @@ Every admin action, every report and every model call writes one row in `events`
 | `event_name` | Actor | Target | `data` on success |
 |---|---|---|---|
 | `document.upload` | admin | document | `title`, `pieces` |
-| `document.approve` | admin | document | `actions` (how many of each action), `cleared` and `blocked` (answer ids) |
+| `document.approve` | admin | document | `actions` (how many of each action), `cleared` and `blocked` (answer ids), `answered` (open question ids this approval marked) |
 | `document.withdraw` | admin | document | `cleared`, `blocked` |
 | `document.restore` | admin | document | `pieces` |
 | `piece.edit` | admin | piece | `fields`, the names of the fields sent |
