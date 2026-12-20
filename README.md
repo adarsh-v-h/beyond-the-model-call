@@ -73,6 +73,20 @@ Measured on one laptop (Apple M5, 16 GB) with the real model. How each number wa
 - The format guarantees that an answer names a piece it was given. It does not prove that the piece says it. That is what the accuracy tests are for.
 - A new wording always costs a model call.
 
+## Built with
+
+| Part | Tool |
+|---|---|
+| Server | Python 3.13, FastAPI, psycopg 3, plain SQL |
+| Database and search | PostgreSQL with pgvector |
+| Embeddings | bge-small-en-v1.5, run on the laptop with FastEmbed |
+| Answers | Nemotron 3 Ultra on the NVIDIA API, with Nemotron 3.5 Super VL as the backup |
+| Scans | PaddleOCR-VL-1.8 on Apple chips, RapidOCR elsewhere |
+| Pages | React, Vite, TypeScript, plain CSS |
+| Tests | pytest, Vitest, Playwright |
+
+Why each one was chosen, and what we tried first, is in [docs/stack-research.md](docs/stack-research.md).
+
 ## What gets recorded
 
 | Table | One row for |
