@@ -97,4 +97,39 @@ describe("a closing message", () => {
     await screen.findByText("Hello again.");
     expect("previous_reply" in body(2)).toBe(false);
   });
+
+  it("sends a finished answer's text, at most its last 4000 characters, and nothing after an error", async () => {
+    const long = "x".repeat(100) + "y".repeat(4000);
+    const fetchMock = mockFetch([
+      () =>
+        stream([
+          block("token", { text: "Rs 500" }),
+          block("done", { answer_id: 7, answer: "Rs 500", sources: [], path: "new" }),
+        ]),
+      () => stream([block("fallback", { kind: "vague", message: long, path: "clarify" })]),
+      () =>
+        stream([
+          block("fallback", { kind: "error", message: "The answer service is busy.", path: "error" }),
+        ]),
+      () => stream([block("fallback", { kind: "greeting", message: "Hello there.", path: "clarify" })]),
+    ]);
+    openChat();
+    const body = (index: number) =>
+      JSON.parse(String((askCalls(fetchMock)[index]![1] as RequestInit).body));
+    const next = async (text: string) => {
+      await userEvent.type(screen.getByLabelText("Your question"), text);
+      await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    };
+    await send("what is the fee");
+    await screen.findByText("Rs 500");
+    await next("fee");
+    await screen.findByText(long);
+    expect(body(1).previous_reply).toBe("Rs 500");
+    await next("late fee date now");
+    await screen.findByText("The answer service is busy.");
+    expect(body(2).previous_reply).toBe("y".repeat(4000));
+    await next("hi");
+    await screen.findByText("Hello there.");
+    expect("previous_reply" in body(3)).toBe(false);
+  });
 });

@@ -38,6 +38,11 @@ class Always:
         return 1.0
 
 
+class NeverAsked:
+    def score(self, text: str) -> float:
+        raise AssertionError("the judge must not be asked")
+
+
 class NoSearch(FakeEmbedder):
     def embed_query(self, text):
         raise AssertionError("a closing must not be embedded for search")
@@ -197,7 +202,6 @@ def test_the_examples_are_loaded_cleaned():
     assert ("what is the revaluation fee", False) in loaded
 
 
-VETO = load_config().closing_veto_words
 SORRY = "Sorry, I am not sure about this. Please ask the exam section."
 NO_DOCUMENTS = "There are no documents for your semester yet. Ask the exam section."
 AFTER_NO_ANSWER = {
@@ -209,13 +213,26 @@ AFTER_NO_ANSWER = {
 
 @pytest.mark.parametrize(
     "question",
-    ["thanks\uff1f", "\u00bfthanks", "thanks\u061f", "thanks \u2753", "thanks\u037e", "ok \u2047"],
+    [
+        "thanks\uff1f",
+        "\u00bfthanks",
+        "thanks\u061f",
+        "thanks \u2753",
+        "thanks \u2754",
+        "ok \u2048",
+        "ok \u2049",
+        "thanks\ufe56",
+        "thanks\u037e",
+        "ok \u2047",
+    ],
 )
 def test_every_kind_of_question_mark_stops_the_reaction(pool, settings, config, question):
     assert kind_of(make_asker(pool, settings, config, Always()), question) != "closing"
 
 
 def test_the_words_that_stop_a_reaction_are_in_the_config():
+    VETO = load_config().closing_veto_words
+    assert {"whom", "whose", "could", "wait"} <= set(VETO)
     assert {"why", "when", "what", "how", "where", "which", "who", "tell", "explain"} <= set(VETO)
     assert {"but", "not", "wrong", "also", "give", "send", "show", "need", "want", "can"} <= set(
         VETO
@@ -235,6 +252,11 @@ def test_the_words_that_stop_a_reaction_are_in_the_config():
         "thanks explain",
         "ok send",
         "need it",
+        "whom then",
+        "whose turn",
+        "could you",
+        "ok wait",
+        "can't thanks",
     ],
 )
 def test_a_request_word_stops_the_reaction(pool, settings, config, question):
@@ -261,13 +283,18 @@ def test_the_stop_words_come_from_the_config(pool, settings, config):
         " \U0001f44d\U0001f44d ",
         "\U0001f44d\U0001f3fd",
         "\U0001f64f \U0001f44d",
+        "\u2764\ufe0f",
+        "\u2764",
+        "\u270c\ufe0f",
+        "\U0001f44c\U0001f642\U0001f60a\U0001f91d\U0001f44b",
     ],
 )
 def test_a_closing_emoji_alone_gets_the_reaction_without_the_judge(
     pool, settings, config, question
 ):
-    asker = make_asker(pool, settings, config, FakeClosingJudge({}))
+    asker = make_asker(pool, settings, config, NeverAsked())
     assert ask(asker, question) == [("fallback", CLOSING)]
+    assert logged(pool, question)[-1] == ("clarify", "closing", 0)
 
 
 def test_other_signs_alone_are_still_an_empty_question(pool, settings, config):
@@ -275,10 +302,15 @@ def test_other_signs_alone_are_still_an_empty_question(pool, settings, config):
     assert kind_of(asker, "\u2753") == "empty"
     assert kind_of(asker, "\U0001f389") == "empty"
     assert kind_of(asker, "\U0001f44d\u2753") == "empty"
+    assert kind_of(asker, "   ") == "empty"
+    assert kind_of(asker, "\U0001f3fd") == "empty"
+    assert kind_of(asker, "\ufe0f") == "empty"
+    assert kind_of(asker, "\U0001f44d" * 501) == "empty"
 
 
 def test_the_closing_emoji_are_in_the_config():
-    assert {"\U0001f44d", "\U0001f64f"} <= set(load_config().closing_emoji)
+    wanted = "\U0001f44d\U0001f64f\U0001f44c\U0001f642\U0001f60a\U0001f91d\u270c\U0001f44b\u2764"
+    assert set(wanted) <= set(load_config().closing_emoji)
 
 
 def ask_after(asker, question, previous):
@@ -292,8 +324,7 @@ def test_an_answer_to_the_assistants_question_is_not_a_closing(pool, settings, c
     asker = make_asker(pool, settings, config, Always())
     events = ask_after(asker, "ok", previous)
     assert events[0][1]["kind"] != "closing"
-    events = ask_after(asker, "\U0001f44d", previous)
-    assert events[0][1]["kind"] != "closing"
+    assert ask_after(asker, "\U0001f44d", previous)[0][1]["kind"] == "empty"
 
 
 def test_a_closing_after_a_plain_reply_gets_the_reaction(pool, settings, config):
@@ -309,6 +340,7 @@ def test_a_closing_after_no_answer_gets_a_short_text(pool, settings, config, pre
     question = "ok thanks anyway"
     assert ask_after(asker, question, previous) == [("fallback", AFTER_NO_ANSWER)]
     assert logged(pool, question)[-1] == ("clarify", "closing_unanswered", 0)
+    assert ask_after(asker, "\U0001f64f", previous) == [("fallback", AFTER_NO_ANSWER)]
     assert ask_after(asker, "why now", previous)[0][1]["kind"] != "closing_unanswered"
 
 
@@ -325,6 +357,8 @@ def test_the_api_takes_the_previous_reply(client):
     assert '"closing"' not in after.text
     empty = client.post("/api/ask", json={"question": "\U0001f44d", "previous_reply": None, **who})
     assert '"closing"' in empty.text
+    full = client.post("/api/ask", json={"question": "hi", "previous_reply": "a" * 4000, **who})
+    assert full.status_code == 200
     long = client.post("/api/ask", json={"question": "hi", "previous_reply": "a" * 4001, **who})
     assert long.status_code == 422
 
