@@ -1,6 +1,4 @@
-<img src="docs/images/mark.svg" alt="" width="72">
-
-# Beyond the model call
+# <img src="docs/images/mark.svg" alt="" width="44" align="absmiddle"> Beyond the model call
 
 An exam assistant that answers only from documents a person has approved. It names the page each answer came from. When the documents do not hold the answer, it says so and records the question, so the college can see which document is missing.
 
