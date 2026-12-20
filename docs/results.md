@@ -90,7 +90,21 @@ The test set is 100 unseen messages written by a separate writer: 46 closings an
 
 Nemotron 3.5 Lightning refused 7 of the 100 calls for the rate limit.
 
-The numbers after the build, on the 98, come from `cd backend && .venv/bin/python -m scripts.eval.closing` and are filled in by the lead.
+**After the build**, on the 98, from `cd backend && .venv/bin/python -m scripts.eval.closing`: no real message of 53 got a thumbs-up, and 37 of 45 closings were caught. A message took 2.4 ms on average, 3.2 ms at the 95th percentile and 3.4 ms at the slowest. The first message after a start took 486 ms, because it loads the embedder and trains the classifier.
+
+**What it costs in the flow.** The same requests were sent to the app before and after this change, on the same machine and data.
+
+| Request | Before | After |
+|---|---|---|
+| Saved answer, question with a question mark, median of 200 | 2.1 ms | 2.2 ms |
+| Saved answer, same question without the question mark, median of 200 | not recorded | 5.8 ms, against 1.8 ms with the mark in the same run |
+| Saved answer, 20 at a time, median of 1,000 | 20.3 ms | 20.1 ms |
+| Off topic without a question mark, median of 50 | 7.8 ms | 12.2 ms |
+| Closing message, median of 50 | 8.1 ms, slowest 5.4 s | 5.4 ms, slowest 5.9 ms |
+
+A question with a question mark never reaches the classifier, so it costs nothing more. Any other message pays about 4 ms for one more embedding. Before the change, some closing messages were sent on to search and to the model, which is where the 5.4 seconds came from; now they stop at the classifier.
+
+In a browser with the real models, "ok thanks", "got it, bye", "thank you so much sir" and "ok" got the thumbs-up; "thanks, and what about the revaluation fee?", "thanks but that is wrong", "when is my result" and "hi" got a text reply.
 
 Limits:
 
