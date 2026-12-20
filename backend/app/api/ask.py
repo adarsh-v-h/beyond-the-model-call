@@ -10,6 +10,7 @@ from app.api.audience import check_audience
 from app.audience import Audience
 
 MAX_REQUEST_LENGTH = 2000
+MAX_PREVIOUS_REPLY_LENGTH = 4000
 
 router = APIRouter()
 
@@ -19,17 +20,18 @@ class Question(BaseModel):
     scheme: str
     semester: int
     branch: str
+    previous_reply: str | None = Field(default=None, max_length=MAX_PREVIOUS_REPLY_LENGTH)
 
 
-def _checked(request: Request, body: Question) -> tuple[str, Audience]:
+def _checked(request: Request, body: Question) -> tuple[str, Audience, str | None]:
     student = Audience(body.scheme, str(body.semester), body.branch)
     check_audience(request, student.scheme, student.semester, student.branch, allow_all=False)
-    return body.question, student
+    return body.question, student, body.previous_reply
 
 
 @router.post("/api/ask", response_class=EventSourceResponse)
 async def ask(
-    request: Request, checked: Annotated[tuple[str, Audience], Depends(_checked)]
+    request: Request, checked: Annotated[tuple[str, Audience, str | None], Depends(_checked)]
 ) -> AsyncIterator[ServerSentEvent]:
     async with request.app.state.ask_slots:
         events = request.app.state.asker.ask(*checked)
