@@ -78,24 +78,30 @@ describe("a closing message", () => {
 
   it("sends the last reply along with the next question", async () => {
     const fetchMock = mockFetch([
-      () => stream([block("fallback", { kind: "greeting", message: "Hello there.", path: "clarify" })]),
+      () => stream([block("fallback", { kind: "not_found", message: "Sorry, not sure.", path: "fallback" })]),
       () => stream([block("fallback", { kind: "closing", message: "", path: "clarify" })]),
-      () => stream([block("fallback", { kind: "greeting", message: "Hello again.", path: "clarify" })]),
+      () => stream([block("fallback", { kind: "greeting", message: "Hello. For example: When is it?", path: "clarify" })]),
+      () => stream([block("fallback", { kind: "closing", message: "", path: "clarify" })]),
     ]);
     openChat();
     const body = (index: number) =>
       JSON.parse(String((askCalls(fetchMock)[index]![1] as RequestInit).body));
-    await send("hi");
-    await screen.findByText("Hello there.");
+    const next = async (text: string) => {
+      await userEvent.type(screen.getByLabelText("Your question"), text);
+      await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    };
+    await send("is there a dress code");
+    await screen.findByText("Sorry, not sure.");
     expect("previous_reply" in body(0)).toBe(false);
-    await userEvent.type(screen.getByLabelText("Your question"), "ok thanks");
-    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    await next("ok thanks");
     await screen.findByRole("img", { name: "Thumbs up" });
-    expect(body(1).previous_reply).toBe("Hello there.");
-    await userEvent.type(screen.getByLabelText("Your question"), "hello");
-    await userEvent.click(screen.getByRole("button", { name: /send/i }));
-    await screen.findByText("Hello again.");
+    expect(body(1).previous_reply).toBe("Sorry, not sure.");
+    await next("hello");
+    await screen.findByText("Hello. For example: When is it?");
     expect("previous_reply" in body(2)).toBe(false);
+    await next("thanks");
+    await waitFor(() => expect(screen.getAllByRole("img", { name: "Thumbs up" })).toHaveLength(2));
+    expect("previous_reply" in body(3)).toBe(false);
   });
 
   it("sends a finished answer's text, at most its last 4000 characters, and nothing after an error", async () => {
@@ -106,7 +112,7 @@ describe("a closing message", () => {
           block("token", { text: "Rs 500" }),
           block("done", { answer_id: 7, answer: "Rs 500", sources: [], path: "new" }),
         ]),
-      () => stream([block("fallback", { kind: "vague", message: long, path: "clarify" })]),
+      () => stream([block("fallback", { kind: "off_topic", message: long, path: "fallback" })]),
       () =>
         stream([
           block("fallback", { kind: "error", message: "The answer service is busy.", path: "error" }),
