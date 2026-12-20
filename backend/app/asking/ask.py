@@ -35,19 +35,20 @@ OFF_TOPIC = fallback(
 BUSY = fallback("error", "The answer service is busy. Try again in a minute.", Path.ERROR)
 
 
-def _sources(found: Iterable[tuple[str, date | None, int | None]]) -> list[dict]:
+def _sources(found: Iterable[tuple[str, date | None, int | None, bool]]) -> list[dict]:
     return [
         {
             "title": title,
             "issued_on": issued_on.isoformat() if issued_on else None,
             "page_no": page_no,
         }
-        for title, issued_on, page_no in dict.fromkeys(found)
+        | ({"sample": True} if sample else {})
+        for title, issued_on, page_no, sample in dict.fromkeys(found)
     ]
 
 
 def _from_memory(answer: CachedAnswer, path: Path) -> Outcome:
-    found = ((s["title"], s["issued_on"], s["page_no"]) for s in answer.sources)
+    found = ((s["title"], s["issued_on"], s["page_no"], s["sample"]) for s in answer.sources)
     return answered(answer.id, answer.text, _sources(found), path)
 
 
@@ -174,5 +175,5 @@ class Asker:
             {asked.sent[number - 1] for number in reply.sources}, key=lambda hit: hit.chunk_id
         )
         answer_id = self._store.save(asked, cited, reply.answer)
-        sources = _sources((hit.title, hit.issued_on, hit.page_no) for hit in cited)
+        sources = _sources((hit.title, hit.issued_on, hit.page_no, hit.sample) for hit in cited)
         return answered(answer_id, reply.answer, sources, Path.NEW)

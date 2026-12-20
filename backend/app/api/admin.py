@@ -117,6 +117,7 @@ def upload(
     issued_on: Annotated[date, Form()],
     scheme: Annotated[str, Form()],
     semester: Annotated[str, Form()],
+    is_sample: Annotated[bool, Form()] = False,
 ) -> dict:
     config = request.app.state.config
     check_audience(request, scheme, semester, None, allow_all=True)
@@ -145,6 +146,7 @@ def upload(
                 "admin",
                 scheme,
                 semester,
+                is_sample,
             )
         except UnsupportedFile as error:
             raise HTTPException(415, "unsupported file") from error

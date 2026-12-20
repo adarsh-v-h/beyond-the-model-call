@@ -45,6 +45,7 @@ export function Documents() {
   const [issuedOn, setIssuedOn] = useState("");
   const [scheme, setScheme] = useState("");
   const [semester, setSemester] = useState("");
+  const [isSample, setIsSample] = useState(false);
   const [missing, setMissing] = useState<FieldId[]>([]);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -100,6 +101,7 @@ export function Documents() {
         issued_on: issuedOn,
         scheme,
         semester,
+        is_sample: isSample,
       });
       navigate(`/admin/documents/${created.id}`);
     } catch (error) {
@@ -209,6 +211,16 @@ export function Documents() {
               if (value) filled("upload-semester");
             }}
           />
+          <label className="field">
+            <span>
+              <input
+                type="checkbox"
+                checked={isSample}
+                onChange={(event) => setIsSample(event.target.checked)}
+              />{" "}
+              Sample document
+            </span>
+          </label>
           <div className="admin-upload-submit">
             <button type="submit" className="pill" disabled={busy}>
               {busy ? "Reading" : "Upload"}

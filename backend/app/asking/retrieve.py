@@ -21,6 +21,7 @@ class Hit:
     title: str
     issued_on: date | None
     page_no: int | None
+    sample: bool = False
 
 
 def fits(alias: str) -> str:
@@ -41,7 +42,7 @@ def search(
 ) -> list[Hit]:
     rows = conn.execute(
         "select c.id, c.text, 1 - (c.embedding <=> %(vector)s) as score, "
-        "c.scheme, c.semester, c.branch, d.title, d.issued_on, c.page_no "
+        "c.scheme, c.semester, c.branch, d.title, d.issued_on, c.page_no, d.is_sample "
         "from chunks c join documents d on d.id = c.document_id "
         f"where c.status = 'approved' and c.embedding_model = %(model)s and {fits('c')} "
         "and not exists (select 1 from chunk_overrides o join chunks n on n.id = o.new_chunk_id "
@@ -49,7 +50,4 @@ def search(
         "order by c.embedding <=> %(vector)s, c.id limit %(k)s",
         {**audience_params(student), "vector": vector, "model": model_name, "k": k},
     ).fetchall()
-    return [
-        Hit(row[0], row[1], float(row[2]), Audience(*row[3:6]), row[6], row[7], row[8])
-        for row in rows
-    ]
+    return [Hit(row[0], row[1], float(row[2]), Audience(*row[3:6]), *row[6:10]) for row in rows]

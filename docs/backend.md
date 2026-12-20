@@ -23,7 +23,7 @@ The code is in `backend/app/documents/`. An admin uploads a file with `POST /api
 2. In one database transaction, the document row is written as pending. The branches and the subject names are read once per document and passed down.
 3. A page with at least 30 characters of text is digital: its text is split into pieces.
 4. Any other page is a scan. The scan reader finds the words and their boxes. If the table finder sees a ruled table (at least 3 rows and 2 columns), the words are placed in its cells and turned into timetable pieces. Otherwise the words are joined in reading order and split like digital text.
-5. All pieces are embedded in one call and saved as pending chunks with their labels. Digital pieces get scheme and semester from the upload form, a branch from word matching and a category from the closest sample question. Timetable pieces get their labels from the table itself.
+5. All pieces are embedded in one call and saved as pending chunks with their labels. The document row keeps `is_sample` from the upload form's optional `is_sample` field (default false). Digital pieces get scheme and semester from the upload form, a branch from word matching and a category from the closest sample question. Timetable pieces get their labels from the table itself.
 
 6. Last, still inside the transaction, the original file and a PNG of each page go to the file store under `documents/<id>/`. If reading, embedding or a row fails, no file is written. If a file cannot be written, the error passes through and the rows are rolled back.
 
@@ -204,7 +204,7 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 | Event | Data |
 |---|---|
 | `token` | `{"text"}`: the whole answer, in one event, for a new answer as for a saved or shared one |
-| `done` | `{"answer_id", "answer", "sources", "path"}`; `answer_id` is null when nothing was saved; each source is `{"title", "issued_on", "page_no"}` with `issued_on` as `YYYY-MM-DD` or null; path `exact` or `new` |
+| `done` | `{"answer_id", "answer", "sources", "path"}`; `answer_id` is null when nothing was saved; each source is `{"title", "issued_on", "page_no"}` with `issued_on` as `YYYY-MM-DD` or null, plus `"sample": true` only when its document is a sample; path `exact` or `new` |
 | `fallback` | `{"kind", "message", "path"}`; kind is one of the screen kinds, `not_found`, `off_topic`, `no_documents` or `error`; path `clarify`, `fallback` or `error` |
 
 ### Calls (design section 4)

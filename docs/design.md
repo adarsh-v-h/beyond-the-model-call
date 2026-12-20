@@ -18,7 +18,7 @@ It is a prototype for a college project, with clean, swappable parts.
 | Students | B.E. only. Schemes 2021, 2022, 2025. Branches CS, IS, EC, EE, ME, CV |
 | Look | Light and warm, black text, one red accent, dot font for a few headings. No dark mode, no gradients |
 | Admin page | No login. The backend listens on this laptop only |
-| Demo documents | Pages 1 to 6 of the VTU timetable, plus made-up ones close to real life, marked "Sample" in the file and in answers, with no official letterhead |
+| Demo documents | Pages 1 to 6 of the VTU timetable, plus made-up ones close to real life, with a "Sample" line in each file and no official letterhead. They are uploaded as samples, so an answer built on them says "Sample" on its source line |
 | Nemotron calls | As few as possible: one for a new question, none for a repeat |
 | Student profile | Scheme, semester and branch, from dropdowns. No USN |
 | Embedding model | `bge-small-en-v1.5`, runs locally |
@@ -100,6 +100,10 @@ Tests use a fake answer model. Real calls are made only for the final check, wit
 5. Update the cache (section 9).
 
 Labels belong to each piece, not to the file. One timetable PDF can hold CS, EC and ME.
+
+### Sample documents
+
+The upload form has a "Sample document" box. It sets `documents.is_sample` once, at upload. An answer built on a piece of a sample document says "Sample" after the title on its source line, also when it comes from the saved answers. The made-up demo circulars are samples; the real timetable is not. The mark exists so nobody mistakes a made-up circular for a real notice.
 
 ## 6. Who decides the labels
 
@@ -210,7 +214,7 @@ An unneeded block costs one extra Nemotron call. A missed block is the real risk
 
 | Table | Holds | Columns |
 |---|---|---|
-| `documents` | Uploaded files | id, title, file_path, uploaded_by, uploaded_at, issued_on, status |
+| `documents` | Uploaded files | id, title, file_path, uploaded_by, uploaded_at, issued_on, status, is_sample (set at upload; answers show "Sample") |
 | `chunks` | Pieces of a file | id, document_id, scheme, semester, branch, category, text, page_no, embedding, embedding_model, valid_until, status (pending / approved / replaced / withdrawn) |
 | `answers` | One row per answer | id, scheme, semester, branch, category, answer_text, is_valid, expires_at, hit_count, is_manual, created_at |
 | `question_variants` | Ways to ask | id, answer_id, scheme, semester, branch, question_text, cleaned_text, embedding, embedding_model, status (original / reviewed) |
