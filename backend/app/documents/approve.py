@@ -170,13 +170,18 @@ def _mark_answered(
     if not piece_ids:
         return set()
     questions = conn.execute(
-        "select id, cleaned_text, scheme, semester, branch from unanswered "
-        "where answered_by is null order by id"
+        "select id, cleaned_text, scheme, semester, branch, embedding, embedding_model "
+        "from unanswered where answered_by is null order by id"
     ).fetchall()
-    answered = [
-        question_id
-        for question_id, cleaned, *audience in questions
-        if conn.execute(
+    answered = []
+    for question_id, cleaned, *audience, vector, model in questions:
+        if vector is None or model != embedder.model_name:
+            vector = embedder.embed_query(cleaned)
+            conn.execute(
+                "update unanswered set embedding = %s, embedding_model = %s where id = %s",
+                (vector, embedder.model_name, question_id),
+            )
+        found = conn.execute(
             "select 1 from chunks c where c.id = any(%(pieces)s) "
             f"and c.embedding_model = %(model)s and {fits('c')} "
             "and 1 - (c.embedding <=> %(vector)s) >= %(min)s limit 1",
@@ -184,12 +189,12 @@ def _mark_answered(
                 **audience_params(Audience(*audience)),
                 "pieces": piece_ids,
                 "model": embedder.model_name,
-                "vector": embedder.embed_query(cleaned),
+                "vector": vector,
                 "min": config.answered_min,
             },
         ).fetchone()
-        is not None
-    ]
+        if found is not None:
+            answered.append(question_id)
     return _ids(
         conn,
         "update unanswered set answered_by = %s where id = any(%s) returning id",
