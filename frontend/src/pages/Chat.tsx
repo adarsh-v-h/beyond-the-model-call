@@ -43,7 +43,7 @@ function keepOffered(profile: Profile, options: Options): Profile {
 
 function replyText(answer: Answer | undefined): string | undefined {
   if (answer?.status === "done") return answer.text.slice(-PREVIOUS_REPLY_LENGTH);
-  if (answer?.status === "fallback" && !answer.error) return answer.message.slice(-PREVIOUS_REPLY_LENGTH);
+  if (answer?.status === "fallback" && answer.sendable) return answer.message.slice(-PREVIOUS_REPLY_LENGTH);
   return undefined;
 }
 
@@ -55,7 +55,12 @@ function applyEvent(answer: Answer, event: AskEvent): Answer {
     return { status: "done", text: event.answer, sources: event.sources, answerId: event.answer_id };
   }
   if (event.kind === "closing") return { status: "reaction" };
-  return { status: "fallback", message: event.message, error: event.kind === "error" };
+  return {
+    status: "fallback",
+    message: event.message,
+    error: event.kind === "error",
+    sendable: event.path === "fallback",
+  };
 }
 
 export function Chat() {
@@ -116,7 +121,7 @@ export function Chat() {
       { id, question: trimmed, profile, answer: { status: "streaming", text: "" } },
     ]);
     const failed = (answer: Answer): Answer =>
-      answer.status === "streaming" ? { status: "fallback", message: FAILED, error: true } : answer;
+      answer.status === "streaming" ? { status: "fallback", message: FAILED, error: true, sendable: false } : answer;
     try {
       await ask(
         trimmed,

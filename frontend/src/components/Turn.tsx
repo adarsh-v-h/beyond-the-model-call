@@ -7,7 +7,7 @@ import { ApiError, reportAnswer, type Profile, type Source } from "../api/client
 export type Answer =
   | { status: "streaming"; text: string }
   | { status: "done"; text: string; sources: Source[]; answerId: number | null }
-  | { status: "fallback"; message: string; error: boolean }
+  | { status: "fallback"; message: string; error: boolean; sendable: boolean }
   | { status: "reaction" };
 
 export type TurnData = { id: number; question: string; profile: Profile; answer: Answer };
@@ -17,7 +17,7 @@ export const FAILED = "Something went wrong. Try again.";
 export function failedAnswer(error: unknown): Answer {
   const refused =
     error instanceof ApiError && error.fromServer && error.status >= 400 && error.status < 500;
-  return { status: "fallback", message: refused ? error.message : FAILED, error: true };
+  return { status: "fallback", message: refused ? error.message : FAILED, error: true, sendable: false };
 }
 
 function sourceLine(sources: Source[]): string {
