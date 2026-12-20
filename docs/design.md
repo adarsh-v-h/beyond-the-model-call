@@ -110,7 +110,7 @@ The upload form has a "Sample document" box. It sets `documents.is_sample` once,
 
 The college wants to see which upload solved which open question. On approval, each open `unanswered` question is embedded and compared with the pieces this approval made live and that the question's student may see. When the best score is at least `answered_min`, the question gets this document in `answered_by`. Skipped pieces and pieces of other documents never count. A question keeps the first document that answered it. Withdrawing the document opens its questions again, and so does a student asking the question again with no answer. The Questions page lists open questions first and links each marked one to its document. Marking only shows; the admin still presses Done.
 
-The cut-off `answered_min` is 0.72. It was measured on the 80 exam questions in `eval/`: at 0.72 it marks 28 of the 30 questions a document answers and wrongly marks 1 of the 50 that no document answers; at 0.65 it wrongly marks 30 of the 50. The same questions were used to choose it, so the numbers are not an independent test.
+The cut-off `answered_min` is 0.72. It was measured on the 80 exam questions in `eval/`: at 0.72 it marks 28 of the 30 questions a document answers and wrongly marks 1 of the 50 that no document answers; at 0.65 it wrongly marks 30 of the 50. The same questions were used to choose it, so the numbers are not an independent test. It was a one-off measurement made with a script that is not in the repository, so it cannot be repeated from `eval/` as it stands; measure again before the cut-off is changed.
 
 ## 6. Who decides the labels
 
