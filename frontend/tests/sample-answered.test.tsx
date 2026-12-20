@@ -89,29 +89,27 @@ describe("sample documents", () => {
   });
 });
 
-describe("answered questions", () => {
-  it("links an unanswered question to the document that now answers it", async () => {
-    const row = { scheme: "2022", semester: "5", branch: "CS", category: "Exam day" };
+describe("unanswered questions", () => {
+  it("names no answering document, even when a row carries one", async () => {
     routeFetch({
       "GET /api/admin/answers?reported=true": json([]),
       "GET /api/admin/unanswered": json([
-        { ...row, id: 1, question_text: "Can I write in Hindi?", asked_count: 1 },
         {
-          ...row,
           id: 2,
           question_text: "Is there a dress code?",
+          scheme: "2022",
+          semester: "5",
+          branch: "CS",
+          category: "Exam day",
           asked_count: 4,
           answered_by: { id: 12, title: "Dress code notice" },
         },
       ]),
     });
     renderAt("/admin/questions");
-    const table = await screen.findByRole("region", { name: /^Unanswered\s*2$/ });
-    const rows = within(table).getAllByRole("row");
-    expect(within(rows[1]!).queryByRole("link")).toBeNull();
-    const link = within(rows[2]!).getByRole("link", { name: "Dress code notice" });
-    expect(link.getAttribute("href")).toBe("/admin/documents/12");
-    expect(within(rows[2]!).getAllByRole("cell")[0]!.textContent).toContain("Answered by");
-    expect(within(rows[2]!).getByRole("button", { name: "Done: Is there a dress code?" })).toBeTruthy();
+    const table = await screen.findByRole("region", { name: /^Unanswered\s*1$/ });
+    expect(within(table).queryByRole("link")).toBeNull();
+    expect(table.textContent).not.toContain("Answered by");
+    expect(table.textContent).not.toContain("Dress code notice");
   });
 });
