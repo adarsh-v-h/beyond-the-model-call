@@ -53,11 +53,11 @@ A reader returns blocks in reading order. A `Block` has a kind (heading, text, c
 
 `PaddleOcrReader` works in three steps:
 
-1. The layout model PP-DocLayoutV3 finds the regions of the page, with a label, a box and a score. `keep_regions` drops a region that lies more than 80% inside another one, so nothing is read twice. When two regions cover the same place, the one with the higher score stays; with equal scores both stay.
+1. The layout model PP-DocLayoutV3 finds the regions of the page, with a label, a box and a score. `keep_regions` drops a region that lies more than 80% inside another one, so nothing is read twice. A region labelled `image` never hides what lies inside it, because a picture gives no text; it is dropped only when another region covers it. When two regions cover the same place, the one with the higher score stays; with equal scores both stay.
 2. PaddleOCR-VL-1.8 reads each region from a crop with 8 pixels more on each side. Tables, charts and other text have their own prompt. Regions with the label `image` are not read.
 3. `to_block` turns the label and the text into a block. Page numbers and empty text are left out. `read_table` reads the table marks of the model; a merged cell gets the text of the cell it belongs to.
 
-Both models come from Hugging Face, pinned by revision, and are kept in `data/models`. The first scan loads them, and downloads them when they are missing. The `mlx` libraries are imported only then, because other machines do not have them.
+Both models come from Hugging Face, pinned by revision, and are kept in `data/models`. The first scan loads them, and downloads them when they are missing. The `mlx` libraries are imported only then, because other machines do not have them. `mlx` is declared directly in `requirements.in` because the reader imports it. `mlx-vlm` pulls in `opencv-python` on Apple silicon, and `opencv-python-headless` is pinned too; both install the `cv2` folder, so their two pins must stay at the same version.
 
 All loading and reading runs in one thread that belongs to the reader. MLX works only in the thread that loaded the model, and FastAPI serves requests from many threads. So scans are read one at a time, and a second upload waits. An error in that thread reaches the caller.
 
