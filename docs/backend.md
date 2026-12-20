@@ -144,7 +144,7 @@ The code is in `backend/app/asking/` and the routes in `backend/app/api/ask.py` 
 - `events.py`: `Event`, `Outcome`, the event kinds (`Kind`) and the paths (`Path`), which are the values `query_log` allows.
 - `screen.py`: the questions that get a short message and go no further.
 - `clean.py`: the cleaned wording, used as the key everywhere.
-- `closing.py`: `load_examples`, which reads the labelled closing examples, and `only_closes`, the closing rule of step 1.
+- `closing.py`: `load_examples`, which reads the labelled closing examples, `QUESTION_MARKS`, `ends_asking`, and `ClosingRule`, the closing rule of step 1, shared by the asker and `scripts/eval/closing.py`.
 - `cache.py`: `AnswerCache`, loading saved answers and picking one for a student.
 - `retrieve.py`: the search, and the SQL that fits a row to a student.
 - `prompt.py`: the prompt, `reply_schema` (the JSON format the model must use) and `parse_reply`.
@@ -157,7 +157,15 @@ The category router, `dedupe_max` and the token budget of the design are not bui
 
 1. **Screen** (`screen.py`). Empty text, text over `MAX_LENGTH` (500) characters, a greeting, two questions (two groups of question marks with a letter or digit between them, so `exam??` is one question), a semester other than the profile's (`3rd sem`, `sem 3`, `third semester`, `III sem`, `2nd year`) or fewer than 3 words gets a short message with path `clarify`. Replies to students are short and plain and leave out "Please". Nothing is embedded, searched or cached.
 
-   **Closing**. After an empty or too-long message, and before every other screen message, comes the closing rule (`only_closes` in `closing.py`): a message with no `?` whose cleaned text gets a `closing_judge` score of `closing_min` (0.8) or above is a closing. It gets one `fallback` event with kind `closing`, an empty message and path `clarify`, which the page shows as a thumbs-up. There is no search, no model call and no `unanswered` row; the `query_log` row is written as for any question. Any other message goes on to the screen messages as before.
+   **Closing**. Before the screen, `Asker.ask(question, student, previous_reply=None)` runs `ClosingRule.closes(question, previous_reply)` in `closing.py`, in this order:
+   1. Previous reply. When the previous reply, stripped of white space, ends with a question mark of `QUESTION_MARKS`, no message is a closing, not even an emoji one; the rest of the flow runs as usual, so a lone thumbs-up emoji then gets "Type a question.".
+   2. Emoji closing. Drop white space, U+FE0F and the skin-tone modifiers U+1F3FB to U+1F3FF from the raw message. If at least one character is left, every character left is in `closing_emoji`, and the raw message has at most `MAX_LENGTH` characters, it is a closing, without the judge. Any other message without a letter or digit keeps the `empty` reply of the screen.
+   3. Empty and too long. A message without a letter or digit, or over `MAX_LENGTH`, is never judged; the screen gives its reply.
+   4. Question marks. A raw message holding any of `?`, U+00BF, U+061F, U+037E, U+2753, U+2754, U+2047, U+2048, U+2049, U+FF1F and U+FE56 is never a closing.
+   5. Request words. A message whose cleaned text holds one of `closing_veto_words` as a whole word is never a closing. A word is a run of letters and digits, so `Wrong, thanks` and `can't` match, and `nothing` does not match `not`. The pattern is built from the config once, like `exam_words`.
+   6. Score. Otherwise the message is a closing when `closing_judge.score(clean(question))` is `closing_min` (0.8) or above.
+
+   A closing gets one `fallback` event with kind `closing`, an empty message and path `clarify`, which the page shows as a thumbs-up. When the previous reply, stripped, is the not-found or the no-documents message, a closing instead gets `{"kind": "closing_unanswered", "message": "No problem. The exam section can help with that question.", "path": "clarify"}`. Either way there is no search, no model call and no `unanswered` row; the `query_log` row is written as for any question. Any other message goes on to the screen as before.
 2. **Clean** (`clean.py`). NFKC, lowercase, single spaces, no trailing `?`, `.` or `!`, and the short forms in `backend/glossary.json` expanded as whole words, longest first. Words such as "not" are never dropped.
 3. **Memory** (`cache.py`). The answers saved for the same cleaned wording are taken from memory, or loaded from the database and kept in memory when there are any. `pick` keeps the answers whose audience fits the student, that are not expired and not blocked for the student, and takes the narrowest; two different answers equally narrow is a miss. A hit adds 1 to `hit_count` and answers at once with path `exact`.
 4. **Reported**. If the same wording for this student belongs to an answer with `report_limit` reports or more, the student gets the not-found message. The answer stays hidden until an admin edits it or sets it valid.
@@ -206,13 +214,13 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 
 ### Events
 
-`POST /api/ask` takes `{"question", "scheme", "semester", "branch"}`. Scheme, semester and branch are checked before the stream starts, so a bad value is a 422 and never a broken stream. There are two length limits: over 500 characters (`MAX_LENGTH`) the student gets the friendly message, and over 2000 (`MAX_REQUEST_LENGTH`) the request is a 422, which keeps a huge text out of `query_log`. The response is server-sent events; each event's name is its kind and its data is JSON:
+`POST /api/ask` takes `{"question", "scheme", "semester", "branch"}` and an optional `previous_reply`: the text of the reply just before, a string or null, at most 4000 characters (`MAX_PREVIOUS_REPLY_LENGTH`; longer is a 422). Scheme, semester and branch are checked before the stream starts, so a bad value is a 422 and never a broken stream. There are two length limits: over 500 characters (`MAX_LENGTH`) the student gets the friendly message, and over 2000 (`MAX_REQUEST_LENGTH`) the request is a 422, which keeps a huge text out of `query_log`. The response is server-sent events; each event's name is its kind and its data is JSON:
 
 | Event | Data |
 |---|---|
 | `token` | `{"text"}`: the whole answer, in one event, for a new answer as for a saved or shared one |
 | `done` | `{"answer_id", "answer", "sources", "path"}`; `answer_id` is null when nothing was saved; each source is `{"title", "issued_on", "page_no"}` with `issued_on` as `YYYY-MM-DD` or null, plus `"sample": true` only when its document is a sample; path `exact` or `new` |
-| `fallback` | `{"kind", "message", "path"}`; kind is one of the screen kinds, `closing` (with an empty message), `not_found`, `off_topic`, `no_documents` or `error`; path `clarify`, `fallback` or `error` |
+| `fallback` | `{"kind", "message", "path"}`; kind is one of the screen kinds, `closing` (with an empty message), `closing_unanswered`, `not_found`, `off_topic`, `no_documents` or `error`; path `clarify`, `fallback` or `error` |
 
 ### Calls (design section 4)
 
@@ -237,7 +245,9 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 
 To retrain, add a row `{"text": "...", "closing": true}` (or `false`) to `backend/closing_examples.json` and restart the server; the new fit happens at the first message. Never add rows from `eval/closing-test.json`, which is the unseen test.
 
-`cd backend && .venv/bin/python -m scripts.eval.closing` scores every row of `eval/closing-test.json` with the same rule as the asker and prints the real messages wrongly given a thumbs-up with their texts, the closings caught, the time of the first call (embedder load and training), and the average, 95th percentile and worst time per message after it.
+`cd backend && .venv/bin/python -m scripts.eval.closing` scores every row of `eval/closing-test.json` with `ClosingRule`, the same rule as the asker without a previous reply, and prints the real messages wrongly given a thumbs-up with their texts, the closings caught, the time of the first judge call (embedder load and training), and the average, 95th percentile and worst time per message. It then prints how many rows of `backend/closing_examples.json` marked as needing a reply would get the thumbs-up, with their texts; the wanted number is 0.
+
+The edge cases behind the rule were found on 20 Dec: "thanks why" scored 0.81 and "thanks tell me more" 0.82 and got the thumbs-up; a full-width question mark passed the old `?` guard; a lone thumbs-up emoji got "Type a question."; "ok" after the assistant's own question is an answer, not a closing; and a thumbs-up straight after "Sorry, I am not sure" can feel dismissive. The request words can only stop a thumbs-up, never give one. The example list grew from 178 to 251 rows with these cases.
 
 ### Reports and the admin answer routes
 

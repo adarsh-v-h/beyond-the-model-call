@@ -49,9 +49,18 @@ It is a prototype for a college project, with clean, swappable parts.
 
 ## 4. When a student asks
 
-First, a message that only closes the chat ("thanks", "ok bye", "got it") gets a thumbs-up and no reply text. It is judged after the empty and too-long checks and before every other one. A message with a `?` is never judged a closing. For any other message the closing judge (section 12) gives the share from 0 to 1 that it only closes the chat; at `closing_min` (0.8) or above, the student gets the thumbs-up. **No search and no Nemotron call**, and nothing goes into `unanswered`.
+First, a message that only closes the chat ("thanks", "ok bye", "got it") gets a thumbs-up and no reply text. The page sends the text of the reply just before with each question. The rules, in order:
 
-Why: "thanks" used to get the greeting text. The owner wanted a thumbs-up instead, decided by a learned classifier and not a word list, with one hard rule: never a thumbs-up for a message that needs a reply. A closing that gets a normal text reply is fine.
+1. If the previous reply ends with a question mark, the assistant asked something, so no message gets the thumbs-up; "ok" is then an answer. The rest of the flow runs as usual.
+2. A message of closing emoji only (thumbs up, folded hands, OK hand, smiling faces, handshake, victory hand, waving hand and red heart: the list `closing_emoji`, with any skin tone, U+FE0F and spaces) gets the thumbs-up without the judge. Any other message without a letter or digit gets "Type a question." as before.
+3. Empty and too-long messages get their usual reply.
+4. A message with any question mark (`?` and the Spanish, Arabic, Greek, full-width, small and emoji forms) is never a closing.
+5. A message holding a request word of `closing_veto_words` (why, when, tell, explain, but, not, wrong, wait and others) as a whole word is never a closing.
+6. Otherwise the closing judge (section 12) gives the share from 0 to 1 that it only closes the chat; at `closing_min` (0.8) or above, the student gets the thumbs-up.
+
+When the previous reply was "Sorry, I am not sure..." or "There are no documents...", a closing gets the short text "No problem. The exam section can help with that question." instead of the thumbs-up. **No search and no Nemotron call**, and nothing goes into `unanswered`.
+
+Why: "thanks" used to get the greeting text. The owner wanted a thumbs-up instead, decided by a learned classifier and not a word list, with one hard rule: never a thumbs-up for a message that needs a reply. A closing that gets a normal text reply is fine. The extra rules come from edge cases found on 20 Dec (section 16). The request words can only stop a thumbs-up, never give one, so the classifier still decides every thumbs-up given to text.
 
 1. Clean the text: lowercase, single spaces, short forms expanded (`reval` to `revaluation`).
 2. Look for the same cleaned wording in the cache. Found: answer at once. **No Nemotron call.**
@@ -374,7 +383,14 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 
 | Edge case | Fix |
 |---|---|
-| A real question looks like a closing ("thx bro and the hall ticket?") | A `?` always means a reply. Otherwise only a score of `closing_min` (0.8) or above gets the thumbs-up, a cut-off set above the lowest safe one. A closing that is missed gets the usual text reply, which is fine. Each message is judged alone, without the earlier turns. |
+| A real question looks like a closing ("thx bro and the hall ticket?") | A question mark always means a reply. Otherwise only a score of `closing_min` (0.8) or above gets the thumbs-up, a cut-off set above the lowest safe one. A closing that is missed gets the usual text reply, which is fine. |
+| A short request scores high ("thanks why" 0.81, "thanks tell me more" 0.82, found 20 Dec) | A request word of `closing_veto_words` as a whole word stops the thumbs-up. The list can only stop a thumbs-up, never give one. |
+| A question mark of another script ("thanks？", full-width, found 20 Dec) | All eleven question-mark characters stop the thumbs-up, not only `?`. |
+| A lone emoji closing (a lone thumbs-up emoji got "Type a question.", found 20 Dec) | A message of closing emoji only gets the thumbs-up without the judge. |
+| "ok" after the assistant's own question | It is an answer. When the previous reply ends with a question mark, no message gets the thumbs-up. |
+| A thumbs-up straight after "Sorry, I am not sure" can feel dismissive | After the not-found or no-documents reply, a closing gets "No problem. The exam section can help with that question." instead. |
+
+The example list `backend/closing_examples.json` grew from 178 to 251 rows with these cases.
 
 ## 17. Open
 

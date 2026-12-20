@@ -43,6 +43,8 @@ The Documents and Questions pages never show "Request failed"; they set their ow
 
 The backend sends an answer as one `token` with the whole text. The chat page shows `token` text with the red caret until `done` comes. `done` replaces the text with the final answer and adds the source line. `fallback` shows the fallback box, neutral unless its `kind` is `error`. A `fallback` of kind `closing` is the one exception: `applyEvent` turns it into the `reaction` answer, which shows no reply. `Turn` puts a `span.msg-reaction` with `role="img"` and `aria-label="Thumbs up"` as the last child of the student's bubble; its only content is the thumbs-up emoji (U+1F44D), drawn as a small round pill that hangs over the bubble's bottom inner corner, like a WhatsApp reaction. A failed request, or a stream that ends with neither, shows "Something went wrong. Try again." in the red form of the box.
 
+`ask` in `src/api/client.ts` takes the previous reply as its last argument and sends it as `previous_reply` only when there is one. The chat page takes it from the turn just before: the answer text of a finished answer, or the message of a fallback that is not an error (a `closing_unanswered` fallback shows its text like any other), cut to its last 4000 characters. The key is absent, never null, for the first question, after a turn that got the reaction and after an error. The backend needs it to tell "ok" as an answer to its own question from a closing, and to avoid a bare thumbs-up after a no-answer reply (see `docs/backend.md`, "Closing").
+
 ## Run the dev server
 
 Start the backend on port 8000, then:
