@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Link } from "react-router";
 import {
   listReported,
   listUnanswered,
@@ -129,14 +128,6 @@ export function Questions() {
                     <tr key={item.id}>
                       <td className="wrap">
                         {item.question_text}
-                        {item.answered_by && (
-                          <p className="soft">
-                            Answered by{" "}
-                            <Link to={`/admin/documents/${item.answered_by.id}`}>
-                              {item.answered_by.title}
-                            </Link>
-                          </p>
-                        )}
                       </td>
                       <td>{item.category}</td>
                       <td>{valueInWords(item.scheme)}</td>
