@@ -23,7 +23,7 @@ class Action:
 class ApproveResult:
     invalidated: frozenset[int]
     blocked: frozenset[int]
-    answered: frozenset[int] = field(default=frozenset(), compare=False)
+    answered: tuple[tuple[int, str], ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True)
@@ -164,14 +164,14 @@ def _check_saved_questions(
     )
 
 
-def _mark_answered(
-    conn: Connection, embedder: Embedder, config: Config, document_id: int, piece_ids: list[int]
-) -> set[int]:
+def _delete_answered(
+    conn: Connection, embedder: Embedder, config: Config, piece_ids: list[int]
+) -> tuple[tuple[int, str], ...]:
     if not piece_ids:
-        return set()
+        return ()
     questions = conn.execute(
         "select id, cleaned_text, scheme, semester, branch, embedding, embedding_model "
-        "from unanswered where answered_by is null order by id"
+        "from unanswered order by id"
     ).fetchall()
     answered = []
     for question_id, cleaned, *audience, vector, model in questions:
@@ -195,11 +195,10 @@ def _mark_answered(
         ).fetchone()
         if found is not None:
             answered.append(question_id)
-    return _ids(
-        conn,
-        "update unanswered set answered_by = %s where id = any(%s) returning id",
-        (document_id, answered),
-    )
+    rows = conn.execute(
+        "delete from unanswered where id = any(%s) returning id, question_text", (answered,)
+    ).fetchall()
+    return tuple(sorted((row[0], row[1]) for row in rows))
 
 
 def approve(
@@ -233,11 +232,9 @@ def approve(
             approved.append(piece)
         for piece in approved:
             _check_saved_questions(conn, config, piece, invalidated, blocked)
-        answered = _mark_answered(
-            conn, embedder, config, document_id, [piece.id for piece in approved]
-        )
+        answered = _delete_answered(conn, embedder, config, [piece.id for piece in approved])
         conn.execute("update documents set status = 'approved' where id = %s", (document_id,))
-    return ApproveResult(frozenset(invalidated), frozenset(blocked), frozenset(answered))
+    return ApproveResult(frozenset(invalidated), frozenset(blocked), answered)
 
 
 def _move_document(conn: Connection, document_id: int, old: str, new: str) -> list[int]:
@@ -260,9 +257,6 @@ def withdraw(conn: Connection, document_id: int) -> ApproveResult:
             conn, "select answer_id from answer_blocks where chunk_id = any(%s)", (pieces,)
         )
         conn.execute("delete from chunk_overrides where new_chunk_id = any(%s)", (pieces,))
-        conn.execute(
-            "update unanswered set answered_by = null where answered_by = %s", (document_id,)
-        )
     return ApproveResult(frozenset(invalidated), frozenset(blocked))
 
 

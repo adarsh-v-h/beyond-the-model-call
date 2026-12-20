@@ -102,7 +102,7 @@ class Store:
                 "category, embedding, embedding_model) values (%(question)s, %(cleaned)s, "
                 "%(scheme)s, %(semester)s, %(branch)s, %(category)s, %(vector)s, %(model)s) "
                 "on conflict (cleaned_text, scheme, semester, branch) "
-                "do update set asked_count = unanswered.asked_count + 1, answered_by = null, "
+                "do update set asked_count = unanswered.asked_count + 1, "
                 "embedding = excluded.embedding, embedding_model = excluded.embedding_model",
                 {
                     **audience_params(asked.student),
