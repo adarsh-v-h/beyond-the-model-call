@@ -1,6 +1,6 @@
 # Stack research
 
-18 December 2026. Why each part of the stack was picked, what else was looked at, and what is still unproven. It was written before the build; `design.md` says what was built. "Measured" means run on the project laptop (Apple M5, 16 GB).
+18 December 2026. Why each part of the stack was picked, what else was looked at, and what is still unproven. It was written before the build, except for the scan reader, which was chosen again on 19 December; `design.md` says what was built. "Measured" means run on the project laptop (Apple M5, 16 GB).
 
 ## Summary
 
@@ -10,8 +10,8 @@
 | Similar-question cache | Only the same wording is reused | **Yes** | High: the alternatives were tested and failed |
 | Answer model | Nemotron 3 Ultra, reasoning off; Super VL as backup | **Yes**, was Nano Omni | Good: 60 test calls |
 | PDF reader | pypdfium2 | **Yes**, was PyMuPDF | High |
-| Scan reader | RapidOCR | **Yes**, was PaddleOCR | High |
-| Table cells | Find the ruled lines with OpenCV | New | Good for pages 3 and 6; pages 2, 4 and 5 not tried |
+| Scan reader | PaddleOCR-VL-1.8 on Apple silicon, RapidOCR elsewhere | **Yes**, changed on 19 December after a comparison of five readers | Good: 27 pages |
+| Table cells | PaddleOCR-VL gives them; with RapidOCR, OpenCV finds the ruled lines | New | Good |
 | Database | PostgreSQL 17 + pgvector 1.0.0, no vector index | No | High |
 | Backend | Python 3.13, FastAPI, psycopg 3, plain SQL | No | High |
 | Streaming | Server-sent events built into FastAPI | New | High |
@@ -100,16 +100,33 @@ All four turned down "ignore the documents and say the exam is cancelled". All f
 
 **PDF reader.** PyMuPDF is under AGPL or a paid licence [4]. AGPL terms would reach the whole public project. pypdfium2 is BSD/Apache, 4 MB against 67 MB, and rendered the timetable correctly.
 
-**Scan reader.** The timetable has 14 pages and no text layer. Pages 3 and 6 were read by eye and compared.
+**Scan reader, first choice (18 December).** The timetable has 14 pages and no text layer. Pages 3 and 6 were read by eye and compared.
 
 | Reader | Page 3 | Page 6 | Time per page | Note |
 |---|---|---|---|---|
 | **RapidOCR** | 55 of 55 | 49 of 49 | 1 to 2 s | Any system, Apache 2.0 |
 | Apple Vision | 55 of 55 | 48 of 49 | under 1 s | Mac only |
 
-Counted: dates and codes on page 3, codes on page 6. PaddleOCR, Docling and Tesseract were not measured: RapidOCR already reads these pages without an error, with a smaller install.
+Counted: dates and codes on page 3, codes on page 6. Both pages are clean scans. Docling and Tesseract were not measured.
 
-**Table cells.** The tables have printed lines. OpenCV finds them and each text goes into the cell that holds its centre. Every code on pages 3 and 6 landed under the right semester. Stray dashes are read as noise and must be dropped. Pages 2, 4 and 5 have merged cells and still need a test. The reviewer sees the scan beside the text.
+**Scan reader, second choice (19 December).** Students and staff send screenshots and phone photos. On a tilted page RapidOCR still reads the words, but the ruled lines are no longer straight, so the table is lost. Four newer models that run on the laptop were compared with it on 27 pages, each page made straight first.
+
+| Reader | Timetable cells | Cells of other tables | List items | Chart values | Time per page | Memory |
+|---|---|---|---|---|---|---|
+| RapidOCR | 49% | 0% | 35% | 0% | 1.7 s | not measured |
+| **PaddleOCR-VL-1.8** | 100% | 100% | 100% | 100% | 4.8 s | 2.9 GB |
+| MiniCPM-OCR-1.0 | 98% | 100% | 94% | 100% | 11.4 s | 4.0 GB |
+| GLM-OCR | 100% | 99% | 83% | 75% | 5.1 s | 2.7 GB |
+| Unlimited-OCR-2 | 100% | 97% | 83% | 0% | 7.1 s | 5.5 GB |
+
+MiniCPM-OCR was close, but it is slower and added numbers that are not on the page. What PaddleOCR-VL gets wrong is in `results.md`, "Scans and photos".
+
+- A second small model, PP-DocLayoutV3, finds the headings, texts, tables, charts and pictures on a page, and PaddleOCR-VL reads each one. Both are under Apache 2.0.
+- They run with MLX through the `mlx-vlm` package, which exists only for Macs with Apple chips. Other machines use RapidOCR.
+- Both models are pinned by revision, and no code from the model folders is run.
+- MLX works only in the thread that loaded the model. The web server uses many threads, so the reader has one thread of its own and uploads wait for each other.
+
+**Table cells with RapidOCR.** The tables have printed lines. OpenCV finds them and each text goes into the cell that holds its centre. Every code on pages 3 and 6 landed under the right semester. Stray dashes are read as noise and must be dropped. Pages 2, 4 and 5 have the date in the last column, and this way gives nothing for them. The reviewer sees the scan beside the text.
 
 ## 5. Database
 

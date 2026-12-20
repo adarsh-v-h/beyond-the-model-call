@@ -1,3 +1,4 @@
+import platform
 from datetime import UTC, datetime
 
 from app.adapters.answer_model import NvidiaAnswerModel
@@ -13,11 +14,20 @@ from app.adapters.fakes import (
     InMemoryFileStore,
 )
 from app.adapters.file_store import LocalFileStore
+from app.adapters.paddle_reader import PaddleOcrReader
 from app.adapters.pdf_reader import PdfiumReader
-from app.adapters.ports import Parts
+from app.adapters.ports import Parts, ScanReader
 from app.adapters.scan_reader import RapidOcrReader
 from app.asking.closing import load_examples
 from app.settings import PROJECT_DIR, Settings
+
+MODELS_DIR = PROJECT_DIR / "data" / "models"
+
+
+def _scan_reader() -> ScanReader:
+    if platform.system() == "Darwin" and platform.machine() == "arm64":
+        return PaddleOcrReader(MODELS_DIR)
+    return RapidOcrReader()
 
 
 def build_parts(settings: Settings, fake: bool) -> Parts:
@@ -31,7 +41,7 @@ def build_parts(settings: Settings, fake: bool) -> Parts:
             InMemoryFileStore(),
             FakeClosingJudge({}),
         )
-    embedder = FastEmbedEmbedder(settings.embedding_model, PROJECT_DIR / "data" / "models")
+    embedder = FastEmbedEmbedder(settings.embedding_model, MODELS_DIR)
     return Parts(
         SystemClock(),
         embedder,
@@ -42,7 +52,7 @@ def build_parts(settings: Settings, fake: bool) -> Parts:
             settings.nvidia_fallback_model,
         ),
         PdfiumReader(),
-        RapidOcrReader(),
+        _scan_reader(),
         LocalFileStore(PROJECT_DIR / "data" / "uploads"),
         TrainedClosingJudge(
             embedder, load_examples(PROJECT_DIR / "backend" / "closing_examples.json")

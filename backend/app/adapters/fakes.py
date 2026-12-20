@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from app.adapters.ports import EMBEDDING_DIM, ModelCall, TextBox, check_key
+from app.adapters.ports import EMBEDDING_DIM, Block, ModelCall, check_key
 
 
 class FakeClock:
@@ -54,10 +54,10 @@ class FakeAnswerModel:
 
 
 class FakeScanReader:
-    def __init__(self, pages: list[list[TextBox]]) -> None:
+    def __init__(self, pages: list[list[Block]]) -> None:
         self._pages = list(pages)
 
-    def read(self, image: np.ndarray) -> list[TextBox]:
+    def read(self, image: np.ndarray) -> list[Block]:
         if not self._pages:
             raise AssertionError("no fake scan page left")
         return self._pages.pop(0)

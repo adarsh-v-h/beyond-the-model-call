@@ -11,7 +11,7 @@ from reportlab.pdfgen import canvas
 from app.adapters.fakes import FakeEmbedder, FakeScanReader, InMemoryFileStore
 from app.adapters.file_store import LocalFileStore
 from app.adapters.pdf_reader import PdfiumReader
-from app.adapters.ports import TextBox, UnsupportedFile
+from app.adapters.ports import Block, UnsupportedFile
 from app.config import load_config
 from app.documents.categories import fill_sample_vectors, suggest_category
 from app.documents.ingest import ingest
@@ -74,7 +74,7 @@ def test_file_stores_save_load_and_refuse_bad_keys(tmp_path, store_kind):
 
 
 def test_fake_scan_reader_returns_scripted_pages_in_order():
-    first = [TextBox("a", 0, 0, 1, 1)]
+    first = [Block("text", "a")]
     reader = FakeScanReader([first, []])
     image = np.zeros((2, 2, 3), dtype=np.uint8)
     assert reader.read(image) == first
@@ -182,20 +182,18 @@ def timetable_scan():
         cv2.line(image, (xs[0], y), (xs[-1], y), (0, 0, 0), 2)
     for x in xs:
         cv2.line(image, (x, ys[0]), (x, ys[-1]), (0, 0, 0), 2)
-    boxes = [
-        TextBox("B.E. (2022 Scheme)", 260, 55, 420, 85),
-        TextBox("V", 330, 115, 345, 145),
-        TextBox("Date, Day", 60, 175, 200, 205),
-        TextBox("2.00pm to 5.00pm", 260, 175, 420, 205),
-        TextBox("12-01-2027, Tuesday", 50, 235, 230, 265),
-        TextBox("B**501", 300, 235, 380, 265),
+    rows = [
+        ["", "B.E. (2022 Scheme)"],
+        ["", "V"],
+        ["Date, Day", "2.00pm to 5.00pm"],
+        ["12-01-2027, Tuesday", "B**501"],
     ]
-    return image, boxes
+    return image, [Block("table", "", rows, 3)]
 
 
 def test_ingest_a_scanned_timetable_gives_one_piece_per_branch(conn, settings):
-    image, boxes = timetable_scan()
-    parts = fake_parts(settings, [boxes])
+    image, blocks = timetable_scan()
+    parts = fake_parts(settings, [blocks])
     doc_id = ingest(
         conn,
         parts,
@@ -224,11 +222,8 @@ def test_ingest_a_scanned_timetable_gives_one_piece_per_branch(conn, settings):
 
 def test_ingest_a_scan_without_a_table_reads_it_as_text(conn, settings):
     image = np.full((200, 400, 3), 255, dtype=np.uint8)
-    boxes = [
-        TextBox("Apply within 7 days.", 10, 40, 200, 60),
-        TextBox("Revaluation results are out.", 10, 10, 200, 30),
-    ]
-    parts = fake_parts(settings, [boxes])
+    blocks = [Block("text", "Revaluation results are out.\nApply within 7 days.")]
+    parts = fake_parts(settings, [blocks])
     doc_id = ingest(
         conn,
         parts,

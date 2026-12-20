@@ -1,37 +1,27 @@
+from dataclasses import replace
 from datetime import date
 from pathlib import PurePath
 
 import cv2
 from psycopg import Connection
 
-from app.adapters.ports import Page, Parts, TextBox
+from app.adapters.ports import Page, Parts
 from app.config import Config
 from app.documents.categories import suggest_category
-from app.documents.pieces import PieceDraft, split_text, suggest_branch, table_pieces
+from app.documents.pieces import PieceDraft, label_pieces, split_text
+from app.documents.scan_pieces import scan_pieces
+from app.documents.straighten import straighten
 from app.documents.subjects import load_subjects
-from app.documents.tables import find_grid, place
 
 DIGITAL_MIN_CHARS = 30
 
 
-def _reading_order(boxes: list[TextBox]) -> str:
-    text = ""
-    last: TextBox | None = None
-    for box in sorted(boxes, key=lambda box: (box.y0, box.x0)):
-        if last is not None:
-            text += "\n" if box.y0 > last.y1 else " "
-        text += box.text
-        last = box
-    return text
+def _is_digital(page: Page) -> bool:
+    return len(page.text.strip()) >= DIGITAL_MIN_CHARS
 
 
-def _text_pieces(
-    title: str, text: str, page_no: int, scheme: str, semester: str, spellings: dict[str, list[str]]
-) -> list[PieceDraft]:
-    return [
-        PieceDraft(piece, page_no, scheme, semester, suggest_branch(piece, spellings), None)
-        for piece in split_text(title, text)
-    ]
+def _straighten_scan(page: Page) -> Page:
+    return page if _is_digital(page) else replace(page, image=straighten(page.image))
 
 
 def _page_pieces(
@@ -44,16 +34,13 @@ def _page_pieces(
     spellings: dict[str, list[str]],
     subjects: dict[tuple[str, str], str],
 ) -> list[PieceDraft]:
-    if len(page.text.strip()) >= DIGITAL_MIN_CHARS:
-        return _text_pieces(title, page.text, page.number, scheme, semester, spellings)
-    boxes = parts.scan_reader.read(page.image)
-    grid = find_grid(page.image)
-    if grid is not None:
-        return table_pieces(
-            title, place(boxes, grid), page.number, sorted(spellings), subjects, config.schemes
-        )
-    text = _reading_order(boxes)
-    return _text_pieces(title, text, page.number, scheme, semester, spellings)
+    if _is_digital(page):
+        texts = split_text(title, page.text)
+        return label_pieces(texts, page.number, scheme, semester, spellings)
+    blocks = parts.scan_reader.read(page.image)
+    return scan_pieces(
+        title, blocks, page.number, scheme, semester, spellings, subjects, config.schemes
+    )
 
 
 def ingest(
@@ -69,7 +56,7 @@ def ingest(
     semester: str,
     is_sample: bool = False,
 ) -> int:
-    pages = parts.pdf_reader.pages(data)
+    pages = [_straighten_scan(page) for page in parts.pdf_reader.pages(data)]
     spellings = dict(conn.execute("select code, spellings from branches").fetchall())
     subjects = load_subjects()
     with conn.transaction():
