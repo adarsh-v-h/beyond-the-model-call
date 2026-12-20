@@ -74,13 +74,12 @@ test("a notice goes from upload to answer, and stops answering when it is withdr
     await expect(page.getByText("Reported", { exact: true })).toBeVisible();
   });
 
-  await test.step("the admin clears both question lists", async () => {
+  await test.step("the admin clears the reported answer and the approval has cleared the open question", async () => {
     await page.goto("/admin/questions");
     const answer = page.getByRole("article", { name: QUESTION });
     await expect(answer.getByText("1 report")).toBeVisible();
     await answer.getByRole("button", { name: "Mark correct" }).click();
     await expect(page.getByRole("heading", { name: "Reported answers 0" })).toBeVisible();
-    await page.getByRole("button", { name: `Done: ${QUESTION}` }).click();
     await expect(page.getByRole("heading", { name: "Unanswered 0" })).toBeVisible();
     await page.reload();
     await expect(page.getByRole("heading", { name: "Unanswered 0" })).toBeVisible();
