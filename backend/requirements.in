@@ -14,4 +14,5 @@ pypdfium2
 numpy
 huggingface-hub
 pillow
+mlx; sys_platform == "darwin" and platform_machine == "arm64"
 mlx-vlm; sys_platform == "darwin" and platform_machine == "arm64"
