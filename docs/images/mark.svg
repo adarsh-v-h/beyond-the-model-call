@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 205" role="img" aria-label="Beyond the model call">
+  <path d="M45 20 H175 A25 25 0 0 1 200 45 V125 A25 25 0 0 1 175 150 H95 L50 185 V150 H45 A25 25 0 0 1 20 125 V45 A25 25 0 0 1 45 20 Z" fill="#171512" />
+  <path d="M140 20 H170 V95 L155 80 L140 95 Z" fill="#d0201f" />
+  <circle cx="60" cy="88" r="9" fill="#fffdf9" />
+  <circle cx="95" cy="88" r="9" fill="#fffdf9" />
+</svg>
