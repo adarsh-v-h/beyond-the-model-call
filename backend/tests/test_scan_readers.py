@@ -149,8 +149,8 @@ def test_a_fault_in_the_paddle_thread_reaches_the_caller(tmp_path, monkeypatch):
 class StubLayout:
     def detect(self, page, conf, img_size):
         return [
-            {"label": "text", "bbox": [500, 100, 900, 300], "score": 0.9, "reading_order": 2},
-            {"label": "doc_title", "bbox": [0, 0, 100, 1000], "score": 0.8, "reading_order": 1},
+            {"label": "text", "bbox": [500, 100, 900, 300], "score": 0.9, "reading_order": 1},
+            {"label": "doc_title", "bbox": [0, 0, 100, 1000], "score": 0.8, "reading_order": 2},
         ]
 
 
@@ -160,8 +160,9 @@ def test_paddle_regions_come_in_reading_order_with_their_place_on_the_page(tmp_p
     image = np.zeros((200, 400, 3), dtype=np.uint8)
     image[110, 50] = 255
     page = Image.fromarray(image)
-    title, text = reader._find_regions(page)
-    assert (title.label, text.label) == ("doc_title", "text")
+    text, title = reader._find_regions(page)
+    assert (text.label, title.label) == ("text", "doc_title")
+    assert text.box == (100, 500, 300, 900)
     assert _crop(page, title).size == (400, 28)
     part = _crop(page, text)
     assert part.size == (96, 96)

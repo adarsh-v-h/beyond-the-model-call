@@ -111,3 +111,6 @@ def test_an_image_never_hides_what_lies_inside_it():
     table = Region("table", (100, 300, 900, 900), 0.6)
     assert keep_regions([image, text, table]) == [image, text, table]
     assert keep_regions([text, image]) == [text, image]
+    surer = Region("image", (100, 100, 900, 900), 0.9)
+    chart = Region("chart", (100, 100, 900, 900), 0.5)
+    assert keep_regions([surer, chart]) == [surer, chart]
