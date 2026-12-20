@@ -1,0 +1,210 @@
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from app.adapters.closing_judge import TrainedClosingJudge
+from app.adapters.fakes import FakeAnswerModel, FakeClosingJudge, FakeEmbedder
+from app.asking.ask import Asker
+from app.asking.cache import AnswerCache
+from app.asking.clean import clean
+from app.asking.closing import load_examples
+from app.audience import Audience
+from app.config import load_config
+from app.parts import build_parts
+
+ROOT = Path(__file__).resolve().parents[2]
+CS5 = Audience("2022", "5", "CS")
+CLOSING = {"kind": "closing", "message": "", "path": "clarify"}
+EXAMPLES = [
+    ("thanks", True),
+    ("ok thanks", True),
+    ("bye", True),
+    ("thanks a lot", True),
+    ("got it", True),
+    ("ok bye", True),
+    ("when is the exam", False),
+    ("what is the late fee", False),
+    ("hall ticket not received", False),
+    ("result date", False),
+    ("thanks and what is the fee", False),
+    ("hi", False),
+]
+
+
+class Always:
+    def score(self, text: str) -> float:
+        return 1.0
+
+
+class NoSearch(FakeEmbedder):
+    def embed_query(self, text):
+        raise AssertionError("a closing must not be embedded for search")
+
+
+class Counting(FakeEmbedder):
+    def __init__(self):
+        self.calls = 0
+
+    def embed_query(self, text):
+        self.calls += 1
+        return super().embed_query(text)
+
+
+@pytest.fixture
+def config():
+    return load_config().model_copy(update={"closing_min": 0.8})
+
+
+def make_asker(pool, settings, config, judge, embedder=None):
+    parts = replace(
+        build_parts(settings, fake=True),
+        answer_model=FakeAnswerModel([]),
+        closing_judge=judge,
+        embedder=embedder or FakeEmbedder(),
+    )
+    return Asker(pool, parts, config, AnswerCache(100))
+
+
+def ask(asker, question):
+    return [(event.kind, event.data) for event in asker.ask(question, CS5)]
+
+
+def kind_of(asker, question):
+    events = ask(asker, question)
+    assert [kind for kind, _ in events] == ["fallback"]
+    return events[0][1]["kind"]
+
+
+def logged(pool, question):
+    with pool.connection() as c:
+        return c.execute(
+            "select path, kind, model_calls from query_log where question_text = %s order by id",
+            (question,),
+        ).fetchall()
+
+
+def wanted(pool, cleaned):
+    with pool.connection() as c:
+        return c.execute(
+            "select count(*) from unanswered where cleaned_text = %s", (cleaned,)
+        ).fetchone()[0]
+
+
+def test_a_closing_message_gets_a_reaction_and_nothing_else(pool, settings, config):
+    asker = make_asker(
+        pool, settings, config, FakeClosingJudge({"brillig thanks bye": 0.93}), NoSearch()
+    )
+    question = "  Brillig  THANKS bye! "
+    assert ask(asker, question) == [("fallback", CLOSING)]
+    assert logged(pool, question) == [("clarify", "closing", 0)]
+    assert wanted(pool, "brillig thanks bye") == 0
+
+
+def test_the_cut_off_comes_from_the_config(pool, settings, config):
+    scores = {"mome bye": 0.79, "mimsy bye": 0.8}
+    asker = make_asker(pool, settings, config, FakeClosingJudge(scores))
+    assert kind_of(asker, "mome bye") != "closing"
+    assert kind_of(asker, "mimsy bye") == "closing"
+    lower = config.model_copy(update={"closing_min": 0.5})
+    assert kind_of(make_asker(pool, settings, lower, FakeClosingJudge(scores)), "mome bye") == (
+        "closing"
+    )
+
+
+def test_a_question_mark_anywhere_stops_the_reaction(pool, settings, config):
+    asker = make_asker(pool, settings, config, Always())
+    assert kind_of(asker, "outgrabe thanks?") != "closing"
+    assert kind_of(asker, "thanks? outgrabe") != "closing"
+    assert kind_of(asker, "outgrabe thanks") == "closing"
+
+
+def test_empty_and_too_long_messages_keep_their_own_reply(pool, settings, config):
+    asker = make_asker(pool, settings, config, Always())
+    assert kind_of(asker, "!!!") == "empty"
+    assert kind_of(asker, "thanks " * 80) == "too_long"
+
+
+def test_a_closing_wins_over_the_greeting_and_the_short_question_reply(pool, settings, config):
+    asker = make_asker(pool, settings, config, Always())
+    assert kind_of(asker, "thanks") == "closing"
+    assert kind_of(asker, "ok bye") == "closing"
+    assert kind_of(asker, "thanks for the 3rd sem info") == "closing"
+
+
+def test_the_fake_parts_never_call_a_message_a_closing(pool, settings, config):
+    parts = build_parts(settings, fake=True)
+    assert parts.closing_judge.score("thanks") == 0.0
+    asker = Asker(pool, parts, config, AnswerCache(100))
+    assert kind_of(asker, "thanks") == "greeting"
+
+
+def test_the_fake_judge_gives_the_score_it_was_given():
+    judge = FakeClosingJudge({"tulgey wood": 0.4})
+    assert judge.score("tulgey wood") == 0.4
+    assert judge.score("anything else") == 0.0
+
+
+def test_the_cut_off_in_the_config_file():
+    assert load_config().closing_min == 0.8
+
+
+def test_the_trained_judge_tells_closings_from_real_messages():
+    judge = TrainedClosingJudge(FakeEmbedder(), EXAMPLES)
+    for text in ("thanks", "ok thanks", "bye", "got it", "ok bye thanks"):
+        assert 0.7 < judge.score(text) <= 1.0, text
+    for text in ("when is the exam", "what is the late fee", "hi", "late fee date"):
+        assert 0.0 <= judge.score(text) < 0.3, text
+    assert judge.score("thanks and what is the fee") < 0.3
+    assert judge.score("thanks") < 0.93
+    assert type(judge.score("thanks")) is float
+
+
+def test_the_trained_judge_learns_a_new_example():
+    before = TrainedClosingJudge(FakeEmbedder(), EXAMPLES).score("frumious")
+    after = TrainedClosingJudge(FakeEmbedder(), [*EXAMPLES, ("frumious", True)]).score("frumious")
+    assert 0.3 < before < 0.6
+    assert after > 0.7
+
+
+def test_the_trained_judge_weighs_both_kinds_alike_and_has_an_intercept():
+    uneven = [*EXAMPLES, *((f"zq{i} paper code", False) for i in range(12))]
+    assert 0.40 < TrainedClosingJudge(FakeEmbedder(), uneven).score("frumious") < 0.49
+
+
+def test_the_trained_judge_learns_only_when_first_asked():
+    embedder = Counting()
+    judge = TrainedClosingJudge(embedder, EXAMPLES)
+    assert embedder.calls == 0
+    judge.score("thanks")
+    assert embedder.calls == len(EXAMPLES) + 1
+    judge.score("bye")
+    assert embedder.calls == len(EXAMPLES) + 2
+
+
+def test_real_parts_use_the_trained_judge(settings):
+    assert isinstance(build_parts(settings, fake=False).closing_judge, TrainedClosingJudge)
+
+
+def test_the_examples_are_loaded_cleaned():
+    path = ROOT / "backend" / "closing_examples.json"
+    loaded = load_examples(path)
+    assert len(loaded) == len(json.loads(path.read_text()))
+    assert all(type(text) is str and type(closing) is bool for text, closing in loaded)
+    assert all(text == clean(text) for text, _ in loaded)
+    assert ("thanks", True) in loaded
+    assert ("what is the revaluation fee", False) in loaded
+
+
+def test_the_example_file_is_clean_and_apart_from_the_test_set():
+    examples = json.loads((ROOT / "backend" / "closing_examples.json").read_text())
+    held_out = json.loads((ROOT / "eval" / "closing-test.json").read_text())
+    for rows in (examples, held_out):
+        assert all(set(row) == {"text", "closing"} for row in rows)
+        assert all(isinstance(row["text"], str) and row["text"].strip() for row in rows)
+        assert all(isinstance(row["closing"], bool) for row in rows)
+        assert {row["closing"] for row in rows} == {True, False}
+        texts = [clean(row["text"]) for row in rows]
+        assert len(texts) == len(set(texts))
+    assert not {clean(row["text"]) for row in examples} & {clean(row["text"]) for row in held_out}
