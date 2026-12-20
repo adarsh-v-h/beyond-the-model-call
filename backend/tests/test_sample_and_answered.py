@@ -1,13 +1,19 @@
+from dataclasses import replace
+
 import pytest
+from fastapi.testclient import TestClient
 from test_admin_api import upload
 from test_approval import CS5, EC5, EMB, SEM5, make_chunk, make_doc
 from test_ask import seed
 from test_ask_api import ask, events, make_client
 from test_demo_scripts import category_samples, demo, timetable_pdf
 
+from app.adapters.fakes import FakeAnswerModel, FakeEmbedder
 from app.audience import Audience
 from app.config import load_config
 from app.documents.approve import Action, ApproveResult, approve, withdraw
+from app.main import create_app
+from app.parts import build_parts
 from scripts.demo.load import TIMETABLE_TITLE, load
 from tests.replies import found
 
@@ -211,3 +217,122 @@ def test_the_demo_loader_marks_the_circulars_and_not_the_timetable(
             ).fetchall()
         )
     assert marks == {"Manxome fee notice": True, TIMETABLE_TITLE: False}
+
+
+class CountingEmbedder(FakeEmbedder):
+    def __init__(self):
+        self.queries = []
+
+    def embed_query(self, text):
+        self.queries.append(text)
+        return super().embed_query(text)
+
+
+@pytest.fixture
+def no_questions(conn):
+    conn.execute("delete from unanswered")
+
+
+def give_vector(conn, question, text, model=EMB.model_name):
+    conn.execute(
+        "update unanswered set embedding = %s, embedding_model = %s where id = %s",
+        (EMB.embed_query(text), model, question),
+    )
+
+
+def vector_of(conn, question, text):
+    distance, model = conn.execute(
+        "select embedding <=> %s, embedding_model from unanswered where id = %s",
+        (EMB.embed_query(text), question),
+    ).fetchone()
+    return distance == pytest.approx(0, abs=1e-6), model
+
+
+def test_an_unanswered_question_keeps_its_vector(settings, pool):
+    seed(pool, "tumtum canteen opening hours", SEM5, title="Tumtum notice")
+    embedder = CountingEmbedder()
+    parts = replace(
+        build_parts(settings, fake=True), embedder=embedder, answer_model=FakeAnswerModel([])
+    )
+    app = create_app(parts=parts, pool=pool, config=load_config())
+    with TestClient(app) as client:
+        for asked in (1, 2):
+            events(ask(client, "Frabjous exam galumph?"))
+            with pool.connection() as c:
+                distance, model, count = c.execute(
+                    "select embedding <=> %s, embedding_model, asked_count from unanswered "
+                    "where cleaned_text = 'frabjous exam galumph'",
+                    (EMB.embed_query("Frabjous exam galumph?"),),
+                ).fetchone()
+            assert distance == pytest.approx(0, abs=1e-6)
+            assert (model, count) == (EMB.model_name, asked)
+            assert embedder.queries == ["Frabjous exam galumph?"] * asked
+            if asked == 1:
+                with pool.connection() as c:
+                    c.execute(
+                        "update unanswered set embedding = null, embedding_model = null "
+                        "where cleaned_text = 'frabjous exam galumph'"
+                    )
+
+
+def test_approval_uses_the_stored_vector_and_embeds_nothing(conn, config, no_questions):
+    question = open_question(conn, "borogove canteen menu", CS5)
+    give_vector(conn, question, "mimsy uniform rule")
+    doc = make_doc(conn)
+    piece = make_chunk(conn, doc, "mimsy uniform rule", SEM5)
+    embedder = CountingEmbedder()
+    result = approve(conn, embedder, config, doc, [Action(piece, "add")])
+    assert answered_by(conn, question) == doc
+    assert result.answered == frozenset({question})
+    assert embedder.queries == []
+
+
+def test_a_question_without_a_vector_gets_one_at_the_next_approval(conn, config, no_questions):
+    question = open_question(conn, "borogove canteen menu", CS5)
+    doc = make_doc(conn)
+    piece = make_chunk(conn, doc, "mimsy uniform rule", SEM5)
+    first = CountingEmbedder()
+    approve(conn, first, config, doc, [Action(piece, "add")])
+    assert first.queries == ["borogove canteen menu"]
+    assert answered_by(conn, question) is None
+    assert vector_of(conn, question, "borogove canteen menu") == (True, EMB.model_name)
+    other = make_doc(conn)
+    fitting = make_chunk(conn, other, "borogove canteen menu", SEM5)
+    second = CountingEmbedder()
+    approve(conn, second, config, other, [Action(fitting, "add")])
+    assert second.queries == []
+    assert answered_by(conn, question) == other
+
+
+def test_a_vector_of_another_model_is_made_again(conn, config, no_questions):
+    question = open_question(conn, "mimsy uniform rule", CS5)
+    give_vector(conn, question, "borogove canteen menu", model="older-model")
+    doc = make_doc(conn)
+    piece = make_chunk(conn, doc, "mimsy uniform rule", SEM5)
+    embedder = CountingEmbedder()
+    approve(conn, embedder, config, doc, [Action(piece, "add")])
+    assert embedder.queries == ["mimsy uniform rule"]
+    assert answered_by(conn, question) == doc
+    assert vector_of(conn, question, "mimsy uniform rule") == (True, EMB.model_name)
+
+
+def test_a_question_that_is_already_answered_is_not_embedded(conn, config, no_questions):
+    earlier = make_doc(conn, status="approved")
+    open_question(conn, "mimsy uniform rule", CS5, answered_by=earlier)
+    doc = make_doc(conn)
+    piece = make_chunk(conn, doc, "mimsy uniform rule", SEM5)
+    embedder = CountingEmbedder()
+    approve(conn, embedder, config, doc, [Action(piece, "add")])
+    assert embedder.queries == []
+
+
+def test_a_stored_vector_still_needs_a_piece_the_student_may_see(conn, config, no_questions):
+    question = open_question(conn, "mimsy uniform rule", EC5)
+    give_vector(conn, question, "mimsy uniform rule")
+    low = open_question(conn, "mimsy uniform rule shoes", CS5)
+    give_vector(conn, low, "mimsy uniform canteen menu")
+    doc = make_doc(conn)
+    piece = make_chunk(conn, doc, "mimsy uniform rule", CS5)
+    approve(conn, EMB, config, doc, [Action(piece, "add")])
+    assert answered_by(conn, question) is None
+    assert answered_by(conn, low) is None

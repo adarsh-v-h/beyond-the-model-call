@@ -99,15 +99,18 @@ class Store:
         with self._pool.connection() as conn:
             conn.execute(
                 "insert into unanswered (question_text, cleaned_text, scheme, semester, branch, "
-                "category) values (%(question)s, %(cleaned)s, %(scheme)s, %(semester)s, "
-                "%(branch)s, %(category)s) "
+                "category, embedding, embedding_model) values (%(question)s, %(cleaned)s, "
+                "%(scheme)s, %(semester)s, %(branch)s, %(category)s, %(vector)s, %(model)s) "
                 "on conflict (cleaned_text, scheme, semester, branch) "
-                "do update set asked_count = unanswered.asked_count + 1, answered_by = null",
+                "do update set asked_count = unanswered.asked_count + 1, answered_by = null, "
+                "embedding = excluded.embedding, embedding_model = excluded.embedding_model",
                 {
                     **audience_params(asked.student),
                     "question": asked.question,
                     "cleaned": asked.cleaned,
                     "category": suggest_category(conn, asked.vector),
+                    "vector": asked.vector,
+                    "model": self._parts.embedder.model_name,
                 },
             )
             conn.commit()
