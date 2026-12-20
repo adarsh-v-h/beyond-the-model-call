@@ -46,6 +46,7 @@ function applyEvent(answer: Answer, event: AskEvent): Answer {
   if (event.type === "done") {
     return { status: "done", text: event.answer, sources: event.sources, answerId: event.answer_id };
   }
+  if (event.kind === "closing") return { status: "reaction" };
   return { status: "fallback", message: event.message, error: event.kind === "error" };
 }
 

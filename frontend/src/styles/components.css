@@ -623,6 +623,16 @@
     color: var(--soft);
   }
 
+  .msg-reaction {
+    display: flex;
+    color: var(--soft);
+  }
+
+  .msg-reaction svg {
+    inline-size: 1.25em;
+    block-size: 1.25em;
+  }
+
   .msg-error {
     border-inline-start: 3px solid var(--red);
     border-radius: var(--radius-s) var(--radius-l) var(--radius-l) var(--radius-s);

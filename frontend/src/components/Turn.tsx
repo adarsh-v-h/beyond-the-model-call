@@ -1,4 +1,4 @@
-import { AlertCircle, Check, FileText, Flag, Info } from "lucide-react";
+import { AlertCircle, Check, FileText, Flag, Info, ThumbsUp } from "lucide-react";
 import { useState } from "react";
 import { Waiting } from "./Waiting";
 import { audienceLine } from "./audience";
@@ -7,7 +7,8 @@ import { ApiError, reportAnswer, type Profile, type Source } from "../api/client
 export type Answer =
   | { status: "streaming"; text: string }
   | { status: "done"; text: string; sources: Source[]; answerId: number | null }
-  | { status: "fallback"; message: string; error: boolean };
+  | { status: "fallback"; message: string; error: boolean }
+  | { status: "reaction" };
 
 export type TurnData = { id: number; question: string; profile: Profile; answer: Answer };
 
@@ -63,6 +64,13 @@ function Report({ answerId }: { answerId: number }) {
 }
 
 function AnswerView({ answer }: { answer: Answer }) {
+  if (answer.status === "reaction") {
+    return (
+      <div className="msg msg-reaction" role="img" aria-label="Thumbs up">
+        <ThumbsUp aria-hidden="true" />
+      </div>
+    );
+  }
   if (answer.status === "fallback") {
     return (
       <div className={answer.error ? "msg msg-fallback msg-error" : "msg msg-fallback"}>
