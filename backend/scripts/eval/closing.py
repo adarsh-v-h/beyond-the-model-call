@@ -10,7 +10,7 @@ from app.settings import Settings
 from scripts.eval.speed import percentile
 
 TEST_SET = Path("../eval/closing-test.json")
-EXAMPLES = Path("closing_examples.json")
+EXAMPLES = Path("models/high-five/examples.json")
 
 
 def timed(rule: ClosingRule, text: str) -> tuple[float, bool]:

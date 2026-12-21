@@ -14,9 +14,9 @@ from app.asking.clean import clean
 from app.parts import MODELS_DIR
 from app.settings import Settings
 
-EXAMPLES = Path("closing_examples.json")
+EXAMPLES = Path("models/high-five/examples.json")
 DOCUMENTS = Path("../data/demo/documents")
-MODEL_FILE = Path("closing_model.npz")
+MODEL_FILE = Path("models/high-five/weights.npz")
 SEED = 1
 
 EXAMPLE_REPEATS = 5
@@ -129,11 +129,22 @@ def fit_member(
 
 
 def train(
-    embedder: Embedder, rows: list[tuple[str, bool]], seed: int, examples_digest: str
+    embedder: Embedder,
+    examples: list[tuple[str, bool]],
+    words: list[str],
+    seed: int,
+    examples_digest: str,
 ) -> ClosingModel:
-    vectors = np.array([embedder.embed_query(text) for text, _ in rows], dtype=np.float64)
-    labels = np.array([closing for _, closing in rows], dtype=np.float64)
-    members = [fit_member(vectors, labels, seed + member) for member in range(MEMBERS)]
+    cache: dict[str, np.ndarray] = {}
+    members = []
+    for member in range(MEMBERS):
+        rows = training_rows(examples, words, seed + member)
+        for text, _ in rows:
+            if text not in cache:
+                cache[text] = embedder.embed_query(text)
+        vectors = np.array([cache[text] for text, _ in rows], dtype=np.float64)
+        labels = np.array([closing for _, closing in rows], dtype=np.float64)
+        members.append(fit_member(vectors, labels, seed + member))
     hidden_weights, hidden_bias, output_weights, output_bias = (
         np.stack(part) for part in zip(*members, strict=True)
     )
@@ -149,11 +160,17 @@ def train(
 
 def main() -> None:
     examples = load_examples(EXAMPLES)
-    rows = training_rows(examples, document_words(DOCUMENTS), SEED)
     embedder = FastEmbedEmbedder(Settings().embedding_model, MODELS_DIR)
-    model = train(embedder, rows, seed=SEED, examples_digest=digest(EXAMPLES))
+    model = train(
+        embedder,
+        examples,
+        document_words(DOCUMENTS),
+        seed=SEED,
+        examples_digest=digest(EXAMPLES),
+    )
     model.save(MODEL_FILE)
-    print(f"examples: {len(examples)}, rows: {len(rows)}, members: {MEMBERS}")
+    made_up = DOUBLE_CLOSINGS + CLOSINGS_WITH_EXTRA
+    print(f"examples: {len(examples)}, made-up rows per member: {made_up}, members: {MEMBERS}")
 
 
 if __name__ == "__main__":
