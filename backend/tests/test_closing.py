@@ -286,7 +286,7 @@ def test_the_stop_words_come_from_the_config(pool, settings, config):
         "\u2764\ufe0f",
         "\u2764",
         "\u270c\ufe0f",
-        "\U0001f44c\U0001f642\U0001f60a\U0001f91d\U0001f44b",
+        "\U0001f44c\U0001f642\U0001f60a\U0001f91d",
     ],
 )
 def test_a_closing_emoji_alone_gets_the_reaction_without_the_judge(
@@ -309,8 +309,16 @@ def test_other_signs_alone_are_still_an_empty_question(pool, settings, config):
 
 
 def test_the_closing_emoji_are_in_the_config():
-    wanted = "\U0001f44d\U0001f64f\U0001f44c\U0001f642\U0001f60a\U0001f91d\u270c\U0001f44b\u2764"
+    wanted = "\U0001f44d\U0001f64f\U0001f44c\U0001f642\U0001f60a\U0001f91d\u270c\u2764"
     assert set(wanted) <= set(load_config().closing_emoji)
+
+
+def test_a_waving_hand_is_a_greeting_and_not_a_closing(pool, settings, config):
+    assert "\U0001f44b" not in load_config().closing_emoji
+    asker = make_asker(pool, settings, load_config(), Always())
+    assert kind_of(asker, "\U0001f44b") == "empty"
+    assert kind_of(asker, "\U0001f44b\U0001f3fd") == "empty"
+    assert kind_of(asker, "\U0001f44d\U0001f44b") == "empty"
 
 
 def ask_after(asker, question, previous):

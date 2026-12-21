@@ -52,7 +52,7 @@ It is a prototype for a college project, with clean, swappable parts.
 First, a message that only closes the chat ("thanks", "ok bye", "got it") gets a thumbs-up and no reply text. The page sends the text of the reply just before with each question. The rules, in order:
 
 1. If the previous reply ends with a question mark, the assistant asked something, so no message gets the thumbs-up; "ok" is then an answer. The rest of the flow runs as usual.
-2. A message of closing emoji only (thumbs up, folded hands, OK hand, smiling faces, handshake, victory hand, waving hand and red heart: the list `closing_emoji`, with any skin tone, U+FE0F and spaces) gets the thumbs-up without the judge. Any other message without a letter or digit gets "Type a question." as before.
+2. A message of closing emoji only (thumbs up, folded hands, OK hand, smiling faces, handshake, victory hand and red heart: the list `closing_emoji`, with any skin tone, U+FE0F and spaces) gets the thumbs-up without the judge. Any other message without a letter or digit gets "Type a question." as before. A waving hand is not in the list, because alone it is usually a greeting.
 3. Empty and too-long messages get their usual reply.
 4. A message with any question mark (`?` and the Spanish, Arabic, Greek, full-width, small and emoji forms) is never a closing.
 5. A message holding a request word of `closing_veto_words` (why, when, tell, explain, but, not, wrong, wait and others) as a whole word is never a closing.
