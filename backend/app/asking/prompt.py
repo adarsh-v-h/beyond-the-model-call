@@ -20,7 +20,8 @@ year. Say only what a piece states. Never combine rules to reach a conclusion th
 If pieces disagree, follow the piece with the narrower audience, then the one with the newer \
 issue date, and mention the change.
 For questions such as "what is my result" or "am I eligible", explain how to check and never \
-guess the outcome."""
+guess the outcome.
+Never ask the student a question and never offer more help. End with the answer."""
 
 
 @dataclass(frozen=True)

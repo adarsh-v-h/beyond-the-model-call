@@ -540,7 +540,8 @@ def test_a_closing_after_no_answer_gets_a_short_text(pool, settings, config, pre
     assert ask_after(asker, question, previous) == [("fallback", AFTER_NO_ANSWER)]
     assert logged(pool, question)[-1] == ("clarify", "closing_unanswered", 0)
     assert ask_after(asker, "\U0001f64f", previous) == [("fallback", AFTER_NO_ANSWER)]
-    assert ask_after(asker, "why now", previous)[0][1]["kind"] != "closing_unanswered"
+    unsure = make_asker(pool, settings, config, FakeClosingJudge({}))
+    assert ask_after(unsure, "why now", previous)[0][1]["kind"] != "closing_unanswered"
 
 
 def test_the_api_takes_the_previous_reply(client):
