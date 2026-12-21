@@ -26,6 +26,7 @@ from scripts.train.closing import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
+HIGH_FIVE = ROOT / "backend" / "models" / "high-five"
 CS5 = Audience("2022", "5", "CS")
 CLOSING = {"kind": "closing", "message": "", "path": "clarify"}
 EXAMPLES = [
@@ -245,8 +246,40 @@ def test_document_words_are_the_long_words_of_the_markdown_files(tmp_path):
 
 
 def trained(seed=1):
-    rows = training_rows(EXAMPLES, WORDS, seed=seed)
-    return train(FakeEmbedder(), rows, seed=seed, examples_digest="abc")
+    return train(FakeEmbedder(), EXAMPLES, WORDS, seed=seed, examples_digest="abc")
+
+
+class Remembering(FakeEmbedder):
+    def __init__(self):
+        self.seen = []
+
+    def embed_query(self, text):
+        self.seen.append(text)
+        return super().embed_query(text)
+
+
+def test_each_member_learns_from_its_own_made_up_rows(monkeypatch):
+    import scripts.train.closing as training
+
+    fitted = []
+    real_fit = training.fit_member
+
+    def spy(vectors, labels, seed):
+        fitted.append((np.array(vectors), np.array(labels), seed))
+        return real_fit(vectors, labels, seed)
+
+    monkeypatch.setattr(training, "fit_member", spy)
+    embedder = Remembering()
+    train(embedder, EXAMPLES, WORDS, seed=3, examples_digest="abc")
+    assert [seed for _, _, seed in fitted] == [3, 4, 5, 6, 7]
+    plain = FakeEmbedder()
+    for member, (vectors, labels, _) in enumerate(fitted):
+        rows = training_rows(EXAMPLES, WORDS, seed=3 + member)
+        assert labels.tolist() == [float(closing) for _, closing in rows]
+        wanted = np.array([plain.embed_query(text) for text, _ in rows])
+        assert vectors.shape == wanted.shape
+        assert np.allclose(vectors, wanted)
+    assert len(embedder.seen) == len(set(embedder.seen))
 
 
 def test_the_trained_model_tells_closings_from_real_messages():
@@ -346,9 +379,9 @@ def test_real_parts_use_the_stored_judge(settings):
 
 
 def test_the_model_in_the_repo_was_trained_on_the_examples_in_the_repo(settings):
-    model = ClosingModel.load(ROOT / "backend" / "closing_model.npz")
+    model = ClosingModel.load(HIGH_FIVE / "weights.npz")
     assert model.embedding_model == settings.embedding_model
-    assert model.examples_digest == digest(ROOT / "backend" / "closing_examples.json")
+    assert model.examples_digest == digest(HIGH_FIVE / "examples.json")
     assert model.output_bias.shape == (5,)
 
 
@@ -429,7 +462,7 @@ def test_the_model_in_the_repo_replies_to_what_needs_a_reply(real_rule, text):
 
 
 def test_the_examples_are_loaded_cleaned():
-    path = ROOT / "backend" / "closing_examples.json"
+    path = HIGH_FIVE / "examples.json"
     loaded = load_examples(path)
     assert len(loaded) == len(json.loads(path.read_text()))
     assert all(type(text) is str and type(closing) is bool for text, closing in loaded)
@@ -564,7 +597,7 @@ def test_the_api_takes_the_previous_reply(client):
 
 
 def test_the_example_file_is_clean_and_apart_from_the_test_set():
-    examples = json.loads((ROOT / "backend" / "closing_examples.json").read_text())
+    examples = json.loads((HIGH_FIVE / "examples.json").read_text())
     held_out = json.loads((ROOT / "eval" / "closing-test.json").read_text())
     for rows in (examples, held_out):
         assert all(set(row) == {"text", "closing"} for row in rows)
