@@ -61,7 +61,7 @@ When the previous reply was "Sorry, I am not sure..." or "There are no documents
 
 Why: "thanks" used to get the greeting text. The owner wanted a thumbs-up instead, decided by a learned classifier and not a word list, with one hard rule: never a thumbs-up for a message that needs a reply. A closing that gets a normal text reply is fine. The extra rules come from edge cases found on 20 Dec (section 16). Apart from the emoji rule, they can only stop a thumbs-up, never give one, so the classifier decides every thumbs-up given to text.
 
-On 21 Dec the PR review found that "thanks bro, results" scored 0.865 and got only a thumbs-up. 18 of 40 such "closing plus a topic" messages did. The cause: no training message had that shape. The fix is in the training data and the model, not in a word list. The owner ruled out static word lists on 21 Dec: the model must cope with new wording and with spelling mistakes. So the list of request words that used to stop a thumbs-up is deleted, and the classifier decides alone after the question-mark rule.
+The closing judge is High Five, five small networks that must all agree. It decides from the message alone, without a word list, so it copes with new wording and with spelling mistakes. How it works, its data and its results are in [high-five.md](high-five.md).
 
 1. Clean the text: lowercase, single spaces, short forms expanded (`reval` to `revaluation`).
 2. Look for the same cleaned wording in the cache. Found: answer at once. **No Nemotron call.**
@@ -251,9 +251,7 @@ An unneeded block costs one extra Nemotron call. A missed block is the real risk
 
 ## 12. Swappable parts
 
-Each sits behind one small interface and is chosen in one place: embedder, answer model, PDF reader, scan reader, file store, clock, closing judge. Vector search and the cache are plain modules, not swappable parts. The closing judge is five small networks on the `bge-small` vector of the message. Each has 64 hidden units. A thumbs-up needs all five to score at least `closing_min` (0.8), so one unsure network is enough for a text reply. The five run as one array operation after one embedding. They are trained ahead of time by a script and stored in `backend/closing_model.npz`. The server only loads that file. It refuses to start if the file is missing or was made for another embedding model.
-
-The training rows are the 294 hand-written examples of `backend/closing_examples.json`, each five times, plus rows made by the script: 666 double closings ("thanks, ok bye") and 2,000 rows of a closing plus an extra part ("thanks bro, results"), which need a reply. The extra parts are words from the sample documents, many with a typing mistake, and some are random letters. So the model learns that a closing with anything added needs a reply, whatever the word and however it is spelled.
+Each sits behind one small interface and is chosen in one place: embedder, answer model, PDF reader, scan reader, file store, clock, closing judge. Vector search and the cache are plain modules, not swappable parts. The closing judge is High Five: five small networks on the `bge-small` vector of the message, trained ahead of time and stored in `backend/models/high-five/weights.npz`. The server only loads that file. It refuses to start if the file is missing or was made for another embedding model. The model, its data and its training are described in [high-five.md](high-five.md).
 
 ## 13. Nemotron request
 
@@ -293,7 +291,7 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 | `eval/answers.csv` | 40 questions with the fact the answer must hold, or `NOT_FOUND`; run against the real model | Whether the answers are right |
 | `eval/topics.csv` | 38 questions with no answer in the documents: 20 about exams (`NOT_FOUND`), 18 about something else (`OFF_TOPIC`); run against the real model | Whether the two kinds of no answer are told apart |
 
-`closing_min` (0.8) follows a rule fixed before the final test: the lowest cut-off on a 0.05 grid that gives no wrong thumbs-up when each training message in `backend/closing_examples.json` is left out in turn, plus 0.05. That rule was run on the earlier one-layer model; the five networks of 21 Dec keep the same 0.8. The final test is `eval/closing-test.json`, never used for training, except that "thnks" and "tq" were moved from it to the training examples on 21 Dec at the owner's wish; the results are in `results.md`, "Closing messages".
+`closing_min` (0.8) follows a rule fixed before the final test: the lowest cut-off on a 0.05 grid that gives no wrong thumbs-up when each training message in `backend/models/high-five/examples.json` is left out in turn, plus 0.05. That rule was run on the earlier one-layer model; High Five keeps the same 0.8. The final test is `eval/closing-test.json`, never used for training, except that "thnks" and "tq" were moved from it to the training examples on 21 Dec at the owner's wish; the results are in [high-five.md](high-five.md).
 
 `eval/router.csv` and `eval/branch_labels.csv` do not exist, because the router and branch-label tests are not built. `scripts.eval.retrieval` prints the results at each threshold. Run it again after any model change.
 
@@ -387,14 +385,14 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 | Edge case | Fix |
 |---|---|
 | A real question looks like a closing ("thx bro and the hall ticket?") | A question mark always means a reply. Otherwise only a score of `closing_min` (0.8) or above gets the thumbs-up, a cut-off set above the lowest safe one. A closing that is missed gets the usual text reply, which is fine. |
-| A short request scores high ("thanks why" 0.81, "thanks tell me more" 0.82, found 20 Dec) | Fixed in the model on 21 Dec, see the next row. "thanks why" now scores 0.001. |
-| A closing plus a topic ("thanks bro, results" scored 0.865 and got only a thumbs-up; 18 of 40 such messages did, found 21 Dec) | The model is trained on 2,000 made-up "closing plus an extra word" rows, many misspelled, and five networks must agree. No word list. |
+| A short request scores high ("thanks why", "thanks tell me more", found 20 Dec) | Fixed in the model on 21 Dec, see the next row. |
+| A closing plus a topic ("thanks bro, results" got only a thumbs-up, found 21 Dec) | High Five is trained on made-up "closing plus an extra word" rows, many misspelled. No word list. |
 | A question mark of another script ("thanks？", full-width, found 20 Dec) | All eleven question-mark characters stop the thumbs-up, not only `?`. |
 | A lone emoji closing (a lone thumbs-up emoji got "Type a question.", found 20 Dec) | A message of closing emoji only gets the thumbs-up without the judge. |
 | "ok" after the assistant's own question | It is an answer. When the previous reply ends with a question mark, no message gets the thumbs-up. |
 | A thumbs-up straight after "Sorry, I am not sure" can feel dismissive | After the not-found or no-documents reply, a closing gets "No problem. The exam section can help with that question." instead. |
 
-The example list `backend/closing_examples.json` grew from 178 to 251 rows with these cases, and to 294 on 21 Dec.
+The example list `backend/models/high-five/examples.json` grew with these cases; [high-five.md](high-five.md) describes it.
 
 ## 17. Open
 

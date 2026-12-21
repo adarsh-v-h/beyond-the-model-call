@@ -119,76 +119,18 @@ All 14 pages of the timetable, uploaded through the app, took 122 seconds, becau
 
 ## Closing messages
 
-A message that only closes the chat ("thanks", "ok bye") gets a thumbs-up instead of a reply (design section 4). The owner's hard rule: a message that needs a reply must never get the thumbs-up. So the first column below counts the mistakes that matter.
+A message that only closes the chat ("thanks", "ok bye") gets a thumbs-up instead of a reply (design section 4). High Five, the classifier behind it, must never give the thumbs-up to a message that needs a reply. So the first row below counts the mistakes that matter.
 
-The test set is 100 unseen messages written by a separate writer: 46 closings and 54 real messages. Two were later removed because they repeated training rows, which leaves 98 in `eval/closing-test.json`. The table is on the 100. Memory is the extra memory the classifier needs on the laptop.
-
-| Classifier | Real messages given a thumbs-up (of 54) | Closings caught (of 46) | Average time | Worst time | Extra memory |
-|---|---|---|---|---|---|
-| Trained head on bge-small (chosen) | 0 | 38 | 2.7 ms | 3.6 ms | none |
-| Llama 3.2 3B, 4-bit (MLX, local) | 1: "thx bro and the hall ticket?" | 45 | 461 ms | 545 ms | 2.5 GB |
-| Nemotron 3.5 Super VL (remote) | 0 | 45 | 415 ms | 1,967 ms | remote |
-| Nemotron 3.5 Lightning (remote) | 0 | 43 | 450 ms | 1,249 ms | remote |
-| DeBERTa-v3-small, zero-shot | 1 | 17 | 13.6 ms | not recorded | 0.7 GB |
-| DeBERTa-v3-base, zero-shot | 3 | 31 | 26.5 ms | not recorded | 1.6 GB |
-| Qwen2.5 1.5B, 4-bit | 12 | 45 | 233 ms | not recorded | 1.4 GB |
-
-Nemotron 3.5 Lightning refused 7 of the 100 calls for the rate limit.
-
-**After the build**, on the 98, from `cd backend && .venv/bin/python -m scripts.eval.closing`: no real message of 53 got a thumbs-up, and 37 of 45 closings were caught. A message took 2.4 ms on average, 3.2 ms at the 95th percentile and 3.4 ms at the slowest. The first message after a start took 486 ms, because that version loaded the embedder and trained the classifier at that point.
-
-**After the edge-case fixes of 20 Dec** (251 training rows, the wider question-mark guard, the request words, the emoji rule and the previous reply), on the same 98 unseen messages: no real message of 53 got the reaction, and 36 of 45 closings were caught. None of the 147 training rows that need a reply gets the reaction. A message took 1.9 ms on average, 3.3 ms at the 95th percentile and 3.6 ms at the slowest. The unseen messages were not changed and none was added to the training rows.
-
-**After the fix of 21 Dec.** The PR review found that "thanks bro, results" scored 0.865 and got only a thumbs-up. 18 of 40 such "closing plus a topic" messages did. The cause: no training message had that shape. The fix is in the training data and the model, not in a word list, because the owner wants the model to cope with new wording and spelling mistakes. The list of request words is deleted.
-
-- Training rows: the 294 hand-written examples, each five times, plus 666 script-made double closings and 2,000 script-made "closing plus an extra word" rows that need a reply. The extra words come from the sample documents, many with a typing mistake; some are random letters.
-- The model: five small networks (64 hidden units each) on the message embedding. A thumbs-up needs all five to score at least `closing_min` (0.8), so one unsure network gives a text reply. They run as one array operation after one embedding.
-- The weights are stored in `backend/closing_model.npz`. The server only loads them; nothing trains at a start or at the first message.
-
-The test set `eval/closing-test.json` now has 163 messages: 70 closings and 93 that need a reply. They are the earlier 98 without "thnks" and "tq", which moved to the training examples at the owner's wish, plus 67 written on 21 Dec before the fix: 40 "closing plus a topic" messages, many misspelled, and 27 closings.
-
-Results from `cd backend && HF_HUB_OFFLINE=1 .venv/bin/python -m scripts.eval.closing`:
+Results from `cd backend && HF_HUB_OFFLINE=1 .venv/bin/python -m scripts.eval.closing`, on the 163 test messages of `eval/closing-test.json`, which were never used in training:
 
 | Measure | Result |
 |---|---|
-| Real messages given a thumbs-up | 0 of 93 |
-| Closings caught | 60 of 70 |
-| Training examples that need a reply given a thumbs-up | 0 of 166 |
-| First call, which loads the embedder | 47 ms |
-| Per message | 3.8 ms average, 4.7 ms at the 95th percentile, 5.6 ms at the slowest |
-| Training, `scripts.train.closing` | about 28 seconds |
-| Model file | 0.5 MB |
+| Test messages that need a reply given a thumbs-up | 0 of 93 |
+| Test closings given a thumbs-up | 57 of 70 |
+| Hand-written examples that need a reply given a thumbs-up | 0 of 166 |
+| Outside check: public CLINC150 requests that are not closings, given a thumbs-up | 4 of 5,440 |
 
-One outside check that cannot be repeated from the repo: on 5,440 non-closing requests of the public CLINC150 intent set, 8 got a thumbs-up. Four of them are closings by our own examples ("sure", "okay", "great", "that's correct"). Four are wrong: "hola", "tiger" and two requests to find a hotel and a desk plan. Adding such requests to the training rows did not remove them, so they are a known limit.
-
-Tried and rejected on 21 Dec:
-
-- CLINC150 as training data. It is voice-assistant English, and wrong thumbs-ups came back, up to 4 of 40.
-- A larger model on the old data. 28 of 40 "closing plus a topic" messages still got a thumbs-up.
-- The old one-layer model with the made-up rows. It missed 45 of its own 132 example closings, and "thnks" scored 0.35.
-- One network alone. "thanks noted, results" scored about 0.81 in 4 of 5 training runs. With five that must agree, it scores about 0.6.
-
-What changed for students: "ok" and "sure" alone now get the thumbs-up, because they are closings in the examples. The old model scored "ok" 0.66, so it got a text reply.
-
-**What it costs in the flow.** The same requests were sent to the app before and after this change, on the same machine and data.
-
-| Request | Before | After |
-|---|---|---|
-| Saved answer, question with a question mark, median of 200 | 2.1 ms | 2.2 ms |
-| Saved answer, same question without the question mark, median of 200 | not recorded | 5.8 ms, against 1.8 ms with the mark in the same run |
-| Saved answer, 20 at a time, median of 1,000 | 20.3 ms | 20.1 ms |
-| Off topic without a question mark, median of 50 | 7.8 ms | 12.2 ms |
-| Closing message, median of 50 | 8.1 ms, slowest 5.4 s | 5.4 ms, slowest 5.9 ms |
-
-A question with a question mark never reaches the classifier, so it costs nothing more. Any other message pays about 4 ms for one more embedding. Before the change, some closing messages were sent on to search and to the model, which is where the 5.4 seconds came from; now they stop at the classifier.
-
-Before the fix of 21 Dec, in a browser with the real models, "ok thanks", "got it, bye" and "thank you so much sir" got the thumbs-up; "thanks, and what about the revaluation fee?", "thanks but that is wrong", "when is my result" and "hi" got a text reply.
-
-Limits:
-
-- 54 real messages with no mistake does not prove that mistakes never happen.
-- Both the training set and the test set were written by AI models, not taken from real students.
-- Each message is judged alone, without the earlier turns of the chat.
+How the model works, its data, its cost, its known limits and the options that were tried and dropped are in [high-five.md](high-five.md).
 
 ## What these numbers do not show
 
