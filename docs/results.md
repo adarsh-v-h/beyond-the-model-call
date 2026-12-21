@@ -135,9 +135,40 @@ The test set is 100 unseen messages written by a separate writer: 46 closings an
 
 Nemotron 3.5 Lightning refused 7 of the 100 calls for the rate limit.
 
-**After the build**, on the 98, from `cd backend && .venv/bin/python -m scripts.eval.closing`: no real message of 53 got a thumbs-up, and 37 of 45 closings were caught. A message took 2.4 ms on average, 3.2 ms at the 95th percentile and 3.4 ms at the slowest. The first message after a start took 486 ms, because it loads the embedder and trains the classifier.
+**After the build**, on the 98, from `cd backend && .venv/bin/python -m scripts.eval.closing`: no real message of 53 got a thumbs-up, and 37 of 45 closings were caught. A message took 2.4 ms on average, 3.2 ms at the 95th percentile and 3.4 ms at the slowest. The first message after a start took 486 ms, because that version loaded the embedder and trained the classifier at that point.
 
 **After the edge-case fixes of 20 Dec** (251 training rows, the wider question-mark guard, the request words, the emoji rule and the previous reply), on the same 98 unseen messages: no real message of 53 got the reaction, and 36 of 45 closings were caught. None of the 147 training rows that need a reply gets the reaction. A message took 1.9 ms on average, 3.3 ms at the 95th percentile and 3.6 ms at the slowest. The unseen messages were not changed and none was added to the training rows.
+
+**After the fix of 21 Dec.** The PR review found that "thanks bro, results" scored 0.865 and got only a thumbs-up. 18 of 40 such "closing plus a topic" messages did. The cause: no training message had that shape. The fix is in the training data and the model, not in a word list, because the owner wants the model to cope with new wording and spelling mistakes. The list of request words is deleted.
+
+- Training rows: the 294 hand-written examples, each five times, plus 666 script-made double closings and 2,000 script-made "closing plus an extra word" rows that need a reply. The extra words come from the sample documents, many with a typing mistake; some are random letters.
+- The model: five small networks (64 hidden units each) on the message embedding. A thumbs-up needs all five to score at least `closing_min` (0.8), so one unsure network gives a text reply. They run as one array operation after one embedding.
+- The weights are stored in `backend/closing_model.npz`. The server only loads them; nothing trains at a start or at the first message.
+
+The test set `eval/closing-test.json` now has 163 messages: 70 closings and 93 that need a reply. They are the earlier 98 without "thnks" and "tq", which moved to the training examples at the owner's wish, plus 67 written on 21 Dec before the fix: 40 "closing plus a topic" messages, many misspelled, and 27 closings.
+
+Results from `cd backend && HF_HUB_OFFLINE=1 .venv/bin/python -m scripts.eval.closing`:
+
+| Measure | Result |
+|---|---|
+| Real messages given a thumbs-up | 0 of 93 |
+| Closings caught | 60 of 70 |
+| Training examples that need a reply given a thumbs-up | 0 of 166 |
+| First call, which loads the embedder | 47 ms |
+| Per message | 3.8 ms average, 4.7 ms at the 95th percentile, 5.6 ms at the slowest |
+| Training, `scripts.train.closing` | about 28 seconds |
+| Model file | 0.5 MB |
+
+One outside check that cannot be repeated from the repo: on 1,500 non-closing requests of the public CLINC150 intent set, one got a thumbs-up, the message "great".
+
+Tried and rejected on 21 Dec:
+
+- CLINC150 as training data. It is voice-assistant English, and wrong thumbs-ups came back, up to 4 of 40.
+- A larger model on the old data. 28 of 40 "closing plus a topic" messages still got a thumbs-up.
+- The old one-layer model with the made-up rows. It missed 45 of its own 132 example closings, and "thnks" scored 0.35.
+- One network alone. "thanks noted, results" scored about 0.81 in 4 of 5 training runs. With five that must agree, it scores about 0.6.
+
+What changed for students: "ok" and "sure" alone now get the thumbs-up, because they are closings in the examples. The old model scored "ok" 0.66, so it got a text reply.
 
 **What it costs in the flow.** The same requests were sent to the app before and after this change, on the same machine and data.
 
@@ -151,7 +182,7 @@ Nemotron 3.5 Lightning refused 7 of the 100 calls for the rate limit.
 
 A question with a question mark never reaches the classifier, so it costs nothing more. Any other message pays about 4 ms for one more embedding. Before the change, some closing messages were sent on to search and to the model, which is where the 5.4 seconds came from; now they stop at the classifier.
 
-In a browser with the real models, "ok thanks", "got it, bye" and "thank you so much sir" got the thumbs-up; "thanks, and what about the revaluation fee?", "thanks but that is wrong", "when is my result" and "hi" got a text reply.
+Before the fix of 21 Dec, in a browser with the real models, "ok thanks", "got it, bye" and "thank you so much sir" got the thumbs-up; "thanks, and what about the revaluation fee?", "thanks but that is wrong", "when is my result" and "hi" got a text reply.
 
 Limits:
 

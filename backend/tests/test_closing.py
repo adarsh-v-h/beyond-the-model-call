@@ -1,18 +1,29 @@
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from app.adapters.closing_judge import TrainedClosingJudge
+from app.adapters.closing_judge import ClosingModel, StoredClosingJudge
 from app.adapters.fakes import FakeAnswerModel, FakeClosingJudge, FakeEmbedder
+from app.adapters.ports import EMBEDDING_DIM
 from app.asking.ask import Asker
 from app.asking.cache import AnswerCache
 from app.asking.clean import clean
-from app.asking.closing import load_examples
+from app.asking.closing import ClosingRule
 from app.audience import Audience
-from app.config import load_config
+from app.config import Config, load_config
 from app.parts import build_parts
+from app.settings import Settings
+from scripts.train.closing import (
+    digest,
+    document_words,
+    load_examples,
+    train,
+    training_rows,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 CS5 = Audience("2022", "5", "CS")
@@ -31,6 +42,21 @@ EXAMPLES = [
     ("thanks and what is the fee", False),
     ("hi", False),
 ]
+WORDS = [
+    "timetable",
+    "revaluation",
+    "attendance",
+    "backlog",
+    "syllabus",
+    "supplementary",
+    "registration",
+    "photocopy",
+    "eligibility",
+    "practical",
+    "internal",
+    "condonation",
+]
+CLOSINGS = [text for text, closing in EXAMPLES if closing]
 
 
 class Always:
@@ -155,41 +181,251 @@ def test_the_cut_off_in_the_config_file():
     assert load_config().closing_min == 0.8
 
 
-def test_the_trained_judge_tells_closings_from_real_messages():
-    judge = TrainedClosingJudge(FakeEmbedder(), EXAMPLES)
-    for text in ("thanks", "ok thanks", "bye", "got it", "ok bye thanks"):
-        assert 0.7 < judge.score(text) <= 1.0, text
-    for text in ("when is the exam", "what is the late fee", "hi", "late fee date"):
-        assert 0.0 <= judge.score(text) < 0.3, text
-    assert judge.score("thanks and what is the fee") < 0.3
-    assert judge.score("thanks") < 0.93
+def made_up(rows):
+    return [row for row in rows if row not in EXAMPLES]
+
+
+def test_training_rows_repeat_every_example_five_times():
+    rows = training_rows(EXAMPLES, WORDS, seed=1)
+    assert all(rows.count(example) == 5 for example in EXAMPLES)
+
+
+def test_training_rows_are_the_same_for_the_same_seed_only():
+    assert training_rows(EXAMPLES, WORDS, seed=1) == training_rows(EXAMPLES, WORDS, seed=1)
+    assert training_rows(EXAMPLES, WORDS, seed=1) != training_rows(EXAMPLES, WORDS, seed=2)
+
+
+def test_made_up_closings_join_two_example_closings():
+    doubles = [text for text, closing in made_up(training_rows(EXAMPLES, WORDS, seed=1)) if closing]
+    assert len(doubles) > 500
+    for text in doubles:
+        assert any(
+            text == first + gap + second
+            for first in CLOSINGS
+            for second in CLOSINGS
+            for gap in (" ", ", ", ". ")
+            if first != second
+        ), text
+
+
+def test_made_up_needs_reply_rows_are_a_closing_with_something_extra():
+    mixed = [
+        text for text, closing in made_up(training_rows(EXAMPLES, WORDS, seed=1)) if not closing
+    ]
+    assert len(mixed) > 1500
+    known, unknown = 0, 0
+    for text in mixed:
+        assert "?" not in text, text
+        starts = [first for first in CLOSINGS if text.startswith(first) and len(text) > len(first)]
+        assert starts, text
+        extra = set(re.findall(r"[a-z]+", text[len(max(starts, key=len)) :])) - {"and", "pls"}
+        if extra <= set(WORDS):
+            known += 1
+        else:
+            unknown += 1
+    assert known > 300
+    assert unknown > 300
+
+
+def test_a_word_used_in_a_closing_is_never_the_extra_part():
+    rows = training_rows(EXAMPLES, ["thanks", "lot", *WORDS], seed=1)
+    for text, closing in made_up(rows):
+        if not closing:
+            start = max((first for first in CLOSINGS if text.startswith(first)), key=len)
+            extra = re.findall(r"[a-z]+", text[len(start) :])
+            assert "thanks" not in extra, text
+            assert "lot" not in extra, text
+
+
+def test_document_words_are_the_long_words_of_the_markdown_files(tmp_path):
+    (tmp_path / "a.md").write_text("# Exam Fee\n\nThe late fee is 500 rupees.", encoding="utf-8")
+    (tmp_path / "b.md").write_text("Revaluation results, and the exam fee.", encoding="utf-8")
+    (tmp_path / "c.txt").write_text("ignored words here", encoding="utf-8")
+    assert document_words(tmp_path) == ["exam", "late", "results", "revaluation", "rupees"]
+
+
+def trained(seed=1):
+    rows = training_rows(EXAMPLES, WORDS, seed=seed)
+    return train(FakeEmbedder(), rows, seed=seed, examples_digest="abc")
+
+
+def test_the_trained_model_tells_closings_from_real_messages():
+    model = trained()
+    judge = StoredClosingJudge(FakeEmbedder(), model)
+    for text in CLOSINGS:
+        assert 0.6 < judge.score(text) <= 1.0, text
+    for text, closing in EXAMPLES:
+        if not closing:
+            assert 0.0 <= judge.score(text) < 0.2, text
+    assert judge.score("thanks bye") > 0.8
+    assert judge.score("thanks timetable") < 0.2
+    assert judge.score("ok thanks, backlog") < 0.2
+    assert judge.score("thanks frumious") < 0.2
     assert type(judge.score("thanks")) is float
+    assert model.embedding_model == "fake-embedder"
+    assert model.examples_digest == "abc"
 
 
-def test_the_trained_judge_learns_a_new_example():
-    before = TrainedClosingJudge(FakeEmbedder(), EXAMPLES).score("frumious")
-    after = TrainedClosingJudge(FakeEmbedder(), [*EXAMPLES, ("frumious", True)]).score("frumious")
-    assert 0.3 < before < 0.6
-    assert after > 0.7
+def test_training_is_the_same_for_the_same_seed():
+    first = StoredClosingJudge(FakeEmbedder(), trained())
+    second = StoredClosingJudge(FakeEmbedder(), trained())
+    assert first.score("thanks a lot") == second.score("thanks a lot")
 
 
-def test_the_trained_judge_weighs_both_kinds_alike_and_has_an_intercept():
-    uneven = [*EXAMPLES, *((f"zq{i} paper code", False) for i in range(12))]
-    assert 0.40 < TrainedClosingJudge(FakeEmbedder(), uneven).score("frumious") < 0.49
+def test_a_saved_model_scores_the_same_after_loading(tmp_path):
+    model = trained()
+    model.save(tmp_path / "model.npz")
+    loaded = ClosingModel.load(tmp_path / "model.npz")
+    assert loaded.embedding_model == "fake-embedder"
+    assert loaded.examples_digest == "abc"
+    before = StoredClosingJudge(FakeEmbedder(), model)
+    after = StoredClosingJudge(FakeEmbedder(), loaded)
+    for text in ("thanks", "got it", "result date", "thanks timetable"):
+        assert after.score(text) == pytest.approx(before.score(text), abs=1e-5)
 
 
-def test_the_trained_judge_learns_only_when_first_asked():
+def test_a_missing_model_file_stops_the_load(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        ClosingModel.load(tmp_path / "none.npz")
+
+
+def test_the_judge_refuses_a_model_made_for_another_embedder():
+    other = replace(trained(), embedding_model="some-other-model")
+    with pytest.raises(ValueError) as refusal:
+        StoredClosingJudge(FakeEmbedder(), other)
+    assert "some-other-model" in str(refusal.value)
+    assert "fake-embedder" in str(refusal.value)
+
+
+def sigmoid(value):
+    return 1 / (1 + np.exp(-value))
+
+
+def members(biases):
+    count = len(biases)
+    return ClosingModel(
+        hidden_weights=np.zeros((count, EMBEDDING_DIM, 64)),
+        hidden_bias=np.zeros((count, 64)),
+        output_weights=np.zeros((count, 64)),
+        output_bias=np.array(biases, dtype=float),
+        embedding_model="fake-embedder",
+        examples_digest="abc",
+    )
+
+
+def test_a_score_is_the_lowest_of_the_members():
+    judge = StoredClosingJudge(FakeEmbedder(), members([2.0, -1.0, 0.5]))
+    assert judge.score("thanks") == pytest.approx(sigmoid(-1.0))
+    assert StoredClosingJudge(FakeEmbedder(), members([3.0])).score("x") == pytest.approx(
+        sigmoid(3.0)
+    )
+
+
+def test_training_gives_five_members_that_differ():
+    model = trained()
+    assert model.hidden_weights.shape == (5, EMBEDDING_DIM, 64)
+    assert model.hidden_bias.shape == (5, 64)
+    assert model.output_weights.shape == (5, 64)
+    assert model.output_bias.shape == (5,)
+    assert not np.allclose(model.hidden_weights[0], model.hidden_weights[1])
+
+
+def test_the_stored_judge_never_trains_and_embeds_once_for_a_score():
+    model = trained()
     embedder = Counting()
-    judge = TrainedClosingJudge(embedder, EXAMPLES)
+    judge = StoredClosingJudge(embedder, model)
     assert embedder.calls == 0
     judge.score("thanks")
-    assert embedder.calls == len(EXAMPLES) + 1
+    assert embedder.calls == 1
     judge.score("bye")
-    assert embedder.calls == len(EXAMPLES) + 2
+    assert embedder.calls == 2
 
 
-def test_real_parts_use_the_trained_judge(settings):
-    assert isinstance(build_parts(settings, fake=False).closing_judge, TrainedClosingJudge)
+def test_real_parts_use_the_stored_judge(settings):
+    assert isinstance(build_parts(settings, fake=False).closing_judge, StoredClosingJudge)
+
+
+def test_the_model_in_the_repo_was_trained_on_the_examples_in_the_repo(settings):
+    model = ClosingModel.load(ROOT / "backend" / "closing_model.npz")
+    assert model.embedding_model == settings.embedding_model
+    assert model.examples_digest == digest(ROOT / "backend" / "closing_examples.json")
+    assert model.output_bias.shape == (5,)
+
+
+def test_no_word_list_stops_a_reaction(pool, settings, config):
+    assert "closing_veto_words" not in Config.model_fields
+    assert "veto" not in (ROOT / "backend" / "config.yaml").read_text(encoding="utf-8")
+    asker = make_asker(pool, settings, config, Always())
+    assert kind_of(asker, "thanks why") == "closing"
+
+
+def test_the_digest_follows_the_file(tmp_path):
+    path = tmp_path / "rows.json"
+    path.write_text("[1]", encoding="utf-8")
+    first = digest(path)
+    assert first == digest(path)
+    assert re.fullmatch(r"[0-9a-f]{64}", first)
+    path.write_text("[2]", encoding="utf-8")
+    assert digest(path) != first
+
+
+def test_the_running_app_holds_no_training_code():
+    import app.adapters.closing_judge as judge_module
+    import app.asking.closing as rule_module
+
+    assert not hasattr(judge_module, "TrainedClosingJudge")
+    assert not hasattr(judge_module, "train")
+    assert not hasattr(rule_module, "load_examples")
+
+
+@pytest.fixture(scope="module")
+def real_rule():
+    return ClosingRule(build_parts(Settings(), fake=False).closing_judge, load_config())
+
+
+@pytest.mark.model
+@pytest.mark.parametrize(
+    "text", ["thnks", "thanks macha", "tq", "ok thanks", "thanks buddy", "ok bye", "got it, thanks"]
+)
+def test_the_model_in_the_repo_gives_closings_the_reaction(real_rule, text):
+    assert real_rule.closes(text)
+
+
+@pytest.mark.model
+@pytest.mark.parametrize(
+    "text",
+    [
+        "thanks bro, results",
+        "thanks bro, sylabus",
+        "thanks sir cutof",
+        "thanks bro, grace marks",
+        "great, results",
+        "thanks, sgpa",
+        "thanks noted, results",
+        "thanks, when is the exam",
+        "no thanks",
+        "thanks why",
+        "TELL more",
+        "ok when",
+        "thanks but",
+        "Wrong, thanks",
+        "ok also",
+        "thanks explain",
+        "ok send",
+        "need it",
+        "whom then",
+        "whose turn",
+        "could you",
+        "ok wait",
+        "can't thanks",
+        "thanks tell me more",
+        "that didn't help",
+        "ok thanks one more doubt",
+        "hi",
+    ],
+)
+def test_the_model_in_the_repo_replies_to_what_needs_a_reply(real_rule, text):
+    assert not real_rule.closes(text)
 
 
 def test_the_examples_are_loaded_cleaned():
@@ -228,51 +464,6 @@ AFTER_NO_ANSWER = {
 )
 def test_every_kind_of_question_mark_stops_the_reaction(pool, settings, config, question):
     assert kind_of(make_asker(pool, settings, config, Always()), question) != "closing"
-
-
-def test_the_words_that_stop_a_reaction_are_in_the_config():
-    VETO = load_config().closing_veto_words
-    assert {"whom", "whose", "could", "wait"} <= set(VETO)
-    assert {"why", "when", "what", "how", "where", "which", "who", "tell", "explain"} <= set(VETO)
-    assert {"but", "not", "wrong", "also", "give", "send", "show", "need", "want", "can"} <= set(
-        VETO
-    )
-    assert all(word == word.lower().strip() and " " not in word for word in VETO)
-
-
-@pytest.mark.parametrize(
-    "question",
-    [
-        "thanks why",
-        "TELL more",
-        "ok when",
-        "thanks but",
-        "Wrong, thanks",
-        "ok also",
-        "thanks explain",
-        "ok send",
-        "need it",
-        "whom then",
-        "whose turn",
-        "could you",
-        "ok wait",
-        "can't thanks",
-    ],
-)
-def test_a_request_word_stops_the_reaction(pool, settings, config, question):
-    assert kind_of(make_asker(pool, settings, config, Always()), question) != "closing"
-
-
-def test_a_request_word_counts_only_as_a_whole_word(pool, settings, config):
-    asker = make_asker(pool, settings, config, Always())
-    assert kind_of(asker, "somehow nothing whatever thanks") == "closing"
-
-
-def test_the_stop_words_come_from_the_config(pool, settings, config):
-    plain = config.model_copy(update={"closing_veto_words": ["brillig"]})
-    asker = make_asker(pool, settings, plain, Always())
-    assert kind_of(asker, "thanks why") == "closing"
-    assert kind_of(asker, "thanks brillig") != "closing"
 
 
 @pytest.mark.parametrize(

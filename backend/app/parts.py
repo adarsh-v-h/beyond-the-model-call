@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 
 from app.adapters.answer_model import NvidiaAnswerModel
 from app.adapters.clock import SystemClock
-from app.adapters.closing_judge import TrainedClosingJudge
+from app.adapters.closing_judge import ClosingModel, StoredClosingJudge
 from app.adapters.embedder import FastEmbedEmbedder
 from app.adapters.fakes import (
     FakeAnswerModel,
@@ -18,7 +18,6 @@ from app.adapters.paddle_reader import PaddleOcrReader
 from app.adapters.pdf_reader import PdfiumReader
 from app.adapters.ports import Parts, ScanReader
 from app.adapters.scan_reader import RapidOcrReader
-from app.asking.closing import load_examples
 from app.settings import PROJECT_DIR, Settings
 
 MODELS_DIR = PROJECT_DIR / "data" / "models"
@@ -54,7 +53,7 @@ def build_parts(settings: Settings, fake: bool) -> Parts:
         PdfiumReader(),
         _scan_reader(),
         LocalFileStore(PROJECT_DIR / "data" / "uploads"),
-        TrainedClosingJudge(
-            embedder, load_examples(PROJECT_DIR / "backend" / "closing_examples.json")
+        StoredClosingJudge(
+            embedder, ClosingModel.load(PROJECT_DIR / "backend" / "closing_model.npz")
         ),
     )

@@ -10,30 +10,6 @@ top_k: 10
 flight_wait_seconds: 60
 ask_slots: 200
 closing_min: 0.8
-closing_veto_words:
-  - why
-  - when
-  - what
-  - how
-  - where
-  - which
-  - who
-  - whom
-  - whose
-  - tell
-  - explain
-  - give
-  - send
-  - show
-  - need
-  - want
-  - can
-  - could
-  - but
-  - not
-  - wrong
-  - also
-  - wait
 closing_emoji:
   - "\U0001F44D"
   - "\U0001F64F"

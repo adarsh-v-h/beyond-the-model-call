@@ -1002,5 +1002,177 @@
   {
     "text": "thanks now the fee",
     "closing": false
+  },
+  {
+    "text": "thnks",
+    "closing": true
+  },
+  {
+    "text": "thanks macha",
+    "closing": true
+  },
+  {
+    "text": "tq",
+    "closing": true
+  },
+  {
+    "text": "tnx bro",
+    "closing": true
+  },
+  {
+    "text": "thank u macha",
+    "closing": true
+  },
+  {
+    "text": "thx da",
+    "closing": true
+  },
+  {
+    "text": "tysm bro",
+    "closing": true
+  },
+  {
+    "text": "ok macha",
+    "closing": true
+  },
+  {
+    "text": "thanks maga",
+    "closing": true
+  },
+  {
+    "text": "thanks guru",
+    "closing": true
+  },
+  {
+    "text": "thankss",
+    "closing": true
+  },
+  {
+    "text": "thanx",
+    "closing": true
+  },
+  {
+    "text": "ok da thanks",
+    "closing": true
+  },
+  {
+    "text": "sari thanks",
+    "closing": true
+  },
+  {
+    "text": "ok bro tq",
+    "closing": true
+  },
+  {
+    "text": "thanks buddy",
+    "closing": true
+  },
+  {
+    "text": "tq sir",
+    "closing": true
+  },
+  {
+    "text": "thanks for the info",
+    "closing": true
+  },
+  {
+    "text": "thank you mam",
+    "closing": true
+  },
+  {
+    "text": "take care",
+    "closing": true
+  },
+  {
+    "text": "good night",
+    "closing": true
+  },
+  {
+    "text": "have a nice day",
+    "closing": true
+  },
+  {
+    "text": "that was helpful",
+    "closing": true
+  },
+  {
+    "text": "ok noted",
+    "closing": true
+  },
+  {
+    "text": "say that again",
+    "closing": false
+  },
+  {
+    "text": "can you say that again",
+    "closing": false
+  },
+  {
+    "text": "come again",
+    "closing": false
+  },
+  {
+    "text": "repeat that please",
+    "closing": false
+  },
+  {
+    "text": "are you okay",
+    "closing": false
+  },
+  {
+    "text": "are you there",
+    "closing": false
+  },
+  {
+    "text": "you there",
+    "closing": false
+  },
+  {
+    "text": "one more",
+    "closing": false
+  },
+  {
+    "text": "next",
+    "closing": false
+  },
+  {
+    "text": "continue",
+    "closing": false
+  },
+  {
+    "text": "go on",
+    "closing": false
+  },
+  {
+    "text": "then",
+    "closing": false
+  },
+  {
+    "text": "and",
+    "closing": false
+  },
+  {
+    "text": "is that correct",
+    "closing": false
+  },
+  {
+    "text": "not this",
+    "closing": false
+  },
+  {
+    "text": "something else",
+    "closing": false
+  },
+  {
+    "text": "more details",
+    "closing": false
+  },
+  {
+    "text": "explain",
+    "closing": false
+  },
+  {
+    "text": "details please",
+    "closing": false
   }
 ]

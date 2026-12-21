@@ -194,7 +194,7 @@ The code is in `backend/app/asking/` and the routes in `backend/app/api/ask.py` 
 - `events.py`: `Event`, `Outcome`, the event kinds (`Kind`) and the paths (`Path`), which are the values `query_log` allows.
 - `screen.py`: the questions that get a short message and go no further.
 - `clean.py`: the cleaned wording, used as the key everywhere.
-- `closing.py`: `load_examples`, which reads the labelled closing examples, `QUESTION_MARKS`, `ends_asking`, and `ClosingRule`, the closing rule of step 1, shared by the asker and `scripts/eval/closing.py`.
+- `closing.py`: `QUESTION_MARKS`, `ends_asking`, and `ClosingRule`, the closing rule of step 1, shared by the asker and `scripts/eval/closing.py`.
 - `cache.py`: `AnswerCache`, loading saved answers and picking one for a student.
 - `retrieve.py`: the search.
 - `prompt.py`: the prompt, `reply_schema` (the JSON format the model must use) and `parse_reply`.
@@ -212,8 +212,7 @@ The category router, `dedupe_max` and the token budget of the design are not bui
    2. Emoji closing. Drop white space, U+FE0F and the skin-tone modifiers U+1F3FB to U+1F3FF from the raw message. If at least one character is left, every character left is in `closing_emoji`, and the raw message has at most `MAX_LENGTH` characters, it is a closing, without the judge. Any other message without a letter or digit keeps the `empty` reply of the screen. The waving hand is left out of `closing_emoji`, because alone it is usually a greeting.
    3. Empty and too long. A message without a letter or digit, or over `MAX_LENGTH`, is never judged; the screen gives its reply.
    4. Question marks. A raw message holding any of `?`, U+00BF, U+061F, U+037E, U+2753, U+2754, U+2047, U+2048, U+2049, U+FF1F and U+FE56 is never a closing.
-   5. Request words. A message whose cleaned text holds one of `closing_veto_words` as a whole word is never a closing. A word is a run of letters and digits, so `Wrong, thanks` and `can't` match, and `nothing` does not match `not`. The pattern is built from the config once, like `exam_words`.
-   6. Score. Otherwise the message is a closing when `closing_judge.score(clean(question))` is `closing_min` (0.8) or above.
+   5. Score. Otherwise the message is a closing when `closing_judge.score(clean(question))` is `closing_min` (0.8) or above.
 
    A closing gets one `fallback` event with kind `closing`, an empty message and path `clarify`, which the page shows as a thumbs-up. When the previous reply, stripped, is the not-found or the no-documents message, a closing instead gets `{"kind": "closing_unanswered", "message": "No problem. The exam section can help with that question.", "path": "clarify"}`. Either way there is no search, no model call and no `unanswered` row; the `query_log` row is written as for any question. Any other message goes on to the screen as before.
 2. **Clean** (`clean.py`). NFKC, lowercase, single spaces, no trailing `?`, `.` or `!`, and the short forms in `backend/glossary.json` expanded as whole words, longest first. Words such as "not" are never dropped.
@@ -291,13 +290,19 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 
 ### Closing messages
 
-`TrainedClosingJudge` (`adapters/closing_judge.py`) is the real closing judge. At the first message after a start it embeds each example of `backend/closing_examples.json` once with the embedder and fits a logistic regression in numpy: Newton steps until they stop changing, an L2 penalty on the weights with C = 10 (the intercept is not penalised), and balanced class weights. Each later message costs one embedding. Building the parts loads no model; the examples file is only read.
+`StoredClosingJudge` (`adapters/closing_judge.py`) is the real closing judge. It holds a `ClosingModel`: five small networks, each with 64 hidden units, a ReLU and one sigmoid output, on the 384 numbers of the message embedding. `ClosingModel.scores` runs all five as one stacked array operation and gives the lowest of the five outputs, so a thumbs-up needs all five to reach `closing_min`. Each message costs one embedding.
 
-To retrain, add a row `{"text": "...", "closing": true}` (or `false`) to `backend/closing_examples.json` and restart the server; the new fit happens at the first message. Never add rows from `eval/closing-test.json`, which is the unseen test.
+The weights are trained ahead of time and stored in `backend/closing_model.npz`, a numpy file of float32 arrays read without pickle. It also holds the embedding model the weights were made for and the SHA-256 digest of the examples file they were trained on. `parts.py` loads the file when it builds the real parts. A missing file stops the start with `FileNotFoundError`, and a file made for another embedding model stops it with `ValueError`. The server never trains.
 
-`cd backend && .venv/bin/python -m scripts.eval.closing` scores every row of `eval/closing-test.json` with `ClosingRule`, the same rule as the asker without a previous reply, and prints the real messages wrongly given a thumbs-up with their texts, the closings caught, the time of the first judge call (embedder load and training), and the average, 95th percentile and worst time per message. It then prints how many rows of `backend/closing_examples.json` marked as needing a reply would get the thumbs-up, with their texts; the wanted number is 0.
+The training script is `backend/scripts/train/closing.py`. It reads `backend/closing_examples.json` and the words of four letters or more in `data/demo/documents/*.md`, and builds the training rows with seed 1: every example five times, 666 double closings (two different example closings joined by a space, a comma or a full stop) and 2,000 rows of an example closing plus an extra part, which need a reply. The extra part is one or two words from the documents, 40% of the time with one typing mistake (a letter dropped, two neighbours swapped or a letter doubled), or 2 to 6 random letters one time in five. Words of the example closings are never used as extras, and no made-up row has a question mark. Each network is fitted on all rows from its own seed (1 to 5): class-balanced row weights, full-batch Adam for 600 steps at learning rate 0.003, and an L2 term of 0.0001 on the weights.
 
-The edge cases behind the rule were found on 20 Dec: "thanks why" scored 0.81 and "thanks tell me more" 0.82 and got the thumbs-up; a full-width question mark passed the old `?` guard; a lone thumbs-up emoji got "Type a question."; "ok" after the assistant's own question is an answer, not a closing; and a thumbs-up straight after "Sorry, I am not sure" can feel dismissive. The request words can only stop a thumbs-up, never give one. The example list grew from 178 to 251 rows with these cases.
+To retrain after any change to `backend/closing_examples.json` or to the embedding model, run `cd backend && HF_HUB_OFFLINE=1 .venv/bin/python -m scripts.train.closing` and commit the new `backend/closing_model.npz`. It takes about 30 seconds. A test fails when the stored file is older than the examples. Never add rows from `eval/closing-test.json`, which is the unseen test.
+
+`cd backend && .venv/bin/python -m scripts.eval.closing` scores every row of `eval/closing-test.json` with `ClosingRule`, the same rule as the asker without a previous reply, and prints the real messages wrongly given a thumbs-up with their texts, the closings caught, the time of the first judge call (the embedder load), and the average, 95th percentile and worst time per message. It then prints how many rows of `backend/closing_examples.json` marked as needing a reply would get the thumbs-up, with their texts; the wanted number is 0.
+
+The edge cases behind the rule were found on 20 Dec: "thanks why" scored 0.81 and "thanks tell me more" 0.82 and got the thumbs-up; a full-width question mark passed the old `?` guard; a lone thumbs-up emoji got "Type a question."; "ok" after the assistant's own question is an answer, not a closing; and a thumbs-up straight after "Sorry, I am not sure" can feel dismissive. The example list grew from 178 to 251 rows with these cases.
+
+On 21 Dec the PR review found that "thanks bro, results" scored 0.865 and got only a thumbs-up; 18 of 40 such "closing plus a topic" messages did, because no training message had that shape. The owner ruled out static word lists, so the fix is the made-up rows and the five networks above, and the list of request words in `config.yaml` is deleted. The examples grew to 294 rows.
 
 ### Reports and the admin answer routes
 

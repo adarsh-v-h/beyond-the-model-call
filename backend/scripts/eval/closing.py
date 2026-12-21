@@ -35,7 +35,7 @@ def main() -> None:
     for text in wrong:
         print(f"  {text}")
     print(f"closings caught: {sum(closings)} of {len(closings)}")
-    print(f"first call, which loads the embedder and trains: {first_ms:.0f} ms")
+    print(f"first call, which loads the embedder: {first_ms:.0f} ms")
     print(
         f"per message: average {statistics.mean(times):.1f} ms, "
         f"p95 {percentile(times, 0.95):.1f} ms, worst {max(times):.1f} ms"

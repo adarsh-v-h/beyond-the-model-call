@@ -1,46 +1,59 @@
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Self
+
 import numpy as np
 
 from app.adapters.ports import Embedder
 
-PENALTY_C = 10.0
-MAX_STEPS = 100
-STEP_TOLERANCE = 1e-10
+ARRAY_FIELDS = ("hidden_weights", "hidden_bias", "output_weights", "output_bias")
 
 
-def _fit(features: np.ndarray, labels: np.ndarray) -> np.ndarray:
-    rows = np.hstack([features, np.ones((len(features), 1))])
-    counts = np.bincount(labels.astype(int), minlength=2)
-    weights = PENALTY_C * len(labels) / (2 * counts[labels.astype(int)])
-    penalty = np.ones(rows.shape[1])
-    penalty[-1] = 0.0
-    coef = np.zeros(rows.shape[1])
-    for _ in range(MAX_STEPS):
-        prob = 1 / (1 + np.exp(-rows @ coef))
-        gradient = penalty * coef + rows.T @ (weights * (prob - labels))
-        hessian = np.diag(penalty) + (rows.T * (weights * prob * (1 - prob))) @ rows
-        step = np.linalg.solve(hessian, gradient)
-        coef -= step
-        if np.max(np.abs(step)) < STEP_TOLERANCE:
-            break
-    return coef
+@dataclass(frozen=True)
+class ClosingModel:
+    hidden_weights: np.ndarray
+    hidden_bias: np.ndarray
+    output_weights: np.ndarray
+    output_bias: np.ndarray
+    embedding_model: str
+    examples_digest: str
 
+    def scores(self, vectors: np.ndarray) -> np.ndarray:
+        hidden = np.einsum("ri,mih->mrh", vectors, self.hidden_weights)
+        hidden = np.maximum(hidden + self.hidden_bias[:, None, :], 0)
+        logits = np.einsum("mrh,mh->mr", hidden, self.output_weights)
+        logits = logits + self.output_bias[:, None]
+        return (1 / (1 + np.exp(-logits))).min(axis=0)
 
-class TrainedClosingJudge:
-    def __init__(self, embedder: Embedder, examples: list[tuple[str, bool]]) -> None:
-        self._embedder = embedder
-        self._examples = examples
-        self._coef: np.ndarray | None = None
-
-    def _trained(self) -> np.ndarray:
-        if self._coef is None:
-            features = np.array(
-                [self._embedder.embed_query(text) for text, _ in self._examples], dtype=float
+    def save(self, path: Path) -> None:
+        with path.open("wb") as file:
+            np.savez(
+                file,
+                **{name: getattr(self, name).astype(np.float32) for name in ARRAY_FIELDS},
+                embedding_model=np.array(self.embedding_model),
+                examples_digest=np.array(self.examples_digest),
             )
-            labels = np.array([closing for _, closing in self._examples], dtype=float)
-            self._coef = _fit(features, labels)
-        return self._coef
+
+    @classmethod
+    def load(cls, path: Path) -> Self:
+        with np.load(path, allow_pickle=False) as stored:
+            return cls(
+                **{name: stored[name] for name in ARRAY_FIELDS},
+                embedding_model=str(stored["embedding_model"]),
+                examples_digest=str(stored["examples_digest"]),
+            )
+
+
+class StoredClosingJudge:
+    def __init__(self, embedder: Embedder, model: ClosingModel) -> None:
+        if model.embedding_model != embedder.model_name:
+            raise ValueError(
+                f"closing model was trained for {model.embedding_model}, "
+                f"but the embedder is {embedder.model_name}"
+            )
+        self._embedder = embedder
+        self._model = model
 
     def score(self, text: str) -> float:
-        coef = self._trained()
-        logit = float(self._embedder.embed_query(text) @ coef[:-1] + coef[-1])
-        return float(1 / (1 + np.exp(-logit)))
+        vector = self._embedder.embed_query(text)
+        return float(self._model.scores(vector[None, :])[0])

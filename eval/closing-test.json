@@ -28,10 +28,6 @@
     "closing": true
   },
   {
-    "text": "thnks",
-    "closing": true
-  },
-  {
     "text": "alright thanks bro",
     "closing": true
   },
@@ -49,10 +45,6 @@
   },
   {
     "text": "ok understood, thank you sir",
-    "closing": true
-  },
-  {
-    "text": "tq",
     "closing": true
   },
   {
@@ -389,6 +381,274 @@
   },
   {
     "text": "ok thank you very much",
+    "closing": true
+  },
+  {
+    "text": "thanks bro, syllabus",
+    "closing": false
+  },
+  {
+    "text": "thanks bro sylabus",
+    "closing": false
+  },
+  {
+    "text": "ok thank u, cutoff",
+    "closing": false
+  },
+  {
+    "text": "thanks sir cutof",
+    "closing": false
+  },
+  {
+    "text": "great, supply",
+    "closing": false
+  },
+  {
+    "text": "thanks, sgpa",
+    "closing": false
+  },
+  {
+    "text": "tq transcript",
+    "closing": false
+  },
+  {
+    "text": "thank you so much, backlog",
+    "closing": false
+  },
+  {
+    "text": "ok cool internals",
+    "closing": false
+  },
+  {
+    "text": "thanks da grace marks",
+    "closing": false
+  },
+  {
+    "text": "thnks bro practicals",
+    "closing": false
+  },
+  {
+    "text": "ok thanks marks card",
+    "closing": false
+  },
+  {
+    "text": "thanks bro, mtech",
+    "closing": false
+  },
+  {
+    "text": "super, revaluaton",
+    "closing": false
+  },
+  {
+    "text": "ok got it, halticket",
+    "closing": false
+  },
+  {
+    "text": "thanks buddy timetabel",
+    "closing": false
+  },
+  {
+    "text": "thank u sir, reslt",
+    "closing": false
+  },
+  {
+    "text": "fine thanks, scholarship",
+    "closing": false
+  },
+  {
+    "text": "thanks mam, photocopy",
+    "closing": false
+  },
+  {
+    "text": "ok thankyou, supplementary",
+    "closing": false
+  },
+  {
+    "text": "nice, exam centre",
+    "closing": false
+  },
+  {
+    "text": "thanks bro, cgpa",
+    "closing": false
+  },
+  {
+    "text": "ok thanks, revaluation",
+    "closing": false
+  },
+  {
+    "text": "thanks, revaluation",
+    "closing": false
+  },
+  {
+    "text": "thx sir, eligibility",
+    "closing": false
+  },
+  {
+    "text": "thanks a ton, condonation",
+    "closing": false
+  },
+  {
+    "text": "okay thank you, question paper",
+    "closing": false
+  },
+  {
+    "text": "thanks bro, lab exam",
+    "closing": false
+  },
+  {
+    "text": "thank u, re exam",
+    "closing": false
+  },
+  {
+    "text": "tq sir kt",
+    "closing": false
+  },
+  {
+    "text": "thanks bro, marks",
+    "closing": false
+  },
+  {
+    "text": "great, results",
+    "closing": false
+  },
+  {
+    "text": "thanks sir, results",
+    "closing": false
+  },
+  {
+    "text": "thanks noted, results",
+    "closing": false
+  },
+  {
+    "text": "thanks bro, exam",
+    "closing": false
+  },
+  {
+    "text": "thanks macha, attendence shortage",
+    "closing": false
+  },
+  {
+    "text": "ok da, fees",
+    "closing": false
+  },
+  {
+    "text": "got it thanks, id card",
+    "closing": false
+  },
+  {
+    "text": "thanks bro, hall ticket",
+    "closing": false
+  },
+  {
+    "text": "ok thanks, fee",
+    "closing": false
+  },
+  {
+    "text": "ok thank you so much",
+    "closing": true
+  },
+  {
+    "text": "thanks a lot sir",
+    "closing": true
+  },
+  {
+    "text": "okay cool thanks",
+    "closing": true
+  },
+  {
+    "text": "great thanks",
+    "closing": true
+  },
+  {
+    "text": "super thanks bro",
+    "closing": true
+  },
+  {
+    "text": "fine, thank you",
+    "closing": true
+  },
+  {
+    "text": "thankyou",
+    "closing": true
+  },
+  {
+    "text": "thanks, bye",
+    "closing": true
+  },
+  {
+    "text": "thanks bro that helps",
+    "closing": true
+  },
+  {
+    "text": "thnx macha",
+    "closing": true
+  },
+  {
+    "text": "tq bro",
+    "closing": true
+  },
+  {
+    "text": "thanks anna",
+    "closing": true
+  },
+  {
+    "text": "thnks sir",
+    "closing": true
+  },
+  {
+    "text": "thanku so much",
+    "closing": true
+  },
+  {
+    "text": "ok maga",
+    "closing": true
+  },
+  {
+    "text": "thanks dude",
+    "closing": true
+  },
+  {
+    "text": "tq so much",
+    "closing": true
+  },
+  {
+    "text": "thank uu",
+    "closing": true
+  },
+  {
+    "text": "thankyou bro",
+    "closing": true
+  },
+  {
+    "text": "ok thx",
+    "closing": true
+  },
+  {
+    "text": "thnk you sir",
+    "closing": true
+  },
+  {
+    "text": "thanks for the details",
+    "closing": true
+  },
+  {
+    "text": "ok take care",
+    "closing": true
+  },
+  {
+    "text": "thanks guys",
+    "closing": true
+  },
+  {
+    "text": "thanks machi",
+    "closing": true
+  },
+  {
+    "text": "tq mam",
+    "closing": true
+  },
+  {
+    "text": "ok bye sir",
     "closing": true
   }
 ]

@@ -22,7 +22,6 @@ class Config(BaseModel):
     ask_slots: int = Field(ge=1)
     exam_words: list[str] = Field(min_length=1)
     closing_min: float = Field(ge=0, le=1)
-    closing_veto_words: list[str] = Field(min_length=1)
     closing_emoji: list[str] = Field(min_length=1)
 
 
