@@ -54,6 +54,7 @@ def build_parts(settings: Settings, fake: bool) -> Parts:
         _scan_reader(),
         LocalFileStore(PROJECT_DIR / "data" / "uploads"),
         StoredClosingJudge(
-            embedder, ClosingModel.load(PROJECT_DIR / "backend" / "closing_model.npz")
+            embedder,
+            ClosingModel.load(PROJECT_DIR / "backend" / "models" / "high-five" / "weights.npz"),
         ),
     )
