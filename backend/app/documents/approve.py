@@ -4,8 +4,7 @@ from dataclasses import dataclass, field
 from psycopg import Connection
 
 from app.adapters.ports import Embedder
-from app.asking.retrieve import audience_params, fits
-from app.audience import Audience, narrower
+from app.audience import Audience, audience_params, fits, narrower
 from app.config import Config
 from app.documents.errors import DocumentError, Problem
 

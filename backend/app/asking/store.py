@@ -12,8 +12,8 @@ from app import event_log
 from app.adapters.ports import ModelCall, Parts
 from app.asking.cache import AnswerCache, CachedAnswer, load
 from app.asking.events import Outcome
-from app.asking.retrieve import Hit, audience_params
-from app.audience import ALL, Audience, narrower
+from app.asking.retrieve import Hit
+from app.audience import ALL, Audience, audience_params, narrower
 from app.config import INDIA, Config
 from app.documents.categories import suggest_category
 

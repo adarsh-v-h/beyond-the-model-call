@@ -12,10 +12,10 @@ from app.asking.closing import ClosingRule
 from app.asking.events import Event, Outcome, Path, answered, fallback
 from app.asking.flight import SingleFlight
 from app.asking.prompt import build_prompt, parse_reply, reply_schema
-from app.asking.retrieve import audience_params, fits, search
+from app.asking.retrieve import search
 from app.asking.screen import screen
 from app.asking.store import Asked, Store, Trace
-from app.audience import Audience, within
+from app.audience import Audience, audience_params, fits, within
 from app.config import INDIA, Config
 
 NO_DOCUMENTS = fallback(

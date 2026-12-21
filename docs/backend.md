@@ -116,7 +116,7 @@ Migration 003 holds the sample questions of each category. `fill_sample_vectors`
 
 This is the part that decides which students see which answer; design sections 8 and 9 give the why. The code is in `backend/app/`:
 
-- `audience.py`: `Audience`, `within`, `narrower` and `narrowness` (how many of the three fields are not `all`).
+- `audience.py`: `Audience`, `within`, `narrower` and `narrowness` (how many of the three fields are not `all`). It also holds `fits` and `audience_params`, the SQL that fits a row to a student. Documents and asking both use them from here.
 - `documents/review.py`: editing a pending piece, and the pieces of a document with their matches.
 - `documents/approve.py`: `approve`, `withdraw` and `restore`.
 - `documents/errors.py`: `DocumentError` and its `Problem`, raised by the two files above.
@@ -196,7 +196,7 @@ The code is in `backend/app/asking/` and the routes in `backend/app/api/ask.py` 
 - `clean.py`: the cleaned wording, used as the key everywhere.
 - `closing.py`: `load_examples`, which reads the labelled closing examples, `QUESTION_MARKS`, `ends_asking`, and `ClosingRule`, the closing rule of step 1, shared by the asker and `scripts/eval/closing.py`.
 - `cache.py`: `AnswerCache`, loading saved answers and picking one for a student.
-- `retrieve.py`: the search, and the SQL that fits a row to a student.
+- `retrieve.py`: the search.
 - `prompt.py`: the prompt, `reply_schema` (the JSON format the model must use) and `parse_reply`.
 - `flight.py`: `SingleFlight`, one model call for many students.
 - `store.py`: `Store`, every row written by asking: answers with their sources and blocks, hits, `unanswered`, and `query_log` with its `model.call` events. `Asked` holds one question on its way to the model and to the store.
