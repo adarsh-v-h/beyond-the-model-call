@@ -159,7 +159,7 @@ Results from `cd backend && HF_HUB_OFFLINE=1 .venv/bin/python -m scripts.eval.cl
 | Training, `scripts.train.closing` | about 28 seconds |
 | Model file | 0.5 MB |
 
-One outside check that cannot be repeated from the repo: on 1,500 non-closing requests of the public CLINC150 intent set, one got a thumbs-up, the message "great".
+One outside check that cannot be repeated from the repo: on 5,440 non-closing requests of the public CLINC150 intent set, 8 got a thumbs-up. Four of them are closings by our own examples ("sure", "okay", "great", "that's correct"). Four are wrong: "hola", "tiger" and two requests to find a hotel and a desk plan. Adding such requests to the training rows did not remove them, so they are a known limit.
 
 Tried and rejected on 21 Dec:
 
