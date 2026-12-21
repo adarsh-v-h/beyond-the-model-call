@@ -151,7 +151,7 @@ Nemotron 3.5 Lightning refused 7 of the 100 calls for the rate limit.
 
 A question with a question mark never reaches the classifier, so it costs nothing more. Any other message pays about 4 ms for one more embedding. Before the change, some closing messages were sent on to search and to the model, which is where the 5.4 seconds came from; now they stop at the classifier.
 
-In a browser with the real models, "ok thanks", "got it, bye", "thank you so much sir" and "ok" got the thumbs-up; "thanks, and what about the revaluation fee?", "thanks but that is wrong", "when is my result" and "hi" got a text reply.
+In a browser with the real models, "ok thanks", "got it, bye" and "thank you so much sir" got the thumbs-up; "thanks, and what about the revaluation fee?", "thanks but that is wrong", "when is my result" and "hi" got a text reply.
 
 Limits:
 
