@@ -3,10 +3,12 @@ from datetime import UTC, datetime
 
 from app.adapters.answer_model import NvidiaAnswerModel
 from app.adapters.clock import SystemClock
+from app.adapters.closing_judge import ClosingModel, StoredClosingJudge
 from app.adapters.embedder import FastEmbedEmbedder
 from app.adapters.fakes import (
     FakeAnswerModel,
     FakeClock,
+    FakeClosingJudge,
     FakeEmbedder,
     FakeScanReader,
     InMemoryFileStore,
@@ -36,10 +38,12 @@ def build_parts(settings: Settings, fake: bool) -> Parts:
             PdfiumReader(),
             FakeScanReader([]),
             InMemoryFileStore(),
+            FakeClosingJudge({}),
         )
+    embedder = FastEmbedEmbedder(settings.embedding_model, MODELS_DIR)
     return Parts(
         SystemClock(),
-        FastEmbedEmbedder(settings.embedding_model, MODELS_DIR),
+        embedder,
         NvidiaAnswerModel(
             settings.nvidia_api_key.get_secret_value(),
             settings.nvidia_base_url,
@@ -49,4 +53,8 @@ def build_parts(settings: Settings, fake: bool) -> Parts:
         PdfiumReader(),
         _scan_reader(),
         LocalFileStore(PROJECT_DIR / "data" / "uploads"),
+        StoredClosingJudge(
+            embedder,
+            ClosingModel.load(PROJECT_DIR / "backend" / "models" / "high-five" / "weights.npz"),
+        ),
     )

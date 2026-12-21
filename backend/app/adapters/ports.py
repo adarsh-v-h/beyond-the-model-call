@@ -81,6 +81,10 @@ class ScanReader(Protocol):
     def read(self, image: np.ndarray) -> list[Block]: ...
 
 
+class ClosingJudge(Protocol):
+    def score(self, text: str) -> float: ...
+
+
 class FileStore(Protocol):
     def save(self, key: str, data: bytes) -> None: ...
 
@@ -95,3 +99,4 @@ class Parts:
     pdf_reader: PdfReader
     scan_reader: ScanReader
     file_store: FileStore
+    closing_judge: ClosingJudge

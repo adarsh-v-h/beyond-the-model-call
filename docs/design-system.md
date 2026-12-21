@@ -20,6 +20,7 @@ import "./styles/admin.css";
 - `pages.css` holds page layout that has no class below. It uses tokens only and sits outside the layers.
 - `admin.css` holds the admin page layout and the admin classes below. It uses tokens only and sits outside the layers.
 - The styles sit in cascade layers (`reset`, `base`, `components`). Page CSS written outside a layer always wins over them, so a page can adjust a class without a specificity fight.
+- The one exception to "icons, never emoji" is the closing reaction, the thumbs-up emoji on the student's bubble (`.msg-reaction`), which the owner asked for like a WhatsApp reaction.
 - Icons come from `lucide-react`. An icon inside a pill, an icon button, a source line or the file drop sizes itself to the text.
 
 ## Principles

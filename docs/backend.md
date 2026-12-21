@@ -116,7 +116,7 @@ Migration 003 holds the sample questions of each category. `fill_sample_vectors`
 
 This is the part that decides which students see which answer; design sections 8 and 9 give the why. The code is in `backend/app/`:
 
-- `audience.py`: `Audience`, `within`, `narrower` and `narrowness` (how many of the three fields are not `all`).
+- `audience.py`: `Audience`, `within`, `narrower` and `narrowness` (how many of the three fields are not `all`). It also holds `fits` and `audience_params`, the SQL that fits a row to a student. Documents and asking both use them from here.
 - `documents/review.py`: editing a pending piece, and the pieces of a document with their matches.
 - `documents/approve.py`: `approve`, `withdraw` and `restore`.
 - `documents/errors.py`: `DocumentError` and its `Problem`, raised by the two files above.
@@ -194,8 +194,9 @@ The code is in `backend/app/asking/` and the routes in `backend/app/api/ask.py` 
 - `events.py`: `Event`, `Outcome`, the event kinds (`Kind`) and the paths (`Path`), which are the values `query_log` allows.
 - `screen.py`: the questions that get a short message and go no further.
 - `clean.py`: the cleaned wording, used as the key everywhere.
+- `closing.py`: `QUESTION_MARKS`, `ends_asking`, and `ClosingRule`, the closing rule of step 1, shared by the asker and `scripts/eval/closing.py`.
 - `cache.py`: `AnswerCache`, loading saved answers and picking one for a student.
-- `retrieve.py`: the search, and the SQL that fits a row to a student.
+- `retrieve.py`: the search.
 - `prompt.py`: the prompt, `reply_schema` (the JSON format the model must use) and `parse_reply`.
 - `flight.py`: `SingleFlight`, one model call for many students.
 - `store.py`: `Store`, every row written by asking: answers with their sources and blocks, hits, `unanswered`, and `query_log` with its `model.call` events. `Asked` holds one question on its way to the model and to the store.
@@ -205,6 +206,15 @@ The category router, `dedupe_max` and the token budget of the design are not bui
 ### The steps of `Asker.ask`
 
 1. **Screen** (`screen.py`). Empty text, text over `MAX_LENGTH` (500) characters, a greeting, two questions (two groups of question marks with a letter or digit between them, so `exam??` is one question), a semester other than the profile's (`3rd sem`, `sem 3`, `third semester`, `III sem`, `2nd year`) or fewer than 3 words gets a short message with path `clarify`. Replies to students are short and plain and leave out "Please". Nothing is embedded, searched or cached.
+
+   **Closing**. Before the screen, `Asker.ask(question, student, previous_reply=None)` runs `ClosingRule.closes(question, previous_reply)` in `closing.py`, in this order:
+   1. Previous reply. When the previous reply, stripped of white space, ends with a question mark of `QUESTION_MARKS`, no message is a closing, not even an emoji one; the rest of the flow runs as usual, so a lone thumbs-up emoji then gets "Type a question.".
+   2. Emoji closing. Drop white space, U+FE0F and the skin-tone modifiers U+1F3FB to U+1F3FF from the raw message. If at least one character is left, every character left is in `closing_emoji`, and the raw message has at most `MAX_LENGTH` characters, it is a closing, without the judge. Any other message without a letter or digit keeps the `empty` reply of the screen. The waving hand is left out of `closing_emoji`, because alone it is usually a greeting.
+   3. Empty and too long. A message without a letter or digit, or over `MAX_LENGTH`, is never judged; the screen gives its reply.
+   4. Question marks. A raw message holding any of `?`, U+00BF, U+061F, U+037E, U+2753, U+2754, U+2047, U+2048, U+2049, U+FF1F and U+FE56 is never a closing.
+   5. Score. Otherwise the message is a closing when `closing_judge.score(clean(question))` is `closing_min` (0.8) or above.
+
+   A closing gets one `fallback` event with kind `closing`, an empty message and path `clarify`, which the page shows as a thumbs-up. When the previous reply, stripped, is the not-found or the no-documents message, a closing instead gets `{"kind": "closing_unanswered", "message": "No problem. The exam section can help with that question.", "path": "clarify"}`. Either way there is no search, no model call and no `unanswered` row; the `query_log` row is written as for any question. Any other message goes on to the screen as before.
 2. **Clean** (`clean.py`). NFKC, lowercase, single spaces, no trailing `?`, `.` or `!`, and the short forms in `backend/glossary.json` expanded as whole words, longest first. Words such as "not" are never dropped.
 3. **Memory** (`cache.py`). The answers saved for the same cleaned wording are taken from memory, or loaded from the database and kept in memory when there are any. `pick` keeps the answers whose audience fits the student, that are not expired and not blocked for the student, and takes the narrowest; two different answers equally narrow is a miss. A hit adds 1 to `hit_count` and answers at once with path `exact`.
 4. **Reported**. If the same wording for this student belongs to an answer with `report_limit` reports or more, the student gets the not-found message. The answer stays hidden until an admin edits it or sets it valid.
@@ -219,6 +229,8 @@ The category router, `dedupe_max` and the token budget of the design are not bui
    - `not_in_documents`: the not-found message and an `unanswered` row.
    - `not_about_exams`: the off-topic message and no `unanswered` row. When the question holds one of the `exam_words`, it is treated like `not_in_documents`.
    - `bad`: the busy message with path `error`. A model error gives the same. Nothing is saved or recorded in `unanswered`, and the text is never shown.
+
+   The prompt also tells the model never to ask the student a question and never to offer more help, so an answer never waits for a follow-up (the owner, 21 Dec). If a reply still ends with a question mark, the closing rule gives the student's next message a text reply.
 7. **Save**. In one transaction the cited pieces are locked `for share`; if one is no longer approved, nothing is saved. The answer's audience takes the student's value for each of scheme, semester and branch where any sent piece, or any piece that blocked a cached answer for this student, is not `all`. An answer already saved for that audience and wording is rewritten in place, unless an admin wrote it (`is_manual`). The category is the most common one of the cited pieces. `expires_at` is the earliest `valid_until` of the cited pieces, or the coming midnight India time if the wording holds today, tomorrow, tonight, next, upcoming or this week and that is earlier. Each approved piece narrower than the answer and at least `similar_question_min` similar to the question adds a block. After the commit the wording's answers are loaded into memory again.
 
 Every question writes one `query_log` row: the text as typed, the profile, the path, the `kind` of the message (null for an answer), the number of model calls, the best score, the answer id and the time taken. It is written before the student gets the reply, so a student who leaves early is still counted.
@@ -253,18 +265,19 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 
 ### Events
 
-`POST /api/ask` takes `{"question", "scheme", "semester", "branch"}`. Scheme, semester and branch are checked before the stream starts, so a bad value is a 422 and never a broken stream. There are two length limits: over 500 characters (`MAX_LENGTH`) the student gets the friendly message, and over 2000 (`MAX_REQUEST_LENGTH`) the request is a 422, which keeps a huge text out of `query_log`. The response is server-sent events; each event's name is its kind and its data is JSON:
+`POST /api/ask` takes `{"question", "scheme", "semester", "branch"}` and an optional `previous_reply`: the text of the reply just before, a string or null, at most 4000 characters (`MAX_PREVIOUS_REPLY_LENGTH`; longer is a 422). Scheme, semester and branch are checked before the stream starts, so a bad value is a 422 and never a broken stream. There are two length limits: over 500 characters (`MAX_LENGTH`) the student gets the friendly message, and over 2000 (`MAX_REQUEST_LENGTH`) the request is a 422, which keeps a huge text out of `query_log`. The response is server-sent events; each event's name is its kind and its data is JSON:
 
 | Event | Data |
 |---|---|
 | `token` | `{"text"}`: the whole answer, in one event, for a new answer as for a saved or shared one |
 | `done` | `{"answer_id", "answer", "sources", "path"}`; `answer_id` is null when nothing was saved; each source is `{"title", "issued_on", "page_no"}` with `issued_on` as `YYYY-MM-DD` or null, plus `"sample": true` only when its document is a sample; path `exact` or `new` |
-| `fallback` | `{"kind", "message", "path"}`; kind is one of the screen kinds, `not_found`, `off_topic`, `no_documents` or `error`; path `clarify`, `fallback` or `error` |
+| `fallback` | `{"kind", "message", "path"}`; kind is one of the screen kinds, `closing` (with an empty message), `closing_unanswered`, `not_found`, `off_topic`, `no_documents` or `error`; path `clarify`, `fallback` or `error` |
 
 ### Calls (design section 4)
 
 | Case | Calls |
 |---|---|
+| A message that only closes the chat | 0 |
 | Same wording again, also after a restart | 0 |
 | Nothing relevant in the documents | 0 |
 | Many students ask the same new question at once | 1 for all |
@@ -276,6 +289,14 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 ### Memory
 
 `AnswerCache` keeps up to `cache_size` answers grouped by cleaned wording, under one lock. When it is full, the groups with the lowest total `hit_count` leave first; they stay in the database. Approve and withdraw call `forget` with the answers they made invalid or blocked, after the commit. Memory is never cleared as a whole.
+
+### Closing messages
+
+The closing judge is the port `ClosingJudge` in `adapters/ports.py`, with one method, `score(text)`, that returns a share from 0 to 1. The real one is `StoredClosingJudge` in `adapters/closing_judge.py`, which runs the High Five model. It holds a `ClosingModel`, whose `scores` runs the five networks as one stacked array operation and returns the lowest of the five outputs. Each message costs one embedding.
+
+`build_parts` in `parts.py` loads `backend/models/high-five/weights.npz` with `ClosingModel.load` when it builds the real parts. The file is a numpy file of float32 arrays, read without pickle, that also holds the embedding model the weights were made for and the SHA-256 digest of the examples file. A missing file stops the start with `FileNotFoundError`, and a file made for another embedding model stops it with `ValueError`. The server never trains.
+
+`scripts/train/closing.py` trains the model and writes that file. `scripts/eval/closing.py` scores every row of `eval/closing-test.json` with `ClosingRule`, the same rule as the asker without a previous reply, and prints the wrong thumbs-ups with their texts, the closings caught and the times; it then prints how many examples that need a reply would get the thumbs-up. The model, its data, its training, how to retrain and its results are in [high-five.md](high-five.md).
 
 ### Reports and the admin answer routes
 
@@ -313,3 +334,5 @@ Every admin action, every report and every model call writes one row in `events`
 3. Change the one line for it in `build_parts` in `parts.py`.
 
 No caller changes, because callers only use the interface.
+
+The closing judge (`ClosingJudge`, one method `score(text)` that returns a share from 0 to 1) is swapped the same way. The fake, `FakeClosingJudge(scores)`, returns the given score for a text and 0 for any other, so the fake parts never give a thumbs-up.

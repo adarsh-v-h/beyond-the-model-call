@@ -21,6 +21,8 @@ class Config(BaseModel):
     flight_wait_seconds: float = Field(gt=0)
     ask_slots: int = Field(ge=1)
     exam_words: list[str] = Field(min_length=1)
+    closing_min: float = Field(ge=0, le=1)
+    closing_emoji: list[str] = Field(min_length=1)
 
 
 def load_config(path: Path = DEFAULT_PATH) -> Config:

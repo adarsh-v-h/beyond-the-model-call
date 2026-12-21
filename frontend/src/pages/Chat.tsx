@@ -29,6 +29,8 @@ const MISSING: Record<ProfileKey, string> = {
 
 const PROFILE_KEYS = Object.keys(MISSING) as ProfileKey[];
 
+const PREVIOUS_REPLY_LENGTH = 4000;
+
 function keepOffered(profile: Profile, options: Options): Profile {
   const offered: Record<ProfileKey, string[]> = {
     scheme: options.schemes,
@@ -39,6 +41,12 @@ function keepOffered(profile: Profile, options: Options): Profile {
   return { scheme: kept("scheme"), semester: kept("semester"), branch: kept("branch") };
 }
 
+function replyText(answer: Answer | undefined): string | undefined {
+  if (answer?.status === "done") return answer.text.slice(-PREVIOUS_REPLY_LENGTH);
+  if (answer?.status === "fallback" && answer.sendable) return answer.message.slice(-PREVIOUS_REPLY_LENGTH);
+  return undefined;
+}
+
 function applyEvent(answer: Answer, event: AskEvent): Answer {
   if (event.type === "token") {
     return answer.status === "streaming" ? { status: "streaming", text: answer.text + event.text } : answer;
@@ -46,7 +54,13 @@ function applyEvent(answer: Answer, event: AskEvent): Answer {
   if (event.type === "done") {
     return { status: "done", text: event.answer, sources: event.sources, answerId: event.answer_id };
   }
-  return { status: "fallback", message: event.message, error: event.kind === "error" };
+  if (event.kind === "closing") return { status: "reaction" };
+  return {
+    status: "fallback",
+    message: event.message,
+    error: event.kind === "error",
+    sendable: event.path === "fallback",
+  };
 }
 
 export function Chat() {
@@ -97,6 +111,7 @@ export function Chat() {
       selectRefs.current[missing[0]]?.focus();
       return;
     }
+    const previousReply = replyText(turns.at(-1)?.answer);
     const id = nextId.current++;
     setQuestion("");
     setBusy(true);
@@ -106,9 +121,14 @@ export function Chat() {
       { id, question: trimmed, profile, answer: { status: "streaming", text: "" } },
     ]);
     const failed = (answer: Answer): Answer =>
-      answer.status === "streaming" ? { status: "fallback", message: FAILED, error: true } : answer;
+      answer.status === "streaming" ? { status: "fallback", message: FAILED, error: true, sendable: false } : answer;
     try {
-      await ask(trimmed, profile, (event) => update(id, (answer) => applyEvent(answer, event)));
+      await ask(
+        trimmed,
+        profile,
+        (event) => update(id, (answer) => applyEvent(answer, event)),
+        previousReply,
+      );
       update(id, failed);
     } catch (error) {
       update(id, () => failedAnswer(error));

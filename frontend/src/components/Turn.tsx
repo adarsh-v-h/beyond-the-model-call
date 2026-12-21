@@ -7,7 +7,8 @@ import { ApiError, reportAnswer, type Profile, type Source } from "../api/client
 export type Answer =
   | { status: "streaming"; text: string }
   | { status: "done"; text: string; sources: Source[]; answerId: number | null }
-  | { status: "fallback"; message: string; error: boolean };
+  | { status: "fallback"; message: string; error: boolean; sendable: boolean }
+  | { status: "reaction" };
 
 export type TurnData = { id: number; question: string; profile: Profile; answer: Answer };
 
@@ -16,7 +17,7 @@ export const FAILED = "Something went wrong. Try again.";
 export function failedAnswer(error: unknown): Answer {
   const refused =
     error instanceof ApiError && error.fromServer && error.status >= 400 && error.status < 500;
-  return { status: "fallback", message: refused ? error.message : FAILED, error: true };
+  return { status: "fallback", message: refused ? error.message : FAILED, error: true, sendable: false };
 }
 
 function sourceLine(sources: Source[]): string {
@@ -63,6 +64,9 @@ function Report({ answerId }: { answerId: number }) {
 }
 
 function AnswerView({ answer }: { answer: Answer }) {
+  if (answer.status === "reaction") {
+    return null;
+  }
   if (answer.status === "fallback") {
     return (
       <div className={answer.error ? "msg msg-fallback msg-error" : "msg msg-fallback"}>
@@ -107,6 +111,11 @@ export function Turn({ turn, previous }: { turn: TurnData; previous?: Profile })
       <div className="msg msg-student">
         <p>{turn.question}</p>
         {changed && <p className="msg-note">{audienceLine(turn.profile)}</p>}
+        {turn.answer.status === "reaction" && (
+          <span className="msg-reaction" role="img" aria-label="Thumbs up">
+            {"\u{1F44D}"}
+          </span>
+        )}
       </div>
       <AnswerView answer={turn.answer} />
     </>

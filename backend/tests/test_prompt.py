@@ -28,6 +28,7 @@ def test_prompt_holds_the_rules_the_date_and_the_profile():
         "Never combine rules to reach a conclusion that no piece states.",
         "follow the piece with the narrower audience, then the one with the newer issue date",
         "explain how to check and never guess the outcome.",
+        "Never ask the student a question and never offer more help. End with the answer.",
     ):
         assert rule in system
     assert "NOT_FOUND" not in system and "Source:" not in system

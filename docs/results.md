@@ -117,6 +117,21 @@ So a person still checks every piece next to the page before a student can see i
 
 All 14 pages of the timetable, uploaded through the app, took 122 seconds, because its pages are dense. Scans are read one at a time, so a second upload waits. Other requests did not slow down: listing the documents took 2 ms at the median and 9 ms at the slowest while the long scan ran.
 
+## Closing messages
+
+A message that only closes the chat ("thanks", "ok bye") gets a thumbs-up instead of a reply (design section 4). High Five, the classifier behind it, must never give the thumbs-up to a message that needs a reply. So the first row below counts the mistakes that matter.
+
+Results from `cd backend && HF_HUB_OFFLINE=1 .venv/bin/python -m scripts.eval.closing`, on the 163 test messages of `eval/closing-test.json`, which were never used in training:
+
+| Measure | Result |
+|---|---|
+| Test messages that need a reply given a thumbs-up | 0 of 93 |
+| Test closings given a thumbs-up | 57 of 70 |
+| Hand-written examples that need a reply given a thumbs-up | 0 of 166 |
+| Outside check: public CLINC150 requests that are not closings, given a thumbs-up | 4 of 5,440 |
+
+How the model works, its data, its cost, its known limits and the options that were tried and dropped are in [high-five.md](high-five.md).
+
 ## What these numbers do not show
 
 - The set is small, and we wrote both the circulars and the questions.

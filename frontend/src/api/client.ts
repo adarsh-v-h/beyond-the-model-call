@@ -81,6 +81,7 @@ export async function ask(
   question: string,
   profile: Profile,
   onEvent: (event: AskEvent) => void,
+  previousReply?: string,
 ): Promise<void> {
   const response = await send(
     "/api/ask",
@@ -89,6 +90,7 @@ export async function ask(
       scheme: profile.scheme,
       semester: Number(profile.semester),
       branch: profile.branch,
+      ...(previousReply ? { previous_reply: previousReply } : {}),
     }),
   );
   if (!response.body) throw new ApiError(NO_MESSAGE, response.status, false);

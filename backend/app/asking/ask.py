@@ -8,13 +8,14 @@ from psycopg_pool import ConnectionPool
 from app.adapters.ports import ModelCall, ModelError, Parts
 from app.asking.cache import AnswerCache, CachedAnswer, load, pick, usable
 from app.asking.clean import clean
+from app.asking.closing import ClosingRule
 from app.asking.events import Event, Outcome, Path, answered, fallback
 from app.asking.flight import SingleFlight
 from app.asking.prompt import build_prompt, parse_reply, reply_schema
-from app.asking.retrieve import audience_params, fits, search
+from app.asking.retrieve import search
 from app.asking.screen import screen
 from app.asking.store import Asked, Store, Trace
-from app.audience import Audience, within
+from app.audience import Audience, audience_params, fits, within
 from app.config import INDIA, Config
 
 NO_DOCUMENTS = fallback(
@@ -31,6 +32,15 @@ OFF_TOPIC = fallback(
     "off_topic",
     "This assistant only answers questions about college exams.",
     Path.FALLBACK,
+)
+CLOSING = fallback("closing", "", Path.CLARIFY)
+CLOSING_UNANSWERED = fallback(
+    "closing_unanswered",
+    "No problem. The exam section can help with that question.",
+    Path.CLARIFY,
+)
+NO_ANSWER_MESSAGES = frozenset(
+    outcome.events[0].data["message"] for outcome in (NOT_IN_DOCUMENTS, NO_DOCUMENTS)
 )
 BUSY = fallback("error", "The answer service is busy. Try again in a minute.", Path.ERROR)
 
@@ -64,10 +74,13 @@ class Asker:
         self._flights = SingleFlight(config.flight_wait_seconds, BUSY)
         words = "|".join(re.escape(word) for word in config.exam_words)
         self._exam_words = re.compile(rf"\b(?:{words})\b")
+        self._closing = ClosingRule(parts.closing_judge, config)
 
-    def ask(self, question: str, student: Audience) -> Iterator[Event]:
+    def ask(
+        self, question: str, student: Audience, previous_reply: str | None = None
+    ) -> Iterator[Event]:
         trace = Trace()
-        found = self._before_model(question, student, trace)
+        found = self._before_model(question, student, previous_reply, trace)
         if isinstance(found, Asked):
             outcome = self._flights.run(
                 (student, found.cleaned),
@@ -79,7 +92,12 @@ class Asker:
         self._store.log(question, student, outcome, trace)
         yield from outcome.events
 
-    def _before_model(self, question: str, student: Audience, trace: Trace) -> Outcome | Asked:
+    def _before_model(
+        self, question: str, student: Audience, previous_reply: str | None, trace: Trace
+    ) -> Outcome | Asked:
+        if self._closing.closes(question, previous_reply):
+            unanswered = previous_reply is not None and previous_reply.strip() in NO_ANSWER_MESSAGES
+            return CLOSING_UNANSWERED if unanswered else CLOSING
         screened = screen(question, int(student.semester))
         if screened is not None:
             return fallback(screened.kind, screened.message, Path.CLARIFY)
