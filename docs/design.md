@@ -168,7 +168,7 @@ There are two copies.
 
 An answer that is only in PostgreSQL is still a hit on the same wording, and it goes back into memory. Only the same cleaned wording reuses an answer (section 4); a student's question is never matched to a saved one by similarity.
 
-Size estimate: 5,000 answers with one vector each is about 20 MB. Text is about 2 KB and a vector about 1.5 KB.
+Size estimate: memory holds each answer's text, audience, sources, expiry time, hit count and blocks, but no vector. With the short answers of the demo that is about 1 KB each, so 5,000 answers take about 6 MB. With 2 KB of text each they would take about 15 MB.
 
 `query_log` stores scheme, semester, branch and answer id for each question. Counting its rows shows which branch asks what.
 
