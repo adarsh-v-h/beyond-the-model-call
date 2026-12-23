@@ -166,7 +166,7 @@ There are two copies.
 4. Halving every `hit_count` once a week, so last semester's popular questions fade, is not built.
 5. No branch has a quota. If CS students ask the most, CS answers take the most room.
 
-An answer that is only in PostgreSQL is still a hit on the same wording, and it goes back into memory. The search for similar questions covers memory only.
+An answer that is only in PostgreSQL is still a hit on the same wording, and it goes back into memory. Only the same cleaned wording reuses an answer (section 4); a student's question is never matched to a saved one by similarity.
 
 Size estimate: 5,000 answers with one vector each is about 20 MB. Text is about 2 KB and a vector about 1.5 KB.
 
