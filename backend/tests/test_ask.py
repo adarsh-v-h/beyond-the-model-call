@@ -239,6 +239,20 @@ def test_a_profile_with_only_expired_pieces_has_no_documents(pool, settings, con
     assert model.calls == []
 
 
+def test_an_off_topic_question_is_not_listed_when_a_profile_has_no_documents(
+    pool, settings, config
+):
+    question = "Who won the cricket match yesterday?"
+    asker = make_asker(pool, settings, config, FakeAnswerModel([]))
+    event = last(run(asker, question, Audience("2021", "8", "CV")))
+    assert (event.kind, event.data.get("kind")) == ("fallback", "no_documents")
+    with pool.connection() as c:
+        listed = c.execute(
+            "select count(*) from unanswered where question_text = %s", (question,)
+        ).fetchone()[0]
+    assert listed == 0
+
+
 def test_a_semester_with_no_documents_says_so(pool, settings, config):
     asker = make_asker(pool, settings, config, FakeAnswerModel([]))
     (event,) = run(asker, "When is the first exam?", Audience("2025", "8", "CS"))

@@ -129,7 +129,8 @@ class Asker:
             return asked
         if has_documents:
             return self._without_answer(asked, self._names_exams(cleaned))
-        self._store.unanswered(asked)
+        if self._names_exams(cleaned):
+            self._store.unanswered(asked)
         return NO_DOCUMENTS
 
     def _names_exams(self, cleaned: str) -> bool:

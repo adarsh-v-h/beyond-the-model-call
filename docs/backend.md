@@ -219,7 +219,7 @@ The category router, `dedupe_max` and the token budget of the design are not bui
 3. **Memory** (`cache.py`). The answers saved for the same cleaned wording are taken from memory, or loaded from the database and kept in memory when there are any. `pick` keeps the answers whose audience fits the student, that are not expired and not blocked for the student, and takes the narrowest; two different answers equally narrow is a miss. A hit adds 1 to `hit_count` and answers at once with path `exact`.
 4. **Reported**. If the same wording for this student belongs to an answer with `report_limit` reports or more, the student gets the not-found message. The answer stays hidden until an admin edits it or sets it valid, or until an approval or a withdrawal makes it invalid, which deletes its reports, so the next student gets a new answer.
 5. **Search** (`retrieve.py`). The question is embedded and the best `top_k` approved pieces the student may see, whose `valid_until` has not passed, are found by cosine similarity. A piece is skipped when a `chunk_overrides` row hides it behind an approved piece that fits the student and has not expired. When no piece is at `retrieve_min` or above, there are three cases:
-   - No approved piece at all fits the student's scheme, semester and branch: the no-documents message, and the question goes into `unanswered`.
+   - No approved piece at all fits the student's scheme, semester and branch: the no-documents message; the question goes into `unanswered` only when it holds one of the `exam_words`.
    - The cleaned question holds one of the `exam_words` as a whole word or phrase: the not-found message, and the question goes into `unanswered`.
    - Otherwise: the off-topic message. Nothing is recorded in `unanswered`.
 
