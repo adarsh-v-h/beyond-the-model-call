@@ -304,7 +304,7 @@ The closing judge is the port `ClosingJudge` in `adapters/ports.py`, with one me
 - `GET /api/admin/unanswered` lists the exam questions that no document answers, each with its `category` (or null). The most asked come first, then the lowest id.
 - `DELETE /api/admin/unanswered/{id}` removes one of them: 204 with no body, or 404 `question not found`. If a student asks it again and there is still no answer, it comes back with a count of 1.
 - `GET /api/admin/answers` lists all answers, newest first; with `?reported=true` only reported ones, most reported first.
-- `PATCH /api/admin/answers/{id}` takes `answer_text` or `is_valid`; both together are a 422 and change nothing. New text makes the answer manual and valid. New text or `is_valid` true deletes its reports. The answer leaves memory.
+- `PATCH /api/admin/answers/{id}` takes `answer_text` or `is_valid`; both together are a 422 and change nothing. New text makes the answer manual and valid. New text or `is_valid` true deletes its reports. `is_valid` true makes the answer valid only when all its source pieces are still approved, or when an admin wrote it. Otherwise its reports are deleted, it stays hidden, and the next student who asks gets a new answer. The answer leaves memory.
 
 ## Event log
 

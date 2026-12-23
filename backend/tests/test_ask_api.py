@@ -236,6 +236,38 @@ def test_a_rewritten_answer_starts_without_reports(settings, pool):
         assert (done["path"], done["answer"]) == ("exact", "Block D.")
 
 
+def test_mark_correct_after_a_replaced_source_shows_only_an_admin_written_answer(settings, pool):
+    replies = [found("Rs 300.", 1), found("Window 7.", 1), found("Rs 400.", 1)]
+    with make_client(settings, pool, replies) as client:
+        model = client.app.state.parts.answer_model
+        ids = {}
+        for question in ("wallaby tambourine radish", "heron cymbal fennel"):
+            _, old_piece = seed(pool, question, SEM5)
+            ids[question] = events(ask(client, question))[-1][1]["answer_id"]
+            if question.startswith("heron"):
+                edit = {"answer_text": "Window 8."}
+                assert client.patch(f"/api/admin/answers/{ids[question]}", json=edit).json()[
+                    "is_manual"
+                ]
+            doc, piece = seed(pool, question, SEM5, "Newer notice", "pending")
+            approve_piece(client, doc, piece, "replace", old_piece)
+            assert listed_answer(client, ids[question])["is_valid"] is False
+
+        written_by_model, written_by_admin = ids.values()
+        row = client.patch(f"/api/admin/answers/{written_by_model}", json={"is_valid": True}).json()
+        assert (row["is_valid"], row["reports"]) == (False, 0)
+        calls = len(model.calls)
+        done = events(ask(client, "wallaby tambourine radish"))[-1][1]
+        assert (done["path"], done["answer"]) == ("new", "Rs 400.")
+        assert len(model.calls) == calls + 1
+
+        row = client.patch(f"/api/admin/answers/{written_by_admin}", json={"is_valid": True}).json()
+        assert (row["is_valid"], row["is_manual"]) == (True, True)
+        done = events(ask(client, "heron cymbal fennel"))[-1][1]
+        assert (done["path"], done["answer"]) == ("exact", "Window 8.")
+        assert len(model.calls) == calls + 1
+
+
 def test_an_admin_edit_is_kept_and_served(settings, pool):
     seed(pool, "slithy scribe request steps", SEM5)
     with make_client(settings, pool, [found("Ask the office.", 1)]) as client:
