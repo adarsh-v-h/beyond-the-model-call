@@ -1,7 +1,7 @@
 import re
 import time
 from collections import Counter
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, astuple, dataclass, field, fields
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -136,6 +136,10 @@ class Store:
         audience = _answer_audience(asked)
         category = Counter(row[1] for row in rows).most_common(1)[0][0]
         expires_at = self._expires_at(asked.cleaned, [row[2] for row in rows if row[2]])
+        conn.execute(
+            "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            ("|".join((*astuple(audience), asked.cleaned)),),
+        )
         existing = conn.execute(
             "select a.id, a.is_manual from question_variants q "
             "join answers a on a.id = q.answer_id where q.scheme = %s and q.semester = %s "

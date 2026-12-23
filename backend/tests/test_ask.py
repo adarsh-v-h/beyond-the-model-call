@@ -1,6 +1,7 @@
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
@@ -12,6 +13,8 @@ from app.asking.ask import Asker
 from app.asking.cache import AnswerCache
 from app.asking.events import Event, Path
 from app.asking.prompt import reply_schema
+from app.asking.retrieve import Hit
+from app.asking.store import Asked, Store
 from app.audience import Audience
 from app.config import load_config
 from app.documents.approve import Action, approve
@@ -337,6 +340,55 @@ def test_many_students_asking_at_once_share_one_call(pool, settings, config):
     assert results["second"][0].data["text"] == "Practicals start on 2 January."
     assert results["second"][-1].data["path"] == "new"
     assert sorted(r[1] for r in log_rows(pool, question)) == [0, 1]
+
+
+def wait_for_a_blocked_query(pool):
+    for _ in range(100):
+        with pool.connection() as c:
+            if c.execute(
+                "select 1 from pg_stat_activity where datname = current_database() "
+                "and wait_event_type = 'Lock'"
+            ).fetchone():
+                return
+        time.sleep(0.05)
+    raise AssertionError("the second save never waited")
+
+
+def test_two_branches_saving_the_same_new_question_share_one_answer(
+    pool, settings, config, monkeypatch
+):
+    question = "puffin clarinet cardamom"
+    everyone = Audience("all", "all", "all")
+    _, piece = seed(pool, question, everyone)
+    hit = Hit(piece, question, 1.0, everyone, "Notice", None, 1)
+    store = Store(pool, build_parts(settings, fake=True), config, AnswerCache(100))
+    inserted, release = threading.Event(), threading.Event()
+    add_variant = store._add_variant
+
+    def add_variant_and_wait(*args):
+        add_variant(*args)
+        inserted.set()
+        assert release.wait(10)
+
+    monkeypatch.setattr(store, "_add_variant", add_variant_and_wait)
+    vector = EMB.embed_query(question)
+    with ThreadPoolExecutor(2) as workers:
+        saves = []
+        for student in (CS5, EC5):
+            asked = Asked(question, question, vector, student, [hit], [])
+            saves.append(workers.submit(store.save, asked, [hit], "Pay at gate 9."))
+            assert inserted.wait(5)
+        try:
+            wait_for_a_blocked_query(pool)
+        finally:
+            release.set()
+        first, second = (save.result(10) for save in saves)
+    assert first is not None and second == first
+    with pool.connection() as c:
+        rows = c.execute(
+            "select answer_id from question_variants where cleaned_text = %s", (question,)
+        ).fetchall()
+    assert rows == [(first,)]
 
 
 def test_the_same_gap_typed_differently_counts_as_one_question(pool, settings, config):
