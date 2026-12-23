@@ -288,7 +288,7 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 
 ### Memory
 
-`AnswerCache` keeps up to `cache_size` answers grouped by cleaned wording, under one lock. When it is full, the groups with the lowest total `hit_count` leave first; they stay in the database. Approve and withdraw call `forget` with the answers they made invalid or blocked, after the commit. Memory is never cleared as a whole.
+`AnswerCache` keeps up to `cache_size` answers grouped by cleaned wording, under one lock. When it is full, the groups with the lowest total `hit_count` leave first; they stay in the database. Approve and withdraw call `forget` with the answers they made invalid or blocked, after the commit. Memory is never cleared as a whole. Answers loaded before a forget are not kept: `forget` moves a counter, and a load that started before the move drops its wording from memory instead of storing it.
 
 ### Closing messages
 

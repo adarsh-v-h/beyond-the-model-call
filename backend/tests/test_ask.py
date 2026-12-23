@@ -10,7 +10,7 @@ import pytest
 from app.adapters.fakes import FakeAnswerModel, FakeEmbedder
 from app.adapters.ports import ModelCall, ModelError
 from app.asking.ask import Asker
-from app.asking.cache import AnswerCache
+from app.asking.cache import AnswerCache, load
 from app.asking.events import Event, Path
 from app.asking.prompt import reply_schema
 from app.asking.retrieve import Hit
@@ -389,6 +389,36 @@ def test_two_branches_saving_the_same_new_question_share_one_answer(
             "select answer_id from question_variants where cleaned_text = %s", (question,)
         ).fetchall()
     assert rows == [(first,)]
+
+
+def test_an_approval_during_a_load_keeps_the_old_answer_out_of_memory(
+    pool, settings, config, monkeypatch
+):
+    def forgetting(cache):
+        def load_then_forget(conn, cleaned):
+            answers = load(conn, cleaned)
+            cache.forget([answer.id for answer in answers])
+            return answers
+
+        return load_then_forget
+
+    question = "marmot bagpipe oregano"
+    seed(pool, question, SEM5)
+    run(make_asker(pool, settings, config, FakeAnswerModel([found("At 9 am.", 1)])), question, CS5)
+    cache = AnswerCache(100)
+    monkeypatch.setattr("app.asking.ask.load", forgetting(cache))
+    asker = make_asker(pool, settings, config, FakeAnswerModel([]), cache)
+    assert last(run(asker, question, CS5)).data["path"] == "exact"
+    assert cache.get(question) is None
+    monkeypatch.undo()
+
+    question = "gecko bugle paprika"
+    seed(pool, question, SEM5)
+    cache = AnswerCache(100)
+    monkeypatch.setattr("app.asking.store.load", forgetting(cache))
+    asker = make_asker(pool, settings, config, FakeAnswerModel([found("At 10 am.", 1)]), cache)
+    assert last(run(asker, question, CS5)).data["answer"] == "At 10 am."
+    assert cache.get(question) is None
 
 
 def test_the_same_gap_typed_differently_counts_as_one_question(pool, settings, config):

@@ -217,7 +217,7 @@ An unneeded block costs one extra Nemotron call. A missed block is the real risk
 | Replace, narrower audience | The old piece stays for everyone else. A row in `chunk_overrides` hides it from the narrower audience while the new piece is approved. Blocks are added |
 | Add | Answers with similar questions become invalid or get blocks, depending on the audience |
 
-1. The database change is committed first, then the same program updates its memory. Chat and admin run in one backend process, so no messages between programs are needed.
+1. The database change is committed first, then the same program updates its memory. A load that started before the memory update is not kept. Chat and admin run in one backend process, so no messages between programs are needed.
 2. An invalid answer is rewritten only when a student asks again. This keeps Nemotron calls low.
 3. The whole cache is never cleared.
 

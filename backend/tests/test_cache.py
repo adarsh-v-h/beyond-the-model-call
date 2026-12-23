@@ -36,15 +36,39 @@ def test_pick_gives_nothing_when_two_answers_are_equally_narrow():
 def test_cache_groups_forget_and_evict_the_least_asked():
     cache = AnswerCache(capacity=3)
     assert cache.get("late fee") is None
-    cache.put("late fee", [entry(1, ALL, hits=10), entry(2, CS5, hits=10)])
-    cache.put("hall ticket", [entry(3, ALL, hits=1)])
+    cache.put_if_current(
+        "late fee", [entry(1, ALL, hits=10), entry(2, CS5, hits=10)], cache.generation()
+    )
+    cache.put_if_current("hall ticket", [entry(3, ALL, hits=1)], cache.generation())
     assert [a.id for a in cache.get("hall ticket")] == [3]
-    cache.put("calculator", [entry(4, ALL, hits=5)])
+    cache.put_if_current("calculator", [entry(4, ALL, hits=5)], cache.generation())
     assert cache.get("hall ticket") is None
     assert [a.id for a in cache.get("late fee")] == [1, 2]
     assert [a.id for a in cache.get("calculator")] == [4]
     cache.forget([2])
     assert cache.get("late fee") is None
     assert cache.get("calculator") is not None
-    cache.put("empty", [])
+    cache.put_if_current("empty", [], cache.generation())
     assert cache.get("empty") == []
+
+
+def test_an_answer_loaded_before_a_forget_is_not_kept():
+    cache = AnswerCache(capacity=3)
+    seen = cache.generation()
+    cache.forget([99])
+    cache.put_if_current("late fee", [entry(1, ALL)], seen)
+    assert cache.get("late fee") is None
+
+    cache.put_if_current("late fee", [entry(1, CS5)], cache.generation())
+    seen = cache.generation()
+    cache.forget([99])
+    assert [a.id for a in cache.get("late fee")] == [1]
+    cache.put_if_current("late fee", [entry(1, CS5), entry(2, EC5)], seen)
+    assert cache.get("late fee") is None
+
+
+def test_an_answer_loaded_with_no_forget_since_is_kept():
+    cache = AnswerCache(capacity=3)
+    cache.forget([99])
+    cache.put_if_current("late fee", [entry(1, ALL)], cache.generation())
+    assert [a.id for a in cache.get("late fee")] == [1]

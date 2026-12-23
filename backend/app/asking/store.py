@@ -120,7 +120,9 @@ class Store:
             with conn.transaction():
                 answer_id = self._write(conn, asked, cited, text)
             if answer_id is not None:
-                self._cache.put(asked.cleaned, load(conn, asked.cleaned))
+                seen = self._cache.generation()
+                answers = load(conn, asked.cleaned)
+                self._cache.put_if_current(asked.cleaned, answers, seen)
                 conn.commit()
         return answer_id
 

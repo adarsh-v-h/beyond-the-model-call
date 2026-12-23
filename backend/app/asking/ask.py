@@ -145,10 +145,11 @@ class Asker:
     def _answers(self, cleaned: str) -> list[CachedAnswer]:
         answers = self._cache.get(cleaned)
         if answers is None:
+            seen = self._cache.generation()
             with self._pool.connection() as conn:
                 answers = load(conn, cleaned)
             if answers:
-                self._cache.put(cleaned, answers)
+                self._cache.put_if_current(cleaned, answers, seen)
         return answers
 
     def _reported(self, conn: Connection, cleaned: str, student: Audience) -> bool:
