@@ -209,6 +209,7 @@ def edit_piece(request: Request, chunk_id: int, edit: PieceEdit) -> dict:
             request.app.state.config,
             chunk_id,
             values,
+            request.app.state.parts.clock.now(),
         )
         details = {"fields": sorted(values)}
         event_log.write(conn, "piece.edit", "admin", "piece", chunk_id, details)

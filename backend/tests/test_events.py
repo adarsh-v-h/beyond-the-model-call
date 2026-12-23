@@ -55,6 +55,18 @@ def test_a_piece_edit_is_logged_without_its_text(client, pool):
     ]
 
 
+def test_a_past_valid_until_is_refused_and_logged(client, pool):
+    doc = upload(client).json()["id"]
+    piece = client.get(f"/api/admin/documents/{doc}").json()["pieces"][0]["id"]
+    url = f"/api/admin/chunks/{piece}"
+    r = client.patch(url, json={"valid_until": "2026-12-17"})
+    assert (r.status_code, r.json()) == (422, {"detail": "valid_until is in the past"})
+    assert log(pool, "piece.edit", piece) == [
+        ("failure", "admin", "piece", piece, {"reason": "valid_until is in the past"})
+    ]
+    assert client.patch(url, json={"valid_until": "2026-12-18"}).status_code == 200
+
+
 def test_approve_withdraw_and_restore_are_logged_with_the_answers_they_clear(settings, pool):
     seed(pool, "wombat exam venue hall", SEM5)
     doc, piece = seed(pool, "wombat exam venue hall b", CS5, "Wombat CS", "pending")

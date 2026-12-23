@@ -185,6 +185,60 @@ def test_a_branch_document_takes_over_for_that_branch_only(pool, settings, confi
     assert len(model.calls) == 2
 
 
+def set_valid_until(pool, piece, until):
+    with pool.connection() as c:
+        c.execute("update chunks set valid_until = %s where id = %s", (until, piece))
+
+
+def make_clocked_asker(pool, settings, config, model):
+    parts = replace(build_parts(settings, fake=True), answer_model=model)
+    return Asker(pool, parts, config, AnswerCache(100)), parts.clock
+
+
+def test_an_expired_piece_is_no_longer_searched(pool, settings, config):
+    question = "lemur xylophone invigilator"
+    seed(pool, "quince mandolin", SEM5)
+    _, piece = seed(pool, question, SEM5)
+    set_valid_until(pool, piece, datetime(2026, 12, 20, 23, 59, 59, tzinfo=IST))
+    model = FakeAnswerModel([found("Divide by ten.", 1)] * 2)
+    asker, clock = make_clocked_asker(pool, settings, config, model)
+    assert last(run(asker, question, CS5)).data["answer"] == "Divide by ten."
+    assert len(model.calls) == 1
+
+    clock.advance(timedelta(days=5))
+    event = last(run(asker, question, CS5))
+    assert (event.kind, event.data.get("kind")) == ("fallback", "not_found")
+    assert len(model.calls) == 1
+
+
+def test_an_expired_branch_piece_no_longer_hides_the_wider_one(pool, settings, config):
+    question = "badger ukulele saffron"
+    _, wide = seed(pool, question, SEM5, title="Badger all")
+    doc, narrow = seed(pool, question, CS5, "Badger CS", "pending")
+    with pool.connection() as c:
+        approve(c, EMB, config, doc, [Action(narrow, "replace", wide)])
+    set_valid_until(pool, narrow, datetime(2026, 12, 20, 23, 59, 59, tzinfo=IST))
+    model = FakeAnswerModel([found("Use door 3.", 1)] * 2)
+    asker, clock = make_clocked_asker(pool, settings, config, model)
+    before = last(run(asker, question, CS5)).data
+    assert [source["title"] for source in before["sources"]] == ["Badger CS"]
+
+    clock.advance(timedelta(days=5))
+    after = last(run(asker, question, CS5)).data
+    assert [source["title"] for source in after["sources"]] == ["Badger all"]
+
+
+def test_a_profile_with_only_expired_pieces_has_no_documents(pool, settings, config):
+    question = "lynx oboe turmeric"
+    student = Audience("2021", "8", "CV")
+    _, piece = seed(pool, question, student)
+    set_valid_until(pool, piece, datetime(2026, 12, 10, 23, 59, 59, tzinfo=IST))
+    model = FakeAnswerModel([found("Room 12.", 1)])
+    event = last(run(make_asker(pool, settings, config, model), question, student))
+    assert (event.kind, event.data.get("kind")) == ("fallback", "no_documents")
+    assert model.calls == []
+
+
 def test_a_semester_with_no_documents_says_so(pool, settings, config):
     asker = make_asker(pool, settings, config, FakeAnswerModel([]))
     (event,) = run(asker, "When is the first exam?", Audience("2025", "8", "CS"))

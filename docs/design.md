@@ -369,7 +369,7 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 | A hard category filter hides the right chunk | There is no category filter: the search covers all categories at once. |
 | A narrower chunk and a wider chunk both match | `chunk_overrides(old_chunk_id, new_chunk_id)`. Retrieval skips the wider chunk for students in the audience of the new chunk. Other students still see it. |
 | An old circular is uploaded after a newer one | Priority uses `documents.issued_on` (entered by the reviewer), not `uploaded_at`. The warning to the reviewer when the new document is older than a matching approved chunk is not built. |
-| Unapproved text is searched | Every query, including the similar-question check, has `status = 'approved'`. Pending, replaced and withdrawn are never searched. |
+| Unapproved text is searched | Every query, including the similar-question check, has `status = 'approved'`. Pending, replaced and withdrawn are never searched. Pieces past their `valid_until` are never searched, and an expired narrower piece no longer hides the wider one. |
 | Nothing relevant exists | Best score below `retrieve_min`: skip Nemotron and show one of the two messages of section 4. Only a question that names exams goes into `unanswered`. This saves an API call and about a second. |
 | Borderline match | Send to Nemotron, which may say that no piece states the answer. Do not cache that. |
 | No documents yet | If no approved chunk fits the student's scheme, semester and branch, say "no documents for your semester yet" instead of a generic fallback. The admin coverage view by semester, branch and category is not built. |

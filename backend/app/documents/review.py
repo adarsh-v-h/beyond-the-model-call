@@ -64,13 +64,20 @@ def _check_category(conn: Connection, category: str | None) -> None:
 
 
 def edit_piece(
-    conn: Connection, embedder: Embedder, config: Config, piece_id: int, values: dict[str, object]
+    conn: Connection,
+    embedder: Embedder,
+    config: Config,
+    piece_id: int,
+    values: dict[str, object],
+    now: datetime,
 ) -> dict:
     _check_editable(conn, piece_id)
     _check_category(conn, values.get("category"))
     changes = dict(values)
     if changes.get("valid_until") is not None:
         changes["valid_until"] = datetime.combine(changes["valid_until"], END_OF_DAY_INDIA)
+        if changes["valid_until"] <= now:
+            raise DocumentError(Problem.INVALID, "valid_until is in the past")
     if "text" in changes:
         changes["embedding"] = embedder.embed_passages([changes["text"]])[0]
         changes["embedding_model"] = embedder.model_name

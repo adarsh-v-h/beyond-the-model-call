@@ -131,7 +131,7 @@ An audience is a scheme, a semester and a branch; each is a real value (`2022`, 
 
 ### Before approval
 
-- `PATCH /api/admin/chunks/{id}` edits a pending piece: its text, labels or `valid_until`. The audience is checked by `check_audience` and the category against its table. New text is embedded again. `valid_until` is kept as 23:59:59 India time of that day. The reply is the piece with its matches.
+- `PATCH /api/admin/chunks/{id}` edits a pending piece: its text, labels or `valid_until`. The audience is checked by `check_audience` and the category against its table. New text is embedded again. `valid_until` is kept as 23:59:59 India time of that day; a day before today is a 422. The reply is the piece with its matches.
 - The document detail shows, for each piece, up to 3 (`MATCH_LIMIT`) approved pieces of other documents whose embedding is at least `match_min` similar, closest first. One query reads the matches of all pieces. The reviewer uses them to pick Replace or Update.
 
 ### The actions
@@ -218,7 +218,7 @@ The category router, `dedupe_max` and the token budget of the design are not bui
 2. **Clean** (`clean.py`). NFKC, lowercase, single spaces, no trailing `?`, `.` or `!`, and the short forms in `backend/glossary.json` expanded as whole words, longest first. Words such as "not" are never dropped.
 3. **Memory** (`cache.py`). The answers saved for the same cleaned wording are taken from memory, or loaded from the database and kept in memory when there are any. `pick` keeps the answers whose audience fits the student, that are not expired and not blocked for the student, and takes the narrowest; two different answers equally narrow is a miss. A hit adds 1 to `hit_count` and answers at once with path `exact`.
 4. **Reported**. If the same wording for this student belongs to an answer with `report_limit` reports or more, the student gets the not-found message. The answer stays hidden until an admin edits it or sets it valid, or until an approval or a withdrawal makes it invalid, which deletes its reports, so the next student gets a new answer.
-5. **Search** (`retrieve.py`). The question is embedded and the best `top_k` approved pieces the student may see are found by cosine similarity. A piece is skipped when a `chunk_overrides` row hides it behind an approved piece that fits the student. When no piece is at `retrieve_min` or above, there are three cases:
+5. **Search** (`retrieve.py`). The question is embedded and the best `top_k` approved pieces the student may see, whose `valid_until` has not passed, are found by cosine similarity. A piece is skipped when a `chunk_overrides` row hides it behind an approved piece that fits the student and has not expired. When no piece is at `retrieve_min` or above, there are three cases:
    - No approved piece at all fits the student's scheme, semester and branch: the no-documents message, and the question goes into `unanswered`.
    - The cleaned question holds one of the `exam_words` as a whole word or phrase: the not-found message, and the question goes into `unanswered`.
    - Otherwise: the off-topic message. Nothing is recorded in `unanswered`.
