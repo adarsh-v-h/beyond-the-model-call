@@ -134,7 +134,7 @@ The cut-off `answered_min` is 0.72. It was measured on the 80 exam questions in 
 | Category | `bge-small`, by similarity to sample questions | Reviewer |
 | Branch | Word matching against a branch list | Reviewer |
 
-Branch is normally written in the document ("Dept. of CSE", "Computer Science"), so a word list can find it. If several branches are found, or none, the piece is marked "check branch". It is never set to `all` silently, because a wrong `all` would reach every student. The one exception is a timetable column whose codes hold no branch mark (`**`): it is labelled for all branches, and the reviewer checks it like any label.
+Branch is normally written in the document ("Dept. of CSE", "Computer Science"), so a word list can find it. Spellings that are also ordinary words (is, me, cv, mechanical, civil) are not in the list, because a notice uses them as words ("BRING YOUR CV", "mechanical pencils"). Such a piece gets "check branch". If several branches are found, or none, the piece is marked "check branch". It is never set to `all` silently, because a wrong `all` would reach every student. The one exception is a timetable column whose codes hold no branch mark (`**`): it is labelled for all branches, and the reviewer checks it like any label.
 
 ### What bge-small can and cannot do
 

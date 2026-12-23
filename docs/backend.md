@@ -106,7 +106,7 @@ Only RapidOCR uses this method, in `scan_reader.py`. PaddleOCR-VL reads tables i
 
 ### Branch suggestion: `suggest_branch`
 
-Each branch has spellings in the `branches` table. A spelling of 3 letters or fewer must appear as a whole word in capitals ("CSE", "IS"), so the word "is" does not count. Longer spellings match as whole words in any case. If exactly one branch is found, it is suggested; if none or several, the reviewer must choose. It never suggests `all`.
+Each branch has spellings in the `branches` table. A spelling of 3 letters or fewer must appear as a whole word in capitals ("CSE", "EC"). Spellings that are also ordinary words (is, me, cv, mechanical, civil) are not in the list, because a notice uses them as words ("BRING YOUR CV", "mechanical pencils"). Such a piece gets "check branch". Longer spellings match as whole words in any case. If exactly one branch is found, it is suggested; if none or several, the reviewer must choose. It never suggests `all`.
 
 ### Category suggestion
 

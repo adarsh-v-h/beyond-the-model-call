@@ -4,7 +4,7 @@ from app.documents.pieces import PieceDraft, split_text, suggest_branch, table_p
 
 SPELLINGS = {
     "CS": ["cse", "cs", "computer science", "computer science and engineering"],
-    "IS": ["ise", "is", "information science", "information science and engineering"],
+    "IS": ["ise", "information science", "information science and engineering"],
     "EC": [
         "ece",
         "ec",
@@ -12,8 +12,8 @@ SPELLINGS = {
         "electronics and communication engineering",
     ],
     "EE": ["eee", "ee", "electrical and electronics", "electrical and electronics engineering"],
-    "ME": ["mech", "me", "mechanical", "mechanical engineering"],
-    "CV": ["civil", "cv", "civil engineering"],
+    "ME": ["mech", "mechanical engineering"],
+    "CV": ["civil engineering"],
 }
 
 
@@ -167,6 +167,23 @@ def test_a_subject_name_is_taken_from_the_scheme_of_the_column():
 )
 def test_suggest_branch(text, branch):
     assert suggest_branch(text, SPELLINGS) == branch
+
+
+def test_ordinary_words_never_suggest_a_branch_with_the_seeded_spellings(conn):
+    spellings = dict(conn.execute("select code, spellings from branches").fetchall())
+    expected = {
+        "NOTICE\nTHE LAST DATE FOR EXAM FEE IS 10 JUNE 2026": None,
+        "PLACEMENT DRIVE: BRING YOUR CV AND HALL TICKET": None,
+        "THE LAST DATE FOR EXAM FEE IS 10 JUNE 2026. Pay online.": None,
+        "Bring your CV and hall ticket.": None,
+        "Mechanical pencils and geometry boxes are allowed in the hall.": None,
+        "Wear civil dress. Phones are not allowed.": None,
+        "CALL ME AT THE EXAM SECTION": None,
+        "Dept. of ISE": "IS",
+        "Mechanical Engineering lab exams start on Monday.": "ME",
+        "Civil Engineering students": "CV",
+    }
+    assert {text: suggest_branch(text, spellings) for text in expected} == expected
 
 
 PDF_TEXT = "\r\n".join(
