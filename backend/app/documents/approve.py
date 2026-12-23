@@ -101,6 +101,10 @@ def _invalidate_sourced(conn: Connection, chunk_ids: list[int]) -> set[int]:
     )
 
 
+def _delete_reports(conn: Connection, answer_ids: set[int]) -> None:
+    conn.execute("delete from answer_reports where answer_id = any(%s)", (sorted(answer_ids),))
+
+
 def _block(conn: Connection, answer_ids: list[int], chunk_id: int) -> set[int]:
     return _ids(
         conn,
@@ -231,6 +235,7 @@ def approve(
             approved.append(piece)
         for piece in approved:
             _check_saved_questions(conn, config, piece, invalidated, blocked)
+        _delete_reports(conn, invalidated)
         answered = _delete_answered(conn, embedder, config, [piece.id for piece in approved])
         conn.execute("update documents set status = 'approved' where id = %s", (document_id,))
     return ApproveResult(frozenset(invalidated), frozenset(blocked), answered)
@@ -252,6 +257,7 @@ def withdraw(conn: Connection, document_id: int) -> ApproveResult:
     with conn.transaction():
         pieces = _move_document(conn, document_id, "approved", "withdrawn")
         invalidated = _invalidate_sourced(conn, pieces)
+        _delete_reports(conn, invalidated)
         blocked = _ids(
             conn, "select answer_id from answer_blocks where chunk_id = any(%s)", (pieces,)
         )

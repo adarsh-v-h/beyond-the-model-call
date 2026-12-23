@@ -140,6 +140,102 @@ def test_a_hidden_answer_comes_back_with_its_branch_block(
         assert len(model.calls) == calls + 1
 
 
+def report_from(client, answer_id, *sessions):
+    replies = [
+        client.post(f"/api/answers/{answer_id}/report", json={"session_id": session})
+        for session in sessions
+    ]
+    return replies[-1].json()
+
+
+def approve_piece(client, doc, piece, action, target=None):
+    r = client.post(
+        f"/api/admin/documents/{doc}/approve",
+        json={"actions": [{"chunk_id": piece, "action": action, "target_id": target}]},
+    )
+    assert r.status_code == 200
+    return r.json()
+
+
+def listed_answer(client, answer_id, reported=False):
+    listed = client.get("/api/admin/answers", params={"reported": str(reported).lower()}).json()
+    return next((a for a in listed if a["id"] == answer_id), None)
+
+
+THREE_SESSIONS = ("session-a1", "session-b2", "session-c3")
+
+
+def test_replacing_the_source_of_a_reported_answer_lets_it_be_asked_again(settings, pool):
+    question = "quillon ferrule harpoon"
+    _, old_piece = seed(pool, question, SEM5)
+    with make_client(settings, pool, [found("Rs 100.", 1), found("Rs 200.", 1)]) as client:
+        model = client.app.state.parts.answer_model
+        answer_id = events(ask(client, question))[-1][1]["answer_id"]
+        assert report_from(client, answer_id, *THREE_SESSIONS) == {"reports": 3}
+        assert listed_answer(client, answer_id, reported=True)["reports"] == 3
+        doc, piece = seed(pool, question, SEM5, "Newer notice", "pending")
+        approve_piece(client, doc, piece, "replace", old_piece)
+        calls = len(model.calls)
+        name, done = events(ask(client, question))[-1]
+        assert (name, done["path"], done.get("answer")) == ("done", "new", "Rs 200.")
+        assert len(model.calls) == calls + 1
+        assert listed_answer(client, answer_id, reported=True) is None
+
+
+def test_adding_a_similar_piece_lets_a_reported_question_be_asked_again(settings, pool):
+    question = "ocelot tarpaulin lantern"
+    seed(pool, question, SEM5)
+    with make_client(settings, pool, [found("Gate 1.", 1), found("Gate 2.", 1)]) as client:
+        model = client.app.state.parts.answer_model
+        answer_id = events(ask(client, question))[-1][1]["answer_id"]
+        assert report_from(client, answer_id, *THREE_SESSIONS) == {"reports": 3}
+        doc, piece = seed(pool, question, SEM5, "Newer notice", "pending")
+        approve_piece(client, doc, piece, "add")
+        calls = len(model.calls)
+        name, done = events(ask(client, question))[-1]
+        assert (name, done["path"], done.get("answer")) == ("done", "new", "Gate 2.")
+        assert len(model.calls) == calls + 1
+
+
+def test_withdrawing_the_document_deletes_the_reports_of_its_answers(settings, pool):
+    question = "zeppelin marzipan thimble"
+    doc, _ = seed(pool, question, SEM5)
+    with make_client(settings, pool, [found("Room 4.", 1)]) as client:
+        answer_id = events(ask(client, question))[-1][1]["answer_id"]
+        assert report_from(client, answer_id, *THREE_SESSIONS) == {"reports": 3}
+        assert client.post(f"/api/admin/documents/{doc}/withdraw").status_code == 200
+        row = listed_answer(client, answer_id)
+        assert (row["reports"], row["is_valid"]) == (0, False)
+
+
+def test_a_report_on_an_answer_cleared_by_an_approval_is_not_stored(settings, pool):
+    question = "boojum outgrave pelican"
+    _, old_piece = seed(pool, question, SEM5)
+    with make_client(settings, pool, [found("Desk A.", 1)]) as client:
+        answer_id = events(ask(client, question))[-1][1]["answer_id"]
+        report_from(client, answer_id, *THREE_SESSIONS)
+        doc, piece = seed(pool, question, SEM5, "Newer notice", "pending")
+        approve_piece(client, doc, piece, "replace", old_piece)
+        assert report_from(client, answer_id, "session-d4") == {"reports": 0}
+        assert listed_answer(client, answer_id)["reports"] == 0
+
+
+def test_a_rewritten_answer_starts_without_reports(settings, pool):
+    question = "trombone gimlet kettle"
+    seed(pool, question, SEM5)
+    with make_client(settings, pool, [found("Block C.", 1), found("Block D.", 1)]) as client:
+        answer_id = events(ask(client, question))[-1][1]["answer_id"]
+        assert report_from(client, answer_id, *THREE_SESSIONS[:2]) == {"reports": 2}
+        r = client.patch(f"/api/admin/answers/{answer_id}", json={"is_valid": False})
+        assert r.json()["is_valid"] is False
+        done = events(ask(client, question))[-1][1]
+        assert (done["path"], done["answer_id"], done["answer"]) == ("new", answer_id, "Block D.")
+        assert listed_answer(client, answer_id)["reports"] == 0
+        assert report_from(client, answer_id, "session-c3") == {"reports": 1}
+        done = events(ask(client, question))[-1][1]
+        assert (done["path"], done["answer"]) == ("exact", "Block D.")
+
+
 def test_an_admin_edit_is_kept_and_served(settings, pool):
     seed(pool, "slithy scribe request steps", SEM5)
     with make_client(settings, pool, [found("Ask the office.", 1)]) as client:

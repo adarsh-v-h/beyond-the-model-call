@@ -166,6 +166,7 @@ class Store:
                 (text, category, expires_at, answer_id),
             )
             conn.execute("delete from answer_sources where answer_id = %s", (answer_id,))
+            conn.execute("delete from answer_reports where answer_id = %s", (answer_id,))
         conn.execute(
             "insert into answer_sources (answer_id, chunk_id) select %s, unnest(%s::bigint[])",
             (answer_id, cited_ids),

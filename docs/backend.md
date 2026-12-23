@@ -147,7 +147,7 @@ An audience is a scheme, a semester and a branch; each is a real value (`2022`, 
 
 After the actions, each newly approved piece is compared with the saved questions of all answers, also hidden ones, so Mark correct or Edit cannot bring one back without its block. When a question is at least `similar_question_min` similar: a wider answer is blocked for the piece's audience, an answer for the same audience becomes invalid, and any other answer is left alone. Then the document is approved.
 
-The call returns the ids of the answers made invalid and the answers that got a block. The route makes the cache memory forget them after the commit.
+The reports of the answers made invalid are deleted in the same transaction, also when reports had already hidden the answer, because they were about the old text. The call returns the ids of the answers made invalid and the answers that got a block. The route makes the cache memory forget them after the commit.
 
 ### Example (design section 8)
 
@@ -162,7 +162,7 @@ Inside the approve transaction, after the pieces are approved, `_delete_answered
 
 ### Withdrawing
 
-`POST /api/admin/documents/{id}/withdraw` takes back an approved document. The document and its approved pieces become withdrawn, every answer built from them becomes invalid, and their `chunk_overrides` rows are deleted, so the wider piece they hid reaches everyone again. The `unanswered` list is not touched. Blocks stay, but a block counts only while its piece is approved. `withdraw` returns the answers made invalid and, as `blocked`, every answer that has a block for a piece it withdrew. The route makes memory forget both, so a shared answer reaches the narrower audience again at once.
+`POST /api/admin/documents/{id}/withdraw` takes back an approved document. The document and its approved pieces become withdrawn, every answer built from them becomes invalid and loses its reports, and their `chunk_overrides` rows are deleted, so the wider piece they hid reaches everyone again. The `unanswered` list is not touched. Blocks stay, but a block counts only while its piece is approved. `withdraw` returns the answers made invalid and, as `blocked`, every answer that has a block for a piece it withdrew. The route makes memory forget both, so a shared answer reaches the narrower audience again at once.
 
 Correcting or replacing has no undo. A piece that was replaced stays `replaced` when its replacement is withdrawn: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. In the example above, withdrawing C leaves B replaced, so CS students see A again.
 
@@ -217,7 +217,7 @@ The category router, `dedupe_max` and the token budget of the design are not bui
    A closing gets one `fallback` event with kind `closing`, an empty message and path `clarify`, which the page shows as a thumbs-up. When the previous reply, stripped, is the not-found or the no-documents message, a closing instead gets `{"kind": "closing_unanswered", "message": "No problem. The exam section can help with that question.", "path": "clarify"}`. Either way there is no search, no model call and no `unanswered` row; the `query_log` row is written as for any question. Any other message goes on to the screen as before.
 2. **Clean** (`clean.py`). NFKC, lowercase, single spaces, no trailing `?`, `.` or `!`, and the short forms in `backend/glossary.json` expanded as whole words, longest first. Words such as "not" are never dropped.
 3. **Memory** (`cache.py`). The answers saved for the same cleaned wording are taken from memory, or loaded from the database and kept in memory when there are any. `pick` keeps the answers whose audience fits the student, that are not expired and not blocked for the student, and takes the narrowest; two different answers equally narrow is a miss. A hit adds 1 to `hit_count` and answers at once with path `exact`.
-4. **Reported**. If the same wording for this student belongs to an answer with `report_limit` reports or more, the student gets the not-found message. The answer stays hidden until an admin edits it or sets it valid.
+4. **Reported**. If the same wording for this student belongs to an answer with `report_limit` reports or more, the student gets the not-found message. The answer stays hidden until an admin edits it or sets it valid, or until an approval or a withdrawal makes it invalid, which deletes its reports, so the next student gets a new answer.
 5. **Search** (`retrieve.py`). The question is embedded and the best `top_k` approved pieces the student may see are found by cosine similarity. A piece is skipped when a `chunk_overrides` row hides it behind an approved piece that fits the student. When no piece is at `retrieve_min` or above, there are three cases:
    - No approved piece at all fits the student's scheme, semester and branch: the no-documents message, and the question goes into `unanswered`.
    - The cleaned question holds one of the `exam_words` as a whole word or phrase: the not-found message, and the question goes into `unanswered`.
@@ -231,7 +231,7 @@ The category router, `dedupe_max` and the token budget of the design are not bui
    - `bad`: the busy message with path `error`. A model error gives the same. Nothing is saved or recorded in `unanswered`, and the text is never shown.
 
    The prompt also tells the model never to ask the student a question and never to offer more help, so an answer never waits for a follow-up (the owner, 21 Dec). If a reply still ends with a question mark, the closing rule gives the student's next message a text reply.
-7. **Save**. In one transaction the cited pieces are locked `for share`; if one is no longer approved, nothing is saved. The answer's audience takes the student's value for each of scheme, semester and branch where any sent piece, or any piece that blocked a cached answer for this student, is not `all`. An answer already saved for that audience and wording is rewritten in place, unless an admin wrote it (`is_manual`). The category is the most common one of the cited pieces. `expires_at` is the earliest `valid_until` of the cited pieces, or the coming midnight India time if the wording holds today, tomorrow, tonight, next, upcoming or this week and that is earlier. Each approved piece narrower than the answer and at least `similar_question_min` similar to the question adds a block. After the commit the wording's answers are loaded into memory again.
+7. **Save**. In one transaction the cited pieces are locked `for share`; if one is no longer approved, nothing is saved. The answer's audience takes the student's value for each of scheme, semester and branch where any sent piece, or any piece that blocked a cached answer for this student, is not `all`. An answer already saved for that audience and wording is rewritten in place and its reports are deleted, unless an admin wrote it (`is_manual`). The category is the most common one of the cited pieces. `expires_at` is the earliest `valid_until` of the cited pieces, or the coming midnight India time if the wording holds today, tomorrow, tonight, next, upcoming or this week and that is earlier. Each approved piece narrower than the answer and at least `similar_question_min` similar to the question adds a block. After the commit the wording's answers are loaded into memory again.
 
 Every question writes one `query_log` row: the text as typed, the profile, the path, the `kind` of the message (null for an answer), the number of model calls, the best score, the answer id and the time taken. It is written before the student gets the reply, so a student who leaves early is still counted.
 
@@ -300,7 +300,7 @@ The closing judge is the port `ClosingJudge` in `adapters/ports.py`, with one me
 
 ### Reports and the admin answer routes
 
-- `POST /api/answers/{id}/report` with `{"session_id"}` counts one report per session. At `report_limit` reports the answer becomes invalid and leaves memory.
+- `POST /api/answers/{id}/report` with `{"session_id"}` counts one report per session, only while the answer is valid: a report on a hidden answer is not stored, and the reply gives the count as it is. At `report_limit` reports the answer becomes invalid and leaves memory.
 - `GET /api/admin/unanswered` lists the exam questions that no document answers, each with its `category` (or null). The most asked come first, then the lowest id.
 - `DELETE /api/admin/unanswered/{id}` removes one of them: 204 with no body, or 404 `question not found`. If a student asks it again and there is still no answer, it comes back with a count of 1.
 - `GET /api/admin/answers` lists all answers, newest first; with `?reported=true` only reported ones, most reported first.
@@ -324,7 +324,7 @@ Every admin action, every report and every model call writes one row in `events`
 
 - The event of an action that worked is written in the transaction of that action. If the event cannot be written, the action does not happen.
 - A refused action is rolled back, then its event is written on its own with outcome `failure` and `{"reason": <the detail of the reply>}`. This covers a refused file type and every `DocumentError` of approve, withdraw, restore and piece edit, with the id from the URL as target.
-- These write no event: a request refused by validation (pydantic or `check_audience`), a file that is too large, a 404 on an answer or an `unanswered` row, and a second report from the same session.
+- These write no event: a request refused by validation (pydantic or `check_audience`), a file that is too large, a 404 on an answer or an `unanswered` row, a second report from the same session, and a report on a hidden answer.
 - `data` never holds the text of a question, an answer or a piece.
 
 ## How to swap a part
