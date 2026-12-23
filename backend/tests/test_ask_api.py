@@ -105,8 +105,8 @@ def test_three_reports_hide_an_answer_until_an_admin_looks(settings, pool):
 @pytest.mark.parametrize(
     ("question", "edit", "ec_answer"),
     [
-        ("frumious project submission", {"is_valid": True}, "Submit on 30 May."),
-        ("vorpal dissertation deadline", {"answer_text": "By 30 May."}, "By 30 May."),
+        ("narwhal bassoon parsnip", {"is_valid": True}, "Submit on 30 May."),
+        ("platypus accordion turnip", {"answer_text": "By 30 May."}, "By 30 May."),
     ],
     ids=["mark_correct", "edit"],
 )
