@@ -162,7 +162,7 @@ There are two copies.
 
 1. An answer is saved the first time it is asked, so the second student already gets it fast.
 2. Each use adds 1 to its `hit_count`.
-3. When memory is full, the answer with the lowest `hit_count` leaves memory. It stays in PostgreSQL.
+3. When memory is full, the wordings with the lowest total `hit_count` leave memory first, each with all its answers; the wording just added stays. They stay in PostgreSQL. A wording is kept whole, because the lookup needs all its answers to find the narrowest one and to notice a tie.
 4. Halving every `hit_count` once a week, so last semester's popular questions fade, is not built.
 5. No branch has a quota. If CS students ask the most, CS answers take the most room.
 
@@ -346,7 +346,7 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 | Many students ask the same new question at once | Single flight per (scheme, semester, branch, cleaned text): one LLM call, the others wait for it. If it fails, all get the busy message and nothing is cached. Each question has a thread of its own, so the waiting students cannot take the one that the running call needs. |
 | An answer generated during an update caches old data | Insert the answer inside a transaction that locks its source chunks `FOR SHARE` and checks they are all `approved`. |
 | The same cleaned question points to two answers | Unique index on (scheme, semester, branch, cleaned_text) for valid variants. |
-| Memory grows without limit | Keep at most 5,000 answers in memory and drop the lowest `hit_count` first (section 7). The database keeps everything. |
+| Memory grows without limit | Keep at most 5,000 answers in memory and drop the least-asked wordings first (section 7). The database keeps everything. |
 | Nobody can tell why a match happened | Write one `query_log` row per question: text, scheme, semester, branch, path (exact / new / fallback / clarify / error), kind of message, number of Nemotron calls, best score, answer id, milliseconds. It is also the data for tuning thresholds. |
 | Nobody can tell who changed what, or why a call was slow | Write one `events` row per admin action, report and model call, also when it is refused or fails. It never holds the text of a question, an answer or a piece. |
 
