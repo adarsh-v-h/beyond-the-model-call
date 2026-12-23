@@ -163,7 +163,7 @@ There are two copies.
 1. An answer is saved the first time it is asked, so the second student already gets it fast.
 2. Each use adds 1 to its `hit_count`.
 3. When memory is full, the answer with the lowest `hit_count` leaves memory. It stays in PostgreSQL.
-4. Once a week every `hit_count` is halved, so last semester's popular questions fade.
+4. Halving every `hit_count` once a week, so last semester's popular questions fade, is not built.
 5. No branch has a quota. If CS students ask the most, CS answers take the most room.
 
 An answer that is only in PostgreSQL is still a hit on the same wording, and it goes back into memory. The search for similar questions covers memory only.
