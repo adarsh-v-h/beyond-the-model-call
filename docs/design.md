@@ -130,7 +130,7 @@ The cut-off `answered_min` is 0.72. It was measured on the 80 exam questions in 
 
 | Label | Suggested by | Final word |
 |---|---|---|
-| Scheme, semester | The uploader picks them; the form has no default, so "All" is a choice and never an accident | Reviewer |
+| Scheme, semester | The uploader picks them; the form has no default, so "All" is a choice and never an accident. Timetable pieces take them from the column header instead. When the header shows none or two, the label stays empty, and approval waits for the reviewer. | Reviewer |
 | Category | `bge-small`, by similarity to sample questions | Reviewer |
 | Branch | Word matching against a branch list | Reviewer |
 
