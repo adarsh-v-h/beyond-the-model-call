@@ -34,12 +34,13 @@ def _page_pieces(
     spellings: dict[str, list[str]],
     subjects: dict[tuple[str, str], str],
 ) -> list[PieceDraft]:
+    count = parts.embedder.count_tokens
     if _is_digital(page):
-        texts = split_text(title, page.text)
+        texts = split_text(title, page.text, count)
         return label_pieces(texts, page.number, scheme, semester, spellings)
     blocks = parts.scan_reader.read(page.image)
     return scan_pieces(
-        title, blocks, page.number, scheme, semester, spellings, subjects, config.schemes
+        title, blocks, page.number, scheme, semester, spellings, subjects, config.schemes, count
     )
 
 

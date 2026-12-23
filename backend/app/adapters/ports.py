@@ -36,6 +36,8 @@ class Embedder(Protocol):
 
     def embed_passages(self, texts: list[str]) -> list[np.ndarray]: ...
 
+    def count_tokens(self, text: str) -> int: ...
+
 
 @dataclass(frozen=True)
 class ModelCall:

@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from app.audience import ALL
@@ -10,7 +11,7 @@ LONE_STAR = re.compile(r"(?<!\*)\*(?!\*)")
 SENTENCE_ENDINGS = (".", "?", "!")
 SENTENCE_END = re.compile(rf"(?<=[{re.escape(''.join(SENTENCE_ENDINGS))}]) ")
 TIMETABLE_CATEGORY = "Timetable and hall ticket"
-MAX_PIECE_WORDS = 300
+MAX_PIECE_TOKENS = 400
 SHORT_SPELLING_LEN = 3
 HEADING_MAX_WORDS = 8
 HEADING_BAD_ENDINGS = (*SENTENCE_ENDINGS, ":", ",", ";")
@@ -87,43 +88,48 @@ def _join_short_leading(sections: list[Section]) -> list[Section]:
     return [(heading, leading + paragraphs), *sections[2:]]
 
 
-def _pack(units: list[str], max_words: int, joiner: str) -> list[str]:
-    packs: list[list[str]] = []
-    count = 0
+def _within(top: str, count: Callable[[str], int], max_tokens: int) -> Callable[[str], bool]:
+    return lambda body: count(top + body) <= max_tokens
+
+
+def _pack(units: list[str], joiner: str, fits: Callable[[str], bool]) -> list[str]:
+    packs: list[str] = []
     for unit in units:
-        words = len(unit.split())
-        if packs and count + words <= max_words:
-            packs[-1].append(unit)
-            count += words
+        if packs and fits(longer := f"{packs[-1]}{joiner}{unit}"):
+            packs[-1] = longer
         else:
-            packs.append([unit])
-            count = words
-    return [joiner.join(pack) for pack in packs]
+            packs.append(unit)
+    return packs
 
 
-def _cut(paragraph: str, max_words: int) -> list[str]:
-    if len(paragraph.split()) <= max_words:
+def _cut(paragraph: str, fits: Callable[[str], bool]) -> list[str]:
+    if fits(paragraph):
         return [paragraph]
     sentences = []
     for sentence in SENTENCE_END.split(paragraph):
-        words = sentence.split()
-        sentences += [" ".join(words[i : i + max_words]) for i in range(0, len(words), max_words)]
-    return _pack(sentences, max_words, " ")
+        sentences += [sentence] if fits(sentence) else _pack(sentence.split(), " ", fits)
+    return _pack(sentences, " ", fits)
 
 
 def split_sections(
-    title: str, sections: list[Section], max_words: int = MAX_PIECE_WORDS
+    title: str,
+    sections: list[Section],
+    count: Callable[[str], int],
+    max_tokens: int = MAX_PIECE_TOKENS,
 ) -> list[str]:
     pieces = []
     for heading, paragraphs in _join_short_leading(sections):
-        top = f"{title}\n{heading}" if heading else title
-        units = [unit for paragraph in paragraphs for unit in _cut(paragraph, max_words)]
-        pieces += [f"{top}\n\n{body}" for body in _pack(units, max_words, "\n\n")]
+        top = f"{title}\n{heading}\n\n" if heading else f"{title}\n\n"
+        fits = _within(top, count, max_tokens)
+        units = [unit for paragraph in paragraphs for unit in _cut(paragraph, fits)]
+        pieces += [top + body for body in _pack(units, "\n\n", fits)]
     return pieces
 
 
-def split_text(title: str, text: str, max_words: int = MAX_PIECE_WORDS) -> list[str]:
-    return split_sections(title, find_sections(text), max_words)
+def split_text(
+    title: str, text: str, count: Callable[[str], int], max_tokens: int = MAX_PIECE_TOKENS
+) -> list[str]:
+    return split_sections(title, find_sections(text), count, max_tokens)
 
 
 def _column_name(header: list[list[str]], col: int) -> str:
@@ -188,6 +194,8 @@ def table_pieces(
     branches: list[str],
     subjects: dict[tuple[str, str], str],
     schemes: list[str],
+    count: Callable[[str], int],
+    max_tokens: int = MAX_PIECE_TOKENS,
 ) -> list[PieceDraft]:
     first = next((i for i, row in enumerate(rows) if DATE.search(row[0])), None)
     if first is None:
@@ -207,17 +215,18 @@ def table_pieces(
         shared = any("**" in item for _, items in dated for item in items)
         for branch in branches if shared else [ALL]:
             label = "all branches" if branch == ALL else branch
-            lines = [
-                title,
-                f"B.E. {scheme or 'unknown'} scheme, semester {semester or 'unknown'}, "
-                f"{label}. Exam time: {time_row[col]}.",
-            ]
+            top = (
+                f"{title}\nB.E. {scheme or 'unknown'} scheme, semester {semester or 'unknown'}, "
+                f"{label}. Exam time: {time_row[col]}.\n"
+            )
+            lines = []
             for date, items in dated:
                 codes = [item.replace("**", branch) for item in items] if shared else items
                 lines.append(_line(date, codes, names))
-            pieces.append(
-                PieceDraft("\n".join(lines), page_no, scheme, semester, branch, TIMETABLE_CATEGORY)
-            )
+            pieces += [
+                PieceDraft(top + body, page_no, scheme, semester, branch, TIMETABLE_CATEGORY)
+                for body in _pack(lines, "\n", _within(top, count, max_tokens))
+            ]
     return pieces
 
 

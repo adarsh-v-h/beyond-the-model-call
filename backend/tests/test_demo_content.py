@@ -164,8 +164,12 @@ def test_answers_set(conn):
 def test_every_cs_question_reaches_the_cs_notice_at_the_similar_question_cut_off(settings):
     notice = next(d for d in documents() if d.branch == "CS" and "practical" in d.title)
     pages = PdfiumReader().pages(to_pdf(notice))
-    texts = [text for page in pages for text in split_text(notice.title, page.text)]
     embedder = build_parts(settings, fake=False).embedder
+    texts = [
+        text
+        for page in pages
+        for text in split_text(notice.title, page.text, embedder.count_tokens)
+    ]
     pieces = embedder.embed_passages(texts)
     with (EVAL / "audience.csv").open(encoding="utf-8", newline="") as file:
         questions = [row["question"] for row in csv.DictReader(file) if row["branch"] == "CS"]

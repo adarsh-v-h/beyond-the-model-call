@@ -1,3 +1,4 @@
+from app.adapters.fakes import FakeEmbedder
 from app.adapters.ports import Block
 from app.documents.scan_pieces import scan_pieces
 
@@ -20,7 +21,10 @@ CHART = Block("chart", "", [["Year", "Passed"], ["2023", "71%"], ["2024", "78%"]
 
 
 def read(*blocks, semester="5"):
-    return scan_pieces("Notice", list(blocks), 4, "2022", semester, SPELLINGS, SUBJECTS, SCHEMES)
+    count = FakeEmbedder().count_tokens
+    return scan_pieces(
+        "Notice", list(blocks), 4, "2022", semester, SPELLINGS, SUBJECTS, SCHEMES, count
+    )
 
 
 def texts(*blocks):
