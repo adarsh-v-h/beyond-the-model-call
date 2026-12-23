@@ -149,7 +149,7 @@ def _check_saved_questions(
     rows = conn.execute(
         "select distinct a.id, a.scheme, a.semester, a.branch from question_variants q "
         "join answers a on a.id = q.answer_id join chunks c on c.id = %s "
-        "where a.is_valid and q.embedding_model = c.embedding_model "
+        "where q.embedding_model = c.embedding_model "
         "and 1 - (q.embedding <=> c.embedding) >= %s",
         (piece.id, config.similar_question_min),
     ).fetchall()

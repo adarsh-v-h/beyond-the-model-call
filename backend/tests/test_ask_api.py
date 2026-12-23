@@ -1,6 +1,7 @@
 import json
 from dataclasses import replace
 
+import pytest
 from fastapi.testclient import TestClient
 from test_ask import CS5, EMB, SEM5, seed
 
@@ -99,6 +100,44 @@ def test_three_reports_hide_an_answer_until_an_admin_looks(settings, pool):
         r = client.post("/api/answers/999999/report", json={"session_id": "session-a1"})
         assert (r.status_code, r.json()) == (404, {"detail": "answer not found"})
         assert client.post(report, json={"session_id": "short"}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("question", "edit", "ec_answer"),
+    [
+        ("frumious project submission", {"is_valid": True}, "Submit on 30 May."),
+        ("vorpal dissertation deadline", {"answer_text": "By 30 May."}, "By 30 May."),
+    ],
+    ids=["mark_correct", "edit"],
+)
+def test_a_hidden_answer_comes_back_with_its_branch_block(
+    settings, pool, question, edit, ec_answer
+):
+    seed(pool, question, SEM5)
+    replies = [found("Submit on 30 May.", 1), found("CS: submit on 6 June.", 1)]
+    with make_client(settings, pool, replies) as client:
+        model = client.app.state.parts.answer_model
+        shared = events(ask(client, question, branch="EC"))[-1][1]["answer_id"]
+        for session in ("session-a1", "session-b2", "session-c3"):
+            client.post(f"/api/answers/{shared}/report", json={"session_id": session})
+        doc, piece = seed(pool, question, CS5, "CS project date", "pending")
+        r = client.post(
+            f"/api/admin/documents/{doc}/approve",
+            json={"actions": [{"chunk_id": piece, "action": "add", "target_id": None}]},
+        )
+        assert r.status_code == 200
+        r = client.patch(f"/api/admin/answers/{shared}", json=edit)
+        assert r.json()["is_valid"] is True
+        calls = len(model.calls)
+
+        cs = events(ask(client, question))[-1][1]
+        assert (cs["path"], cs["answer"]) == ("new", "CS: submit on 6 June.")
+        assert cs["answer_id"] != shared
+        assert len(model.calls) == calls + 1
+
+        ec = events(ask(client, question, branch="EC"))[-1][1]
+        assert (ec["path"], ec["answer"], ec["answer_id"]) == ("exact", ec_answer, shared)
+        assert len(model.calls) == calls + 1
 
 
 def test_an_admin_edit_is_kept_and_served(settings, pool):
