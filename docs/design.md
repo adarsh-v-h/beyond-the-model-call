@@ -193,7 +193,7 @@ Blocks are added at two moments:
 
 When a block causes the miss, the new answer is saved for the audience of the blocking piece, even if all its sources are `all`. Without this, the same students would miss every time.
 
-An unneeded block costs one extra Nemotron call. A missed block is the real risk: the student would see the shared answer although a branch document exists. `similar_question_min` is therefore set low by hand, and `eval/audience.csv` is read by hand to judge it.
+An unneeded block costs one extra Nemotron call. A missed block is the real risk: the student would see the shared answer although a branch document exists. `similar_question_min` is therefore set low, to 0.65. The five CS questions of `eval/audience.csv` score 0.806, 0.747, 0.712, 0.697 and 0.670 against their best piece of the CS practicals notice, and the value is 0.02 below the lowest score, rounded down to 0.05. At 0.75 only one of the five would get a block.
 
 ### Lookup
 
@@ -282,12 +282,12 @@ Links: [bge-small](https://huggingface.co/BAAI/bge-small-en-v1.5), [NVIDIA key a
 
 ## 14. Test set and thresholds
 
-All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar_question_min` and `match_min` are set by hand, and `eval/audience.csv` is read by hand to judge them. `answered_min` was chosen on the 80 exam questions in `eval/` (section 5). `dedupe_max` and the router values are not built.
+All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar_question_min` is set from `eval/audience.csv` by a test that builds the pieces of the CS practicals notice and checks that all five CS questions reach it (section 8). `match_min` is set by hand. `answered_min` was chosen on the 80 exam questions in `eval/` (section 5). `dedupe_max` and the router values are not built.
 
 | File | Holds | Sets |
 |---|---|---|
 | `eval/retrieval.csv` | 60 questions: 50 on topic with the piece that should be found, 10 off topic | `retrieve_min` |
-| `eval/audience.csv` | The same five questions from two branches; read by hand | Nothing; it informs the hand-set `similar_question_min` and `match_min` |
+| `eval/audience.csv` | The same five questions from two branches | `similar_question_min`; it also informs the hand-set `match_min` |
 | `eval/answers.csv` | 40 questions with the fact the answer must hold, or `NOT_FOUND`; run against the real model | Whether the answers are right |
 | `eval/topics.csv` | 38 questions with no answer in the documents: 20 about exams (`NOT_FOUND`), 18 about something else (`OFF_TOPIC`); run against the real model | Whether the two kinds of no answer are told apart |
 

@@ -1,6 +1,6 @@
 schemes: ["2021", "2022", "2025"]
 semesters: [1, 2, 3, 4, 5, 6, 7, 8]
-similar_question_min: 0.75
+similar_question_min: 0.65
 match_min: 0.75
 retrieve_min: 0.55
 answered_min: 0.72
