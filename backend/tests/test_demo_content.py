@@ -5,9 +5,12 @@ from pathlib import Path
 
 import pytest
 
+from app.adapters.pdf_reader import PdfiumReader
 from app.audience import ALL
 from app.config import load_config
-from scripts.demo.documents import SAMPLE_LINE, DemoDocument, read_all
+from app.documents.pieces import split_text
+from app.parts import build_parts
+from scripts.demo.documents import SAMPLE_LINE, DemoDocument, read_all, to_pdf
 
 PROJECT = Path(__file__).resolve().parents[2]
 DOCUMENTS = PROJECT / "data" / "demo" / "documents"
@@ -155,3 +158,22 @@ def test_answers_set(conn):
     assert len({row["expect"].lower() for row in data if row["expect"] != "NOT_FOUND"}) >= 20
     text = all_text()
     assert all(r["expect"].lower() in text for r in data if r["expect"] != "NOT_FOUND")
+
+
+@pytest.mark.model
+def test_every_cs_question_reaches_the_cs_notice_at_the_similar_question_cut_off(settings):
+    notice = next(d for d in documents() if d.branch == "CS" and "practical" in d.title)
+    pages = PdfiumReader().pages(to_pdf(notice))
+    embedder = build_parts(settings, fake=False).embedder
+    texts = [
+        text
+        for page in pages
+        for text in split_text(notice.title, page.text, embedder.count_tokens)
+    ]
+    pieces = embedder.embed_passages(texts)
+    with (EVAL / "audience.csv").open(encoding="utf-8", newline="") as file:
+        questions = [row["question"] for row in csv.DictReader(file) if row["branch"] == "CS"]
+    assert len(questions) == 5
+    best = {q: max(float(embedder.embed_query(q) @ piece) for piece in pieces) for q in questions}
+    cut_off = load_config().similar_question_min
+    assert {q: round(score, 3) for q, score in best.items() if score < cut_off} == {}

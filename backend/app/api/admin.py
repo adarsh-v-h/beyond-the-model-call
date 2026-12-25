@@ -209,6 +209,7 @@ def edit_piece(request: Request, chunk_id: int, edit: PieceEdit) -> dict:
             request.app.state.config,
             chunk_id,
             values,
+            request.app.state.parts.clock.now(),
         )
         details = {"fields": sorted(values)}
         event_log.write(conn, "piece.edit", "admin", "piece", chunk_id, details)
@@ -301,9 +302,15 @@ def edit_answer(request: Request, answer_id: int, edit: AnswerEdit) -> dict:
             )
             event_log.write(conn, "answer.edit", "admin", "answer", answer_id, {})
         elif edit.is_valid is not None:
-            conn.execute(
-                "update answers set is_valid = %s where id = %s", (edit.is_valid, answer_id)
-            )
+            if edit.is_valid:
+                conn.execute(
+                    "update answers set is_valid = is_manual or not exists ("
+                    "select 1 from answer_sources s join chunks c on c.id = s.chunk_id "
+                    "where s.answer_id = answers.id and c.status <> 'approved') where id = %s",
+                    (answer_id,),
+                )
+            else:
+                conn.execute("update answers set is_valid = false where id = %s", (answer_id,))
             event_name = "answer.mark_correct" if edit.is_valid else "answer.hide"
             event_log.write(conn, event_name, "admin", "answer", answer_id, {})
         if edit.answer_text is not None or edit.is_valid:

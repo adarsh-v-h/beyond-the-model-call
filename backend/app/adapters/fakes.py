@@ -35,6 +35,9 @@ class FakeEmbedder:
     def embed_passages(self, texts: list[str]) -> list[np.ndarray]:
         return [self._embed(text) for text in texts]
 
+    def count_tokens(self, text: str) -> int:
+        return len(text.split())
+
 
 class FakeAnswerModel:
     def __init__(self, replies: list[str | Exception]) -> None:

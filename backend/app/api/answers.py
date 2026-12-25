@@ -17,9 +17,10 @@ def report(request: Request, answer_id: int, body: Report) -> dict:
         if conn.execute("select 1 from answers where id = %s", (answer_id,)).fetchone() is None:
             raise HTTPException(404, "answer not found")
         is_new = conn.execute(
-            "insert into answer_reports (answer_id, session_id) values (%s, %s) "
+            "insert into answer_reports (answer_id, session_id) select %s, %s "
+            "where exists (select 1 from answers where id = %s and is_valid) "
             "on conflict do nothing",
-            (answer_id, body.session_id),
+            (answer_id, body.session_id, answer_id),
         ).rowcount
         reports = conn.execute(
             "select count(*) from answer_reports where answer_id = %s", (answer_id,)

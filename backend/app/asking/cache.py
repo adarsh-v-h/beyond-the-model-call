@@ -23,6 +23,7 @@ class AnswerCache:
     def __init__(self, capacity: int) -> None:
         self._capacity = capacity
         self._groups: dict[str, list[CachedAnswer]] = {}
+        self._generation = 0
         self._lock = threading.Lock()
 
     def _size(self) -> int:
@@ -32,8 +33,15 @@ class AnswerCache:
         with self._lock:
             return self._groups.get(cleaned)
 
-    def put(self, cleaned: str, answers: list[CachedAnswer]) -> None:
+    def generation(self) -> int:
         with self._lock:
+            return self._generation
+
+    def put_if_current(self, cleaned: str, answers: list[CachedAnswer], seen: int) -> None:
+        with self._lock:
+            if self._generation != seen:
+                self._groups.pop(cleaned, None)
+                return
             self._groups[cleaned] = list(answers)
             others = sorted(
                 (key for key in self._groups if key != cleaned),
@@ -47,6 +55,7 @@ class AnswerCache:
     def forget(self, answer_ids: Iterable[int]) -> None:
         ids = set(answer_ids)
         with self._lock:
+            self._generation += 1
             for key in [
                 key
                 for key, group in self._groups.items()

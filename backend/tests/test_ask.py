@@ -1,6 +1,7 @@
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
@@ -9,9 +10,11 @@ import pytest
 from app.adapters.fakes import FakeAnswerModel, FakeEmbedder
 from app.adapters.ports import ModelCall, ModelError
 from app.asking.ask import Asker
-from app.asking.cache import AnswerCache
+from app.asking.cache import AnswerCache, load
 from app.asking.events import Event, Path
 from app.asking.prompt import reply_schema
+from app.asking.retrieve import Hit
+from app.asking.store import Asked, Store
 from app.audience import Audience
 from app.config import load_config
 from app.documents.approve import Action, approve
@@ -185,6 +188,74 @@ def test_a_branch_document_takes_over_for_that_branch_only(pool, settings, confi
     assert len(model.calls) == 2
 
 
+def set_valid_until(pool, piece, until):
+    with pool.connection() as c:
+        c.execute("update chunks set valid_until = %s where id = %s", (until, piece))
+
+
+def make_clocked_asker(pool, settings, config, model):
+    parts = replace(build_parts(settings, fake=True), answer_model=model)
+    return Asker(pool, parts, config, AnswerCache(100)), parts.clock
+
+
+def test_an_expired_piece_is_no_longer_searched(pool, settings, config):
+    question = "lemur xylophone invigilator"
+    seed(pool, "quince mandolin", SEM5)
+    _, piece = seed(pool, question, SEM5)
+    set_valid_until(pool, piece, datetime(2026, 12, 20, 23, 59, 59, tzinfo=IST))
+    model = FakeAnswerModel([found("Divide by ten.", 1)] * 2)
+    asker, clock = make_clocked_asker(pool, settings, config, model)
+    assert last(run(asker, question, CS5)).data["answer"] == "Divide by ten."
+    assert len(model.calls) == 1
+
+    clock.advance(timedelta(days=5))
+    event = last(run(asker, question, CS5))
+    assert (event.kind, event.data.get("kind")) == ("fallback", "not_found")
+    assert len(model.calls) == 1
+
+
+def test_an_expired_branch_piece_no_longer_hides_the_wider_one(pool, settings, config):
+    question = "badger ukulele saffron"
+    _, wide = seed(pool, question, SEM5, title="Badger all")
+    doc, narrow = seed(pool, question, CS5, "Badger CS", "pending")
+    with pool.connection() as c:
+        approve(c, EMB, config, doc, [Action(narrow, "replace", wide)])
+    set_valid_until(pool, narrow, datetime(2026, 12, 20, 23, 59, 59, tzinfo=IST))
+    model = FakeAnswerModel([found("Use door 3.", 1)] * 2)
+    asker, clock = make_clocked_asker(pool, settings, config, model)
+    before = last(run(asker, question, CS5)).data
+    assert [source["title"] for source in before["sources"]] == ["Badger CS"]
+
+    clock.advance(timedelta(days=5))
+    after = last(run(asker, question, CS5)).data
+    assert [source["title"] for source in after["sources"]] == ["Badger all"]
+
+
+def test_a_profile_with_only_expired_pieces_has_no_documents(pool, settings, config):
+    question = "lynx oboe turmeric"
+    student = Audience("2021", "8", "CV")
+    _, piece = seed(pool, question, student)
+    set_valid_until(pool, piece, datetime(2026, 12, 10, 23, 59, 59, tzinfo=IST))
+    model = FakeAnswerModel([found("Room 12.", 1)])
+    event = last(run(make_asker(pool, settings, config, model), question, student))
+    assert (event.kind, event.data.get("kind")) == ("fallback", "no_documents")
+    assert model.calls == []
+
+
+def test_an_off_topic_question_is_not_listed_when_a_profile_has_no_documents(
+    pool, settings, config
+):
+    question = "Who won the cricket match yesterday?"
+    asker = make_asker(pool, settings, config, FakeAnswerModel([]))
+    event = last(run(asker, question, Audience("2021", "8", "CV")))
+    assert (event.kind, event.data.get("kind")) == ("fallback", "no_documents")
+    with pool.connection() as c:
+        listed = c.execute(
+            "select count(*) from unanswered where question_text = %s", (question,)
+        ).fetchone()[0]
+    assert listed == 0
+
+
 def test_a_semester_with_no_documents_says_so(pool, settings, config):
     asker = make_asker(pool, settings, config, FakeAnswerModel([]))
     (event,) = run(asker, "When is the first exam?", Audience("2025", "8", "CS"))
@@ -269,6 +340,85 @@ def test_many_students_asking_at_once_share_one_call(pool, settings, config):
     assert results["second"][0].data["text"] == "Practicals start on 2 January."
     assert results["second"][-1].data["path"] == "new"
     assert sorted(r[1] for r in log_rows(pool, question)) == [0, 1]
+
+
+def wait_for_a_blocked_query(pool):
+    for _ in range(100):
+        with pool.connection() as c:
+            if c.execute(
+                "select 1 from pg_stat_activity where datname = current_database() "
+                "and wait_event_type = 'Lock'"
+            ).fetchone():
+                return
+        time.sleep(0.05)
+    raise AssertionError("the second save never waited")
+
+
+def test_two_branches_saving_the_same_new_question_share_one_answer(
+    pool, settings, config, monkeypatch
+):
+    question = "puffin clarinet cardamom"
+    everyone = Audience("all", "all", "all")
+    _, piece = seed(pool, question, everyone)
+    hit = Hit(piece, question, 1.0, everyone, "Notice", None, 1)
+    store = Store(pool, build_parts(settings, fake=True), config, AnswerCache(100))
+    inserted, release = threading.Event(), threading.Event()
+    add_variant = store._add_variant
+
+    def add_variant_and_wait(*args):
+        add_variant(*args)
+        inserted.set()
+        assert release.wait(10)
+
+    monkeypatch.setattr(store, "_add_variant", add_variant_and_wait)
+    vector = EMB.embed_query(question)
+    with ThreadPoolExecutor(2) as workers:
+        saves = []
+        for student in (CS5, EC5):
+            asked = Asked(question, question, vector, student, [hit], [])
+            saves.append(workers.submit(store.save, asked, [hit], "Pay at gate 9."))
+            assert inserted.wait(5)
+        try:
+            wait_for_a_blocked_query(pool)
+        finally:
+            release.set()
+        first, second = (save.result(10) for save in saves)
+    assert first is not None and second == first
+    with pool.connection() as c:
+        rows = c.execute(
+            "select answer_id from question_variants where cleaned_text = %s", (question,)
+        ).fetchall()
+    assert rows == [(first,)]
+
+
+def test_an_approval_during_a_load_keeps_the_old_answer_out_of_memory(
+    pool, settings, config, monkeypatch
+):
+    def forgetting(cache):
+        def load_then_forget(conn, cleaned):
+            answers = load(conn, cleaned)
+            cache.forget([answer.id for answer in answers])
+            return answers
+
+        return load_then_forget
+
+    question = "marmot bagpipe oregano"
+    seed(pool, question, SEM5)
+    run(make_asker(pool, settings, config, FakeAnswerModel([found("At 9 am.", 1)])), question, CS5)
+    cache = AnswerCache(100)
+    monkeypatch.setattr("app.asking.ask.load", forgetting(cache))
+    asker = make_asker(pool, settings, config, FakeAnswerModel([]), cache)
+    assert last(run(asker, question, CS5)).data["path"] == "exact"
+    assert cache.get(question) is None
+    monkeypatch.undo()
+
+    question = "gecko bugle paprika"
+    seed(pool, question, SEM5)
+    cache = AnswerCache(100)
+    monkeypatch.setattr("app.asking.store.load", forgetting(cache))
+    asker = make_asker(pool, settings, config, FakeAnswerModel([found("At 10 am.", 1)]), cache)
+    assert last(run(asker, question, CS5)).data["answer"] == "At 10 am."
+    assert cache.get(question) is None
 
 
 def test_the_same_gap_typed_differently_counts_as_one_question(pool, settings, config):

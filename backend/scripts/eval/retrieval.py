@@ -82,13 +82,14 @@ def main() -> None:
     rows = read_rows(args.file)
     settings = Settings()
     top_k = load_config().top_k
-    embedder = build_parts(settings, fake=False).embedder
+    parts = build_parts(settings, fake=False)
+    embedder = parts.embedder
     results = []
     with open_pool(settings, settings.db_name) as pool, pool.connection() as conn:
         for row in rows:
             vector = embedder.embed_query(row.question)
             student = Audience(row.scheme, row.semester, row.branch)
-            hits = search(conn, vector, student, embedder.model_name, top_k)
+            hits = search(conn, vector, student, embedder.model_name, top_k, parts.clock.now())
             results.append([(hit.text, hit.score) for hit in hits])
     report = score(rows, results, report_ranks(top_k))
     print(f"on-topic rows {report['on_topic']}, off-topic rows {report['off_topic']}")

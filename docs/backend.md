@@ -3,9 +3,9 @@
 All code is in `backend/app/`. It is sync Python.
 
 - `settings.py`: every value from `.env`, all required.
-- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` and `match_min` (both 0.75) `retrieve_min` (0.55) and `answered_min` (0.72, when an approval deletes an open question that it answers), and the asking limits: `top_k` (10 pieces per search), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). `exam_words` is the list of words and phrases that mark a question as one about exams. `retrieve_min` 0.55 was confirmed with `eval/retrieval.csv` (see `docs/demo.md`). `similar_question_min` and `match_min` are set by hand. No field has a default in the code: `config.yaml` is the one source, and a missing value stops the start-up. `INDIA` (UTC+5:30) is defined here once, for the end of a valid-until day and for asking.
+- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` (0.65) and `match_min` (0.75), `retrieve_min` (0.55) and `answered_min` (0.72, when an approval deletes an open question that it answers), and the asking limits: `top_k` (10 pieces per search), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). `exam_words` is the list of words and phrases that mark a question as one about exams. `retrieve_min` 0.55 was confirmed with `eval/retrieval.csv` (see `docs/demo.md`). `similar_question_min` is set from `eval/audience.csv` by a test with the real embedder, and `match_min` by hand. No field has a default in the code: `config.yaml` is the one source, and a missing value stops the start-up. `INDIA` (UTC+5:30) is defined here once, for the end of a valid-until day and for asking.
 - `db.py`: `open_pool` opens the connection pool and registers the vector type. `migrate` applies the numbered files in `backend/migrations/` once each and records them in `schema_migrations`. Table changes are new numbered files.
-- `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Parts` bundle, the `Page`, `Block`, `TextBox` and `ModelCall` shapes, `ModelError`, `UnsupportedFile` and `check_key` (the file key check used by both file stores). `parts.py` imports `Parts` from there, so `documents/` and `asking/` never import `parts.py`.
+- `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Parts` bundle, the `Page`, `Block`, `TextBox` and `ModelCall` shapes, `ModelError`, `UnsupportedFile` and `check_key` (the file key check used by both file stores). `Embedder` also counts tokens: `count_tokens` of the real one includes the two marks the model adds and stops at 512, where the tokenizer cuts. `parts.py` imports `Parts` from there, so `documents/` and `asking/` never import `parts.py`.
 - Another `EMBEDDING_MODEL` needs a new migration for the vector size, a new `EMBEDDING_DIM` in `adapters/ports.py`, and its own query prefix.
 - `adapters/clock.py`, `embedder.py`, `answer_model.py`, `pdf_reader.py`, `paddle_reader.py`, `scan_reader.py`, `file_store.py`: the real parts. The embedder and the scan readers load their models on first use. The answer model is described under "The answer model". The PDF reader is local and fast, so tests use the real one; it also takes a PNG or JPEG upload as one page.
 - `adapters/paddle_reader.py` (PaddleOCR-VL) and `adapters/scan_reader.py` (RapidOCR): the two scan readers. Both return a list of `Block`. `adapters/paddle_text.py` turns the text of PaddleOCR-VL into blocks; it needs no model. See "Reading a scan".
@@ -92,7 +92,7 @@ Only RapidOCR uses this method, in `scan_reader.py`. PaddleOCR-VL reads tables i
 - Inside a paragraph, a line is a heading when it has that shape and all of these hold: more lines follow it in the paragraph; the next line does not start with a lower-case letter; and it is the first line of the paragraph, or the line before it ends with `.`, `?` or `!` (`SENTENCE_ENDINGS`).
 - A heading starts a new piece and is repeated at the top of each of its pieces.
 - `split_text` runs once for each page, so the next rule is about one page. Text before the page's first heading is counted as a whole. With fewer than 20 words (`MIN_LEADING_WORDS`), it moves to the front of the first heading's text, and each of its paragraphs stays a paragraph, in the same order. With 20 words or more, or with no heading on the page, it stays in pieces of its own.
-- Paragraphs are packed into pieces of at most 300 words. A longer paragraph is cut at sentence ends, and a very long sentence at 300 words.
+- Paragraphs are packed into pieces of at most 400 tokens (`MAX_PIECE_TOKENS`), title and heading included, counted with `count_tokens` of the embedder. `bge-small` reads at most 512 tokens, so the end of a longer piece could never be found. A longer paragraph is cut at sentence ends, and a very long sentence at word ends, by the same test.
 - Each piece starts with the document title and the current heading, then a blank line, then the text.
 - `split_text` finds the headings and paragraphs with `find_sections`, and `split_sections` does the rest: the short leading text and the cutting. Scans call `split_sections` directly, because their blocks already say what is a heading.
 
@@ -102,11 +102,11 @@ Only RapidOCR uses this method, in `scan_reader.py`. PaddleOCR-VL reads tables i
 - A column's scheme is the first scheme from `config.yaml` that appears as a whole word in its header. Its semester is the one Roman numeral (I to VIII) in its header; none or several gives no semester.
 - Each cell is split on `/` into subject codes; spaces and a lone `*` are removed. A code needs a letter (or `**`) and at least two digits; dashes and stray marks are dropped.
 - Codes such as `B**502` hold the branch as `**`. Such a column gives one piece per branch, with `**` replaced by the branch code (`BCS502`). Other columns, whose codes hold no `**`, give one piece labelled for all branches (`ALL` in `app/audience.py`).
-- Each piece lists the scheme, semester, branch and exam time, then one line per exam date with the codes and subject names from `data/subjects.csv`, looked up by the column's scheme and the code. A column with no scheme gets no names.
+- Each piece lists the scheme, semester, branch and exam time, then one line per exam date with the codes and subject names from `data/subjects.csv`, looked up by the column's scheme and the code. A column with no scheme gets no names. When the next line would take the piece over 400 tokens, a new piece starts with the same two top lines and the same labels.
 
 ### Branch suggestion: `suggest_branch`
 
-Each branch has spellings in the `branches` table. A spelling of 3 letters or fewer must appear as a whole word in capitals ("CSE", "IS"), so the word "is" does not count. Longer spellings match as whole words in any case. If exactly one branch is found, it is suggested; if none or several, the reviewer must choose. It never suggests `all`.
+Each branch has spellings in the `branches` table. A spelling of 3 letters or fewer must appear as a whole word in capitals ("CSE", "EC"). Spellings that are also ordinary words (is, me, cv, mechanical, civil) are not in the list, because a notice uses them as words ("BRING YOUR CV", "mechanical pencils"). Such a piece gets "check branch". Longer spellings match as whole words in any case. If exactly one branch is found, it is suggested; if none or several, the reviewer must choose. It never suggests `all`.
 
 ### Category suggestion
 
@@ -131,7 +131,7 @@ An audience is a scheme, a semester and a branch; each is a real value (`2022`, 
 
 ### Before approval
 
-- `PATCH /api/admin/chunks/{id}` edits a pending piece: its text, labels or `valid_until`. The audience is checked by `check_audience` and the category against its table. New text is embedded again. `valid_until` is kept as 23:59:59 India time of that day. The reply is the piece with its matches.
+- `PATCH /api/admin/chunks/{id}` edits a pending piece: its text, labels or `valid_until`. The audience is checked by `check_audience` and the category against its table. New text is embedded again. `valid_until` is kept as 23:59:59 India time of that day; a day before today is a 422. The reply is the piece with its matches.
 - The document detail shows, for each piece, up to 3 (`MATCH_LIMIT`) approved pieces of other documents whose embedding is at least `match_min` similar, closest first. One query reads the matches of all pieces. The reviewer uses them to pick Replace or Update.
 
 ### The actions
@@ -145,9 +145,9 @@ An audience is a scheme, a semester and a branch; each is a real value (`2022`, 
   - Narrower audience: the target stays for everyone else. A row in `chunk_overrides` hides it from the narrower audience, and every answer built from the target is blocked for the new piece's audience.
 - **Update**: like Replace, but the piece's text becomes the target's text followed by the piece's own text without its title lines. The piece is embedded again.
 
-After the actions, each newly approved piece is compared with the saved questions of valid answers. When a question is at least `similar_question_min` similar: a wider answer is blocked for the piece's audience, an answer for the same audience becomes invalid, and any other answer is left alone. Then the document is approved.
+After the actions, each newly approved piece is compared with the saved questions of all answers, also hidden ones, so Mark correct or Edit cannot bring one back without its block. When a question is at least `similar_question_min` similar: a wider answer is blocked for the piece's audience, an answer for the same audience becomes invalid and loses its reports, and any other answer is left alone. Only an answer that was valid until then counts as cleared in the reply, so the page does not report an answer that an earlier approval or a withdrawal had already cleared. Then the document is approved.
 
-The call returns the ids of the answers made invalid and the answers that got a block. The route makes the cache memory forget them after the commit.
+The reports of the answers made invalid are deleted in the same transaction, also when reports had already hidden the answer, because they were about the old text. The call returns the ids of the answers made invalid and the answers that got a block. The route makes the cache memory forget them after the commit.
 
 ### Example (design section 8)
 
@@ -162,7 +162,7 @@ Inside the approve transaction, after the pieces are approved, `_delete_answered
 
 ### Withdrawing
 
-`POST /api/admin/documents/{id}/withdraw` takes back an approved document. The document and its approved pieces become withdrawn, every answer built from them becomes invalid, and their `chunk_overrides` rows are deleted, so the wider piece they hid reaches everyone again. The `unanswered` list is not touched. Blocks stay, but a block counts only while its piece is approved. `withdraw` returns the answers made invalid and, as `blocked`, every answer that has a block for a piece it withdrew. The route makes memory forget both, so a shared answer reaches the narrower audience again at once.
+`POST /api/admin/documents/{id}/withdraw` takes back an approved document. The document and its approved pieces become withdrawn, every answer built from them becomes invalid and loses its reports, and their `chunk_overrides` rows are deleted, so the wider piece they hid reaches everyone again. The `unanswered` list is not touched. Blocks stay, but a block counts only while its piece is approved. `withdraw` returns the answers made invalid and, as `blocked`, every answer that has a block for a piece it withdrew. The route makes memory forget both, so a shared answer reaches the narrower audience again at once.
 
 Correcting or replacing has no undo. A piece that was replaced stays `replaced` when its replacement is withdrawn: withdrawing the newer document does not bring the replaced text back; the questions get the fallback until the admin uploads the right document again. In the example above, withdrawing C leaves B replaced, so CS students see A again.
 
@@ -217,9 +217,9 @@ The category router, `dedupe_max` and the token budget of the design are not bui
    A closing gets one `fallback` event with kind `closing`, an empty message and path `clarify`, which the page shows as a thumbs-up. When the previous reply, stripped, is the not-found or the no-documents message, a closing instead gets `{"kind": "closing_unanswered", "message": "No problem. The exam section can help with that question.", "path": "clarify"}`. Either way there is no search, no model call and no `unanswered` row; the `query_log` row is written as for any question. Any other message goes on to the screen as before.
 2. **Clean** (`clean.py`). NFKC, lowercase, single spaces, no trailing `?`, `.` or `!`, and the short forms in `backend/glossary.json` expanded as whole words, longest first. Words such as "not" are never dropped.
 3. **Memory** (`cache.py`). The answers saved for the same cleaned wording are taken from memory, or loaded from the database and kept in memory when there are any. `pick` keeps the answers whose audience fits the student, that are not expired and not blocked for the student, and takes the narrowest; two different answers equally narrow is a miss. A hit adds 1 to `hit_count` and answers at once with path `exact`.
-4. **Reported**. If the same wording for this student belongs to an answer with `report_limit` reports or more, the student gets the not-found message. The answer stays hidden until an admin edits it or sets it valid.
-5. **Search** (`retrieve.py`). The question is embedded and the best `top_k` approved pieces the student may see are found by cosine similarity. A piece is skipped when a `chunk_overrides` row hides it behind an approved piece that fits the student. When no piece is at `retrieve_min` or above, there are three cases:
-   - No approved piece at all fits the student's scheme, semester and branch: the no-documents message, and the question goes into `unanswered`.
+4. **Reported**. If the same wording for this student belongs to an answer with `report_limit` reports or more, the student gets the not-found message. The answer stays hidden until an admin edits it or sets it valid, or until an approval or a withdrawal makes it invalid, which deletes its reports, so the next student gets a new answer.
+5. **Search** (`retrieve.py`). The question is embedded and the best `top_k` approved pieces the student may see, whose `valid_until` has not passed, are found by cosine similarity. A piece is skipped when a `chunk_overrides` row hides it behind an approved piece that fits the student and has not expired. When no piece is at `retrieve_min` or above, there are three cases:
+   - No approved piece at all fits the student's scheme, semester and branch: the no-documents message; the question goes into `unanswered` only when it holds one of the `exam_words`.
    - The cleaned question holds one of the `exam_words` as a whole word or phrase: the not-found message, and the question goes into `unanswered`.
    - Otherwise: the off-topic message. Nothing is recorded in `unanswered`.
 
@@ -231,7 +231,7 @@ The category router, `dedupe_max` and the token budget of the design are not bui
    - `bad`: the busy message with path `error`. A model error gives the same. Nothing is saved or recorded in `unanswered`, and the text is never shown.
 
    The prompt also tells the model never to ask the student a question and never to offer more help, so an answer never waits for a follow-up (the owner, 21 Dec). If a reply still ends with a question mark, the closing rule gives the student's next message a text reply.
-7. **Save**. In one transaction the cited pieces are locked `for share`; if one is no longer approved, nothing is saved. The answer's audience takes the student's value for each of scheme, semester and branch where any sent piece, or any piece that blocked a cached answer for this student, is not `all`. An answer already saved for that audience and wording is rewritten in place, unless an admin wrote it (`is_manual`). The category is the most common one of the cited pieces. `expires_at` is the earliest `valid_until` of the cited pieces, or the coming midnight India time if the wording holds today, tomorrow, tonight, next, upcoming or this week and that is earlier. Each approved piece narrower than the answer and at least `similar_question_min` similar to the question adds a block. After the commit the wording's answers are loaded into memory again.
+7. **Save**. In one transaction the cited pieces are locked `for share`; if one is no longer approved, nothing is saved. The answer's audience takes the student's value for each of scheme, semester and branch where any sent piece, or any piece that blocked a cached answer for this student, is not `all`. An answer already saved for that audience and wording is rewritten in place and its reports are deleted, unless an admin wrote it (`is_manual`). Two saves of the same audience and wording run one after the other: each takes a lock on that key first, so the second finds the first's answer and rewrites it. The category is the most common one of the cited pieces. `expires_at` is the earliest `valid_until` of the cited pieces, or the coming midnight India time if the wording holds today, tomorrow, tonight, next, upcoming or this week and that is earlier. Each approved piece narrower than the answer and at least `similar_question_min` similar to the question adds a block. After the commit the wording's answers are loaded into memory again.
 
 Every question writes one `query_log` row: the text as typed, the profile, the path, the `kind` of the message (null for an answer), the number of model calls, the best score, the answer id and the time taken. It is written before the student gets the reply, so a student who leaves early is still counted.
 
@@ -288,7 +288,7 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 
 ### Memory
 
-`AnswerCache` keeps up to `cache_size` answers grouped by cleaned wording, under one lock. When it is full, the groups with the lowest total `hit_count` leave first; they stay in the database. Approve and withdraw call `forget` with the answers they made invalid or blocked, after the commit. Memory is never cleared as a whole.
+`AnswerCache` keeps up to `cache_size` answers grouped by cleaned wording, under one lock. When it is full, the groups with the lowest total `hit_count` leave first; they stay in the database. Approve and withdraw call `forget` with the answers they made invalid or blocked, after the commit. Memory is never cleared as a whole. Answers loaded before a forget are not kept: `forget` moves a counter, and a load that started before the move drops its wording from memory instead of storing it.
 
 ### Closing messages
 
@@ -300,11 +300,11 @@ The closing judge is the port `ClosingJudge` in `adapters/ports.py`, with one me
 
 ### Reports and the admin answer routes
 
-- `POST /api/answers/{id}/report` with `{"session_id"}` counts one report per session. At `report_limit` reports the answer becomes invalid and leaves memory.
+- `POST /api/answers/{id}/report` with `{"session_id"}` counts one report per session, only while the answer is valid: a report on a hidden answer is not stored, and the reply gives the count as it is. At `report_limit` reports the answer becomes invalid and leaves memory.
 - `GET /api/admin/unanswered` lists the exam questions that no document answers, each with its `category` (or null). The most asked come first, then the lowest id.
 - `DELETE /api/admin/unanswered/{id}` removes one of them: 204 with no body, or 404 `question not found`. If a student asks it again and there is still no answer, it comes back with a count of 1.
 - `GET /api/admin/answers` lists all answers, newest first; with `?reported=true` only reported ones, most reported first.
-- `PATCH /api/admin/answers/{id}` takes `answer_text` or `is_valid`; both together are a 422 and change nothing. New text makes the answer manual and valid. New text or `is_valid` true deletes its reports. The answer leaves memory.
+- `PATCH /api/admin/answers/{id}` takes `answer_text` or `is_valid`; both together are a 422 and change nothing. New text makes the answer manual and valid. New text or `is_valid` true deletes its reports. `is_valid` true makes the answer valid only when all its source pieces are still approved, or when an admin wrote it. Otherwise its reports are deleted, it stays hidden, and the next student who asks gets a new answer. The answer leaves memory.
 
 ## Event log
 
@@ -324,7 +324,7 @@ Every admin action, every report and every model call writes one row in `events`
 
 - The event of an action that worked is written in the transaction of that action. If the event cannot be written, the action does not happen.
 - A refused action is rolled back, then its event is written on its own with outcome `failure` and `{"reason": <the detail of the reply>}`. This covers a refused file type and every `DocumentError` of approve, withdraw, restore and piece edit, with the id from the URL as target.
-- These write no event: a request refused by validation (pydantic or `check_audience`), a file that is too large, a 404 on an answer or an `unanswered` row, and a second report from the same session.
+- These write no event: a request refused by validation (pydantic or `check_audience`), a file that is too large, a 404 on an answer or an `unanswered` row, a second report from the same session, and a report on a hidden answer.
 - `data` never holds the text of a question, an answer or a piece.
 
 ## How to swap a part

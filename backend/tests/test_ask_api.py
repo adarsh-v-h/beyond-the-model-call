@@ -1,6 +1,7 @@
 import json
 from dataclasses import replace
 
+import pytest
 from fastapi.testclient import TestClient
 from test_ask import CS5, EMB, SEM5, seed
 
@@ -99,6 +100,185 @@ def test_three_reports_hide_an_answer_until_an_admin_looks(settings, pool):
         r = client.post("/api/answers/999999/report", json={"session_id": "session-a1"})
         assert (r.status_code, r.json()) == (404, {"detail": "answer not found"})
         assert client.post(report, json={"session_id": "short"}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("question", "edit", "ec_answer"),
+    [
+        ("narwhal bassoon parsnip", {"is_valid": True}, "Submit on 30 May."),
+        ("platypus accordion turnip", {"answer_text": "By 30 May."}, "By 30 May."),
+    ],
+    ids=["mark_correct", "edit"],
+)
+def test_a_hidden_answer_comes_back_with_its_branch_block(
+    settings, pool, question, edit, ec_answer
+):
+    seed(pool, question, SEM5)
+    replies = [found("Submit on 30 May.", 1), found("CS: submit on 6 June.", 1)]
+    with make_client(settings, pool, replies) as client:
+        model = client.app.state.parts.answer_model
+        shared = events(ask(client, question, branch="EC"))[-1][1]["answer_id"]
+        for session in ("session-a1", "session-b2", "session-c3"):
+            client.post(f"/api/answers/{shared}/report", json={"session_id": session})
+        doc, piece = seed(pool, question, CS5, "CS project date", "pending")
+        r = client.post(
+            f"/api/admin/documents/{doc}/approve",
+            json={"actions": [{"chunk_id": piece, "action": "add", "target_id": None}]},
+        )
+        assert r.status_code == 200
+        r = client.patch(f"/api/admin/answers/{shared}", json=edit)
+        assert r.json()["is_valid"] is True
+        calls = len(model.calls)
+
+        cs = events(ask(client, question))[-1][1]
+        assert (cs["path"], cs["answer"]) == ("new", "CS: submit on 6 June.")
+        assert cs["answer_id"] != shared
+        assert len(model.calls) == calls + 1
+
+        ec = events(ask(client, question, branch="EC"))[-1][1]
+        assert (ec["path"], ec["answer"], ec["answer_id"]) == ("exact", ec_answer, shared)
+        assert len(model.calls) == calls + 1
+
+
+def report_from(client, answer_id, *sessions):
+    replies = [
+        client.post(f"/api/answers/{answer_id}/report", json={"session_id": session})
+        for session in sessions
+    ]
+    return replies[-1].json()
+
+
+def approve_piece(client, doc, piece, action, target=None):
+    r = client.post(
+        f"/api/admin/documents/{doc}/approve",
+        json={"actions": [{"chunk_id": piece, "action": action, "target_id": target}]},
+    )
+    assert r.status_code == 200
+    return r.json()
+
+
+def listed_answer(client, answer_id, reported=False):
+    listed = client.get("/api/admin/answers", params={"reported": str(reported).lower()}).json()
+    return next((a for a in listed if a["id"] == answer_id), None)
+
+
+THREE_SESSIONS = ("session-a1", "session-b2", "session-c3")
+
+
+def test_replacing_the_source_of_a_reported_answer_lets_it_be_asked_again(settings, pool):
+    question = "quillon ferrule harpoon"
+    _, old_piece = seed(pool, question, SEM5)
+    with make_client(settings, pool, [found("Rs 100.", 1), found("Rs 200.", 1)]) as client:
+        model = client.app.state.parts.answer_model
+        answer_id = events(ask(client, question))[-1][1]["answer_id"]
+        assert report_from(client, answer_id, *THREE_SESSIONS) == {"reports": 3}
+        assert listed_answer(client, answer_id, reported=True)["reports"] == 3
+        doc, piece = seed(pool, question, SEM5, "Newer notice", "pending")
+        approve_piece(client, doc, piece, "replace", old_piece)
+        calls = len(model.calls)
+        name, done = events(ask(client, question))[-1]
+        assert (name, done["path"], done.get("answer")) == ("done", "new", "Rs 200.")
+        assert len(model.calls) == calls + 1
+        assert listed_answer(client, answer_id, reported=True) is None
+
+
+def test_adding_a_similar_piece_lets_a_reported_question_be_asked_again(settings, pool):
+    question = "ocelot tarpaulin lantern"
+    seed(pool, question, SEM5)
+    with make_client(settings, pool, [found("Gate 1.", 1), found("Gate 2.", 1)]) as client:
+        model = client.app.state.parts.answer_model
+        answer_id = events(ask(client, question))[-1][1]["answer_id"]
+        assert report_from(client, answer_id, *THREE_SESSIONS) == {"reports": 3}
+        doc, piece = seed(pool, question, SEM5, "Newer notice", "pending")
+        approve_piece(client, doc, piece, "add")
+        calls = len(model.calls)
+        name, done = events(ask(client, question))[-1]
+        assert (name, done["path"], done.get("answer")) == ("done", "new", "Gate 2.")
+        assert len(model.calls) == calls + 1
+
+
+def test_an_approval_counts_only_the_answers_it_cleared(settings, pool):
+    question = "wombat sextant gazebo"
+    seed(pool, question, SEM5)
+    with make_client(settings, pool, [found("Hall 2.", 1)]) as client:
+        answer_id = events(ask(client, question))[-1][1]["answer_id"]
+        doc, piece = seed(pool, question, SEM5, "Newer notice", "pending")
+        first = approve_piece(client, doc, piece, "add")
+        assert first == {"invalidated": [answer_id], "blocked": []}
+        doc, piece = seed(pool, question, SEM5, "Newest notice", "pending")
+        second = approve_piece(client, doc, piece, "add")
+        assert second == {"invalidated": [], "blocked": []}
+
+
+def test_withdrawing_the_document_deletes_the_reports_of_its_answers(settings, pool):
+    question = "zeppelin marzipan thimble"
+    doc, _ = seed(pool, question, SEM5)
+    with make_client(settings, pool, [found("Room 4.", 1)]) as client:
+        answer_id = events(ask(client, question))[-1][1]["answer_id"]
+        assert report_from(client, answer_id, *THREE_SESSIONS) == {"reports": 3}
+        assert client.post(f"/api/admin/documents/{doc}/withdraw").status_code == 200
+        row = listed_answer(client, answer_id)
+        assert (row["reports"], row["is_valid"]) == (0, False)
+
+
+def test_a_report_on_an_answer_cleared_by_an_approval_is_not_stored(settings, pool):
+    question = "boojum outgrave pelican"
+    _, old_piece = seed(pool, question, SEM5)
+    with make_client(settings, pool, [found("Desk A.", 1)]) as client:
+        answer_id = events(ask(client, question))[-1][1]["answer_id"]
+        report_from(client, answer_id, *THREE_SESSIONS)
+        doc, piece = seed(pool, question, SEM5, "Newer notice", "pending")
+        approve_piece(client, doc, piece, "replace", old_piece)
+        assert report_from(client, answer_id, "session-d4") == {"reports": 0}
+        assert listed_answer(client, answer_id)["reports"] == 0
+
+
+def test_a_rewritten_answer_starts_without_reports(settings, pool):
+    question = "trombone gimlet kettle"
+    seed(pool, question, SEM5)
+    with make_client(settings, pool, [found("Block C.", 1), found("Block D.", 1)]) as client:
+        answer_id = events(ask(client, question))[-1][1]["answer_id"]
+        assert report_from(client, answer_id, *THREE_SESSIONS[:2]) == {"reports": 2}
+        r = client.patch(f"/api/admin/answers/{answer_id}", json={"is_valid": False})
+        assert r.json()["is_valid"] is False
+        done = events(ask(client, question))[-1][1]
+        assert (done["path"], done["answer_id"], done["answer"]) == ("new", answer_id, "Block D.")
+        assert listed_answer(client, answer_id)["reports"] == 0
+        assert report_from(client, answer_id, "session-c3") == {"reports": 1}
+        done = events(ask(client, question))[-1][1]
+        assert (done["path"], done["answer"]) == ("exact", "Block D.")
+
+
+def test_mark_correct_after_a_replaced_source_shows_only_an_admin_written_answer(settings, pool):
+    replies = [found("Rs 300.", 1), found("Window 7.", 1), found("Rs 400.", 1)]
+    with make_client(settings, pool, replies) as client:
+        model = client.app.state.parts.answer_model
+        ids = {}
+        for question in ("wallaby tambourine radish", "heron cymbal fennel"):
+            _, old_piece = seed(pool, question, SEM5)
+            ids[question] = events(ask(client, question))[-1][1]["answer_id"]
+            if question.startswith("heron"):
+                edit = {"answer_text": "Window 8."}
+                assert client.patch(f"/api/admin/answers/{ids[question]}", json=edit).json()[
+                    "is_manual"
+                ]
+            doc, piece = seed(pool, question, SEM5, "Newer notice", "pending")
+            approve_piece(client, doc, piece, "replace", old_piece)
+            assert listed_answer(client, ids[question])["is_valid"] is False
+
+        written_by_model, written_by_admin = ids.values()
+        row = client.patch(f"/api/admin/answers/{written_by_model}", json={"is_valid": True}).json()
+        assert (row["is_valid"], row["reports"]) == (False, 0)
+        calls = len(model.calls)
+        done = events(ask(client, "wallaby tambourine radish"))[-1][1]
+        assert (done["path"], done["answer"]) == ("new", "Rs 400.")
+        assert len(model.calls) == calls + 1
+
+        row = client.patch(f"/api/admin/answers/{written_by_admin}", json={"is_valid": True}).json()
+        assert (row["is_valid"], row["is_manual"]) == (True, True)
+        done = events(ask(client, "heron cymbal fennel"))[-1][1]
+        assert (done["path"], done["answer"]) == ("exact", "Window 8.")
+        assert len(model.calls) == calls + 1
 
 
 def test_an_admin_edit_is_kept_and_served(settings, pool):

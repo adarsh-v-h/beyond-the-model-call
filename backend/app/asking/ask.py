@@ -1,6 +1,6 @@
 import re
 from collections.abc import Iterable, Iterator
-from datetime import date
+from datetime import date, datetime
 
 from psycopg import Connection
 from psycopg_pool import ConnectionPool
@@ -12,7 +12,7 @@ from app.asking.closing import ClosingRule
 from app.asking.events import Event, Outcome, Path, answered, fallback
 from app.asking.flight import SingleFlight
 from app.asking.prompt import build_prompt, parse_reply, reply_schema
-from app.asking.retrieve import search
+from app.asking.retrieve import live, search
 from app.asking.screen import screen
 from app.asking.store import Asked, Store, Trace
 from app.audience import Audience, audience_params, fits, within
@@ -120,16 +120,17 @@ class Asker:
             if self._reported(conn, cleaned, student):
                 return NOT_IN_DOCUMENTS
             vector = embedder.embed_query(question)
-            hits = search(conn, vector, student, embedder.model_name, self._config.top_k)
+            hits = search(conn, vector, student, embedder.model_name, self._config.top_k, now)
             trace.best_score = hits[0].score if hits else None
             sent = [hit for hit in hits if hit.score >= self._config.retrieve_min]
-            has_documents = bool(sent) or self._has_documents(conn, student)
+            has_documents = bool(sent) or self._has_documents(conn, student, now)
         asked = Asked(question, cleaned, vector, student, sent, blockers)
         if sent:
             return asked
         if has_documents:
             return self._without_answer(asked, self._names_exams(cleaned))
-        self._store.unanswered(asked)
+        if self._names_exams(cleaned):
+            self._store.unanswered(asked)
         return NO_DOCUMENTS
 
     def _names_exams(self, cleaned: str) -> bool:
@@ -144,10 +145,11 @@ class Asker:
     def _answers(self, cleaned: str) -> list[CachedAnswer]:
         answers = self._cache.get(cleaned)
         if answers is None:
+            seen = self._cache.generation()
             with self._pool.connection() as conn:
                 answers = load(conn, cleaned)
             if answers:
-                self._cache.put(cleaned, answers)
+                self._cache.put_if_current(cleaned, answers, seen)
         return answers
 
     def _reported(self, conn: Connection, cleaned: str, student: Audience) -> bool:
@@ -163,10 +165,11 @@ class Asker:
         ).fetchone()
         return row is not None
 
-    def _has_documents(self, conn: Connection, student: Audience) -> bool:
+    def _has_documents(self, conn: Connection, student: Audience, now: datetime) -> bool:
         row = conn.execute(
-            f"select 1 from chunks c where c.status = 'approved' and {fits('c')} limit 1",
-            audience_params(student),
+            f"select 1 from chunks c where c.status = 'approved' and {fits('c')} "
+            f"and {live('c')} limit 1",
+            {**audience_params(student), "now": now},
         ).fetchone()
         return row is not None
 

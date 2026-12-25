@@ -1,4 +1,5 @@
 import io
+from collections import defaultdict
 from dataclasses import replace
 from datetime import date
 
@@ -313,7 +314,9 @@ def test_real_timetable_page_3_keeps_each_code_under_its_semester(conn, settings
         "all",
         "all",
     )
-    texts = {(r[2], r[3], r[4]): r[0] for r in chunks_of(conn, doc_id)}
+    texts = defaultdict(str)
+    for row in chunks_of(conn, doc_id):
+        texts[row[2:5]] += row[0] + "\n"
     cs5 = texts[("2022", "5", "CS")]
     assert "12-01-2027, Tuesday: BCS501 Software Engineering and Project Management" in cs5
     assert "19-01-2027, Tuesday: BCS502 Computer Networks" in cs5

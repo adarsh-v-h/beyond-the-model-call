@@ -101,6 +101,10 @@ def _invalidate_sourced(conn: Connection, chunk_ids: list[int]) -> set[int]:
     )
 
 
+def _delete_reports(conn: Connection, answer_ids: set[int]) -> None:
+    conn.execute("delete from answer_reports where answer_id = any(%s)", (sorted(answer_ids),))
+
+
 def _block(conn: Connection, answer_ids: list[int], chunk_id: int) -> set[int]:
     return _ids(
         conn,
@@ -149,16 +153,17 @@ def _check_saved_questions(
     rows = conn.execute(
         "select distinct a.id, a.scheme, a.semester, a.branch from question_variants q "
         "join answers a on a.id = q.answer_id join chunks c on c.id = %s "
-        "where a.is_valid and q.embedding_model = c.embedding_model "
+        "where q.embedding_model = c.embedding_model "
         "and 1 - (q.embedding <=> c.embedding) >= %s",
         (piece.id, config.similar_question_min),
     ).fetchall()
     to_block = [row[0] for row in rows if narrower(piece.audience, Audience(*row[1:]))]
     to_invalidate = [row[0] for row in rows if piece.audience == Audience(*row[1:])]
     blocked |= _block(conn, to_block, piece.id)
+    _delete_reports(conn, set(to_invalidate))
     invalidated |= _ids(
         conn,
-        "update answers set is_valid = false where id = any(%s) returning id",
+        "update answers set is_valid = false where id = any(%s) and is_valid returning id",
         (to_invalidate,),
     )
 
@@ -231,6 +236,7 @@ def approve(
             approved.append(piece)
         for piece in approved:
             _check_saved_questions(conn, config, piece, invalidated, blocked)
+        _delete_reports(conn, invalidated)
         answered = _delete_answered(conn, embedder, config, [piece.id for piece in approved])
         conn.execute("update documents set status = 'approved' where id = %s", (document_id,))
     return ApproveResult(frozenset(invalidated), frozenset(blocked), answered)
@@ -252,6 +258,7 @@ def withdraw(conn: Connection, document_id: int) -> ApproveResult:
     with conn.transaction():
         pieces = _move_document(conn, document_id, "approved", "withdrawn")
         invalidated = _invalidate_sourced(conn, pieces)
+        _delete_reports(conn, invalidated)
         blocked = _ids(
             conn, "select answer_id from answer_blocks where chunk_id = any(%s)", (pieces,)
         )

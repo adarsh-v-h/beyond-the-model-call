@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from app.adapters.ports import Block
 from app.documents.pieces import (
     PieceDraft,
@@ -29,6 +31,7 @@ def scan_pieces(
     spellings: dict[str, list[str]],
     subjects: dict[tuple[str, str], str],
     schemes: list[str],
+    count: Callable[[str], int],
 ) -> list[PieceDraft]:
     sections: list[Section] = [(None, [])]
     timetables: list[PieceDraft] = []
@@ -41,7 +44,9 @@ def scan_pieces(
             if paragraph := _one_line(block.text):
                 paragraphs.append(paragraph)
         elif block.kind == "table":
-            dated = table_pieces(title, block.rows, page_no, sorted(spellings), subjects, schemes)
+            dated = table_pieces(
+                title, block.rows, page_no, sorted(spellings), subjects, schemes, count
+            )
             timetables += dated
             if not dated:
                 paragraphs += row_sentences(block.rows, block.header_rows)
@@ -50,9 +55,9 @@ def scan_pieces(
                 _chart_top(blocks, position, heading),
                 row_sentences(block.rows, block.header_rows),
             )
-            charts += split_sections(title, [section])
+            charts += split_sections(title, [section], count)
     return [
-        *label_pieces(split_sections(title, sections), page_no, scheme, semester, spellings),
+        *label_pieces(split_sections(title, sections, count), page_no, scheme, semester, spellings),
         *timetables,
         *label_pieces(charts, page_no, scheme, semester, spellings),
     ]

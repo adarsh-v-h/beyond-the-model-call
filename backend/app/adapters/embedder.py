@@ -16,11 +16,14 @@ class FastEmbedEmbedder:
         self._cache_dir = cache_dir
         self._model: TextEmbedding | None = None
 
-    def _embed(self, texts: list[str]) -> list[np.ndarray]:
+    def _loaded(self) -> TextEmbedding:
         if self._model is None:
             self._model = TextEmbedding(self.model_name, cache_dir=str(self._cache_dir))
+        return self._model
+
+    def _embed(self, texts: list[str]) -> list[np.ndarray]:
         vectors = []
-        for vector in self._model.embed(texts):
+        for vector in self._loaded().embed(texts):
             vector = np.asarray(vector, dtype=np.float32)
             norm = np.linalg.norm(vector)
             vectors.append(vector / norm if norm else vector)
@@ -31,3 +34,6 @@ class FastEmbedEmbedder:
 
     def embed_passages(self, texts: list[str]) -> list[np.ndarray]:
         return self._embed(texts)
+
+    def count_tokens(self, text: str) -> int:
+        return self._loaded().token_count(text)

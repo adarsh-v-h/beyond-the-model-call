@@ -1,7 +1,7 @@
 import re
 import time
 from collections import Counter
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, astuple, dataclass, field, fields
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -120,7 +120,9 @@ class Store:
             with conn.transaction():
                 answer_id = self._write(conn, asked, cited, text)
             if answer_id is not None:
-                self._cache.put(asked.cleaned, load(conn, asked.cleaned))
+                seen = self._cache.generation()
+                answers = load(conn, asked.cleaned)
+                self._cache.put_if_current(asked.cleaned, answers, seen)
                 conn.commit()
         return answer_id
 
@@ -136,6 +138,10 @@ class Store:
         audience = _answer_audience(asked)
         category = Counter(row[1] for row in rows).most_common(1)[0][0]
         expires_at = self._expires_at(asked.cleaned, [row[2] for row in rows if row[2]])
+        conn.execute(
+            "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            ("|".join((*astuple(audience), asked.cleaned)),),
+        )
         existing = conn.execute(
             "select a.id, a.is_manual from question_variants q "
             "join answers a on a.id = q.answer_id where q.scheme = %s and q.semester = %s "
@@ -166,6 +172,7 @@ class Store:
                 (text, category, expires_at, answer_id),
             )
             conn.execute("delete from answer_sources where answer_id = %s", (answer_id,))
+            conn.execute("delete from answer_reports where answer_id = %s", (answer_id,))
         conn.execute(
             "insert into answer_sources (answer_id, chunk_id) select %s, unnest(%s::bigint[])",
             (answer_id, cited_ids),
