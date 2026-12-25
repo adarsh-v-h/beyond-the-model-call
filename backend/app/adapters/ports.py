@@ -84,7 +84,11 @@ class ScanReader(Protocol):
 
 
 class ClosingJudge(Protocol):
+    version: str
+
     def score(self, text: str) -> float: ...
+
+    def member_scores(self, text: str) -> tuple[float, ...]: ...
 
 
 class FileStore(Protocol):

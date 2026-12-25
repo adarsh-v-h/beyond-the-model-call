@@ -78,8 +78,14 @@ class InMemoryFileStore:
 
 
 class FakeClosingJudge:
-    def __init__(self, scores: dict[str, float]) -> None:
+    version = "fake"
+
+    def __init__(self, scores: dict[str, float | tuple[float, ...]]) -> None:
         self._scores = scores
 
     def score(self, text: str) -> float:
-        return self._scores.get(text, 0.0)
+        return min(self.member_scores(text))
+
+    def member_scores(self, text: str) -> tuple[float, ...]:
+        scores = self._scores.get(text, 0.0)
+        return scores if isinstance(scores, tuple) else (scores,) * 5

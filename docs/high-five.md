@@ -16,7 +16,7 @@ No word list and no string matching decide whether a message is a closing. The d
 
 ## 2. Where it sits
 
-`ClosingRule.closes` in `backend/app/asking/closing.py` runs before the screen and before search. It checks, in this order:
+`ClosingRule.decide` in `backend/app/asking/closing.py` runs before the screen and before search. It checks, in this order:
 
 | Step | Check | Result |
 |---|---|---|
@@ -39,6 +39,7 @@ Steps 1, 3 and 4 can only stop a thumbs-up. So High Five decides every thumbs-up
 | `eval/closing-complaints.json` | 60 test complaints, such as "that didn't help", never used for training. All need a reply. |
 | `backend/scripts/train/closing.py` | The training script: it makes the training rows, fits the five networks and writes `weights.npz` |
 | `backend/scripts/eval/closing.py` | The evaluation script: it runs the full closing rule on the test set, on the test complaints and on the examples |
+| `backend/scripts/eval/closing_log.py` | The review script: it lists the logged thumbs-ups and the messages where the five networks disagreed (section 14) |
 | `backend/app/adapters/closing_judge.py` | `ClosingModel` (the weights, scoring, save and load) and `StoredClosingJudge`, the adapter the app uses |
 | `backend/app/parts.py` | `build_parts` loads `weights.npz` and builds `StoredClosingJudge` for the real parts. The fake parts use `FakeClosingJudge` instead. |
 
@@ -51,7 +52,7 @@ In code the part is called the closing judge. High Five is the name of the model
 3. Each of the five networks reads those 384 numbers. A network has one hidden layer of 64 units with ReLU, and one output unit with a sigmoid, which gives a score from 0 to 1.
 4. The score of High Five is the lowest of the five scores. So one unsure network is enough for a text reply.
 
-`ClosingModel.scores` runs the five networks as one stacked array operation, not one after another. The weights of the five are stacked into arrays of shape (5, 384, 64), (5, 64), (5, 64) and (5,).
+`ClosingModel.member_scores` runs the five networks as one stacked array operation, not one after another, and `ClosingModel.scores` gives the lowest of the five. The weights of the five are stacked into arrays of shape (5, 384, 64), (5, 64), (5, 64) and (5,).
 
 When the server starts, `StoredClosingJudge` checks that the weights were trained for the embedding model in use. If not, the start stops with `ValueError`. A missing weights file stops it with `FileNotFoundError`. The server never trains.
 
@@ -360,3 +361,55 @@ The first trained head was one layer on the embedding. It gave a thumbs-up to "t
 ## 13. Where the weights live
 
 The weights live in this repository only.
+
+## 14. The log of the five networks
+
+Every message a student sends writes one row in the `events` table, so a wrong thumbs-up can be traced to the networks that said yes. The log changes no decision.
+
+The row has the event name `closing.decision`, and its target is the id of the message's row in `query_log`. The column `occurred_at` holds the time. The column `data` looks like this, with a made-up message:
+
+```json
+{
+  "original": "Okay thanks, results!",
+  "cleaned": "okay thanks, results",
+  "rule": "model",
+  "scores": {"A": 0.71, "B": 0.12, "C": 0.08, "D": 0.64, "E": 0.22},
+  "votes": {"A": true, "B": false, "C": false, "D": true, "E": false},
+  "cut_off": 0.6,
+  "decision": "reply",
+  "model_version": "3f9a1c0b72de"
+}
+```
+
+- `scores` holds the score of each network, and `votes` is true for each score at or above `cut_off`. The letters are the networks of section 5.
+- `decision` is `thumbs_up` or `reply`.
+- `model_version` is the first 12 characters of the SHA-256 digest of `weights.npz`, so it changes when the weights change.
+- `rule` names the check that decided. The checks run in the order of this table, and the first that applies decides:
+
+| `rule` | When | Decision |
+|---|---|---|
+| `previous_reply_asks` | The previous app reply ends with a question mark | `reply` |
+| `emoji_only` | The message is made only of closing emoji | `thumbs_up` |
+| `no_letters` | The message has no letter or digit | `reply` |
+| `too_long` | The message is longer than 500 characters | `reply` |
+| `question_mark` | The message holds a question mark | `reply` |
+| `model` | None of the above, so the five networks were asked | `thumbs_up` when all five vote yes, else `reply` |
+
+For every rule except `model` the networks are not asked, so `cleaned`, `scores` and `votes` are null.
+
+### When the log fails
+
+The row is written in the same transaction as the `query_log` row, inside a savepoint. If the write fails, only this row is lost: the server log gets a warning, the other rows are kept, and the student gets the same reply.
+
+### How to review it
+
+`backend/scripts/eval/closing_log.py` lists every thumbs-up and every message where the networks disagreed. Save the list in `data/source/`, which is not in the repository:
+
+`cd backend && .venv/bin/python -m scripts.eval.closing_log > ../data/source/closing-log.tsv`
+
+1. Open the file as tab-separated text, with every column set to text. A student can type a message that a spreadsheet would run as a formula.
+2. Read each row. The columns `A` to `E` hold the scores, and are empty when a rule decided. The column `disagree` is `yes` when some networks voted yes and some no.
+3. Type `yes` in the last column, `wrong`, for each wrong decision.
+4. Save under a new name, because the next run of the command overwrites the file.
+
+The file holds messages from students. Never commit it, and never copy it to a folder that is in the repository.

@@ -63,12 +63,22 @@ CLOSINGS = [text for text, closing in EXAMPLES if closing]
 
 
 class Always:
+    version = "always"
+
     def score(self, text: str) -> float:
         return 1.0
 
+    def member_scores(self, text: str) -> tuple[float, ...]:
+        return (1.0,) * 5
+
 
 class NeverAsked:
+    version = "never"
+
     def score(self, text: str) -> float:
+        raise AssertionError("the judge must not be asked")
+
+    def member_scores(self, text: str) -> tuple[float, ...]:
         raise AssertionError("the judge must not be asked")
 
 

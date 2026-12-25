@@ -194,12 +194,12 @@ The code is in `backend/app/asking/` and the routes in `backend/app/api/ask.py` 
 - `events.py`: `Event`, `Outcome`, the event kinds (`Kind`) and the paths (`Path`), which are the values `query_log` allows.
 - `screen.py`: the questions that get a short message and go no further.
 - `clean.py`: the cleaned wording, used as the key everywhere.
-- `closing.py`: `QUESTION_MARKS`, `ends_asking`, and `ClosingRule`, the closing rule of step 1, shared by the asker and `scripts/eval/closing.py`.
+- `closing.py`: `QUESTION_MARKS`, `ends_asking`, `ClosingRule`, the closing rule of step 1, shared by the asker and `scripts/eval/closing.py`, and `closing_log_data`, the data of its `closing.decision` event.
 - `cache.py`: `AnswerCache`, loading saved answers and picking one for a student.
 - `retrieve.py`: the search.
 - `prompt.py`: the prompt, `reply_schema` (the JSON format the model must use) and `parse_reply`.
 - `flight.py`: `SingleFlight`, one model call for many students.
-- `store.py`: `Store`, every row written by asking: answers with their sources and blocks, hits, `unanswered`, and `query_log` with its `model.call` events. `Asked` holds one question on its way to the model and to the store.
+- `store.py`: `Store`, every row written by asking: answers with their sources and blocks, hits, `unanswered`, and `query_log` with its `model.call` and `closing.decision` events. `Asked` holds one question on its way to the model and to the store.
 
 The category router, `dedupe_max` and the token budget of the design are not built, because the test questions did not need them.
 
@@ -207,12 +207,14 @@ The category router, `dedupe_max` and the token budget of the design are not bui
 
 1. **Screen** (`screen.py`). Empty text, text over `MAX_LENGTH` (500) characters, a greeting, two questions (two groups of question marks with a letter or digit between them, so `exam??` is one question), a semester other than the profile's (`3rd sem`, `sem 3`, `third semester`, `III sem`, `2nd year`) or fewer than 3 words gets a short message with path `clarify`. Replies to students are short and plain and leave out "Please". Nothing is embedded, searched or cached.
 
-   **Closing**. Before the screen, `Asker.ask(question, student, previous_reply=None)` runs `ClosingRule.closes(question, previous_reply)` in `closing.py`, in this order:
+   **Closing**. Before the screen, `Asker.ask(question, student, previous_reply=None)` runs `ClosingRule.decide(question, previous_reply)` in `closing.py`, in this order:
    1. Previous reply. When the previous reply, stripped of white space, ends with a question mark of `QUESTION_MARKS`, no message is a closing, not even an emoji one; the rest of the flow runs as usual, so a lone thumbs-up emoji then gets "Type a question.".
    2. Emoji closing. Drop white space, U+FE0F and the skin-tone modifiers U+1F3FB to U+1F3FF from the raw message. If at least one character is left, every character left is in `closing_emoji`, and the raw message has at most `MAX_LENGTH` characters, it is a closing, without the judge. Any other message without a letter or digit keeps the `empty` reply of the screen. The waving hand is left out of `closing_emoji`, because alone it is usually a greeting.
    3. Empty and too long. A message without a letter or digit, or over `MAX_LENGTH`, is never judged; the screen gives its reply.
    4. Question marks. A raw message holding any of `?`, U+00BF, U+061F, U+037E, U+2753, U+2754, U+2047, U+2048, U+2049, U+FF1F and U+FE56 is never a closing.
-   5. Score. Otherwise the message is a closing when `closing_judge.score(clean(question))` is `closing_min` (0.6) or above.
+   5. Score. Otherwise the message is a closing when every score of `closing_judge.member_scores(clean(question))` is `closing_min` (0.6) or above.
+
+   Whatever decides, `Store.log` writes one `closing.decision` event with the decision, the rule behind it and the five scores. If that write fails, the server log gets a warning and nothing else changes ([high-five.md](high-five.md), section 14).
 
    A closing gets one `fallback` event with kind `closing`, an empty message and path `clarify`, which the page shows as a thumbs-up. When the previous reply, stripped, is the not-found or the no-documents message, a closing instead gets `{"kind": "closing_unanswered", "message": "No problem. The exam section can help with that question.", "path": "clarify"}`. Either way there is no search, no model call and no `unanswered` row; the `query_log` row is written as for any question. Any other message goes on to the screen as before.
 2. **Clean** (`clean.py`). NFKC, lowercase, single spaces, no trailing `?`, `.` or `!`, and the short forms in `backend/glossary.json` expanded as whole words, longest first. Words such as "not" are never dropped.
@@ -292,11 +294,11 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 
 ### Closing messages
 
-The closing judge is the port `ClosingJudge` in `adapters/ports.py`, with one method, `score(text)`, that returns a share from 0 to 1. The real one is `StoredClosingJudge` in `adapters/closing_judge.py`, which runs the High Five model. It holds a `ClosingModel`, whose `scores` runs the five networks as one stacked array operation and returns the lowest of the five outputs. Each message costs one embedding.
+The closing judge is the port `ClosingJudge` in `adapters/ports.py`, with `member_scores(text)`, the score of each network from 0 to 1, `score(text)`, the lowest of them, and `version`, which names the weights in use. The real one is `StoredClosingJudge` in `adapters/closing_judge.py`, which runs the High Five model. It holds a `ClosingModel`, whose `member_scores` runs the five networks as one stacked array operation. Each message costs one embedding.
 
 `build_parts` in `parts.py` loads `backend/models/high-five/weights.npz` with `ClosingModel.load` when it builds the real parts. The file is a numpy file of float32 arrays, read without pickle, that also holds the embedding model the weights were made for and the SHA-256 digest of the examples file. A missing file stops the start with `FileNotFoundError`, and a file made for another embedding model stops it with `ValueError`. The server never trains.
 
-`scripts/train/closing.py` trains the model and writes that file. `scripts/eval/closing.py` scores every row of `eval/closing-test.json` with `ClosingRule`, the same rule as the asker without a previous reply, and prints the wrong thumbs-ups with their texts, the closings caught and the times; it then prints how many of the test complaints in `eval/closing-complaints.json` and how many examples that need a reply would get the thumbs-up. The model, its data, its training, how to retrain and its results are in [high-five.md](high-five.md).
+`scripts/train/closing.py` trains the model and writes that file. `scripts/eval/closing.py` scores every row of `eval/closing-test.json` with `ClosingRule`, the same rule as the asker without a previous reply, and prints the wrong thumbs-ups with their texts, the closings caught and the times; it then prints how many of the test complaints in `eval/closing-complaints.json` and how many examples that need a reply would get the thumbs-up. `scripts/eval/closing_log.py` lists the logged thumbs-ups and the messages where the five networks disagreed, so the wrong ones can be marked. The model, its data, its training, how to retrain and its results are in [high-five.md](high-five.md).
 
 ### Reports and the admin answer routes
 
@@ -308,7 +310,7 @@ The closing judge is the port `ClosingJudge` in `adapters/ports.py`, with one me
 
 ## Event log
 
-Every admin action, every report and every model call writes one row in `events` through `write` in `backend/app/event_log.py`. A new admin action does the same.
+Every admin action, every report, every model call and every closing decision writes one row in `events` through `write` in `backend/app/event_log.py`. A new admin action does the same.
 
 | `event_name` | Actor | Target | `data` on success |
 |---|---|---|---|
@@ -321,11 +323,12 @@ Every admin action, every report and every model call writes one row in `events`
 | `answer.report` | student | answer | `reports`, the count so far |
 | `unanswered.done` | admin | question, the id in `unanswered` | `asked_count` |
 | `model.call` | system | question, the id in `query_log` | the fields of `ModelCall`; outcome `failure` when `error` is set |
+| `closing.decision` | system | question, the id in `query_log` | `original`, `cleaned`, `rule`, `scores`, `votes`, `cut_off`, `decision`, `model_version` |
 
 - The event of an action that worked is written in the transaction of that action. If the event cannot be written, the action does not happen.
 - A refused action is rolled back, then its event is written on its own with outcome `failure` and `{"reason": <the detail of the reply>}`. This covers a refused file type and every `DocumentError` of approve, withdraw, restore and piece edit, with the id from the URL as target.
 - These write no event: a request refused by validation (pydantic or `check_audience`), a file that is too large, a 404 on an answer or an `unanswered` row, a second report from the same session, and a report on a hidden answer.
-- `data` never holds the text of a question, an answer or a piece.
+- `closing.decision` holds the student's message, as `query_log` does, so a wrong thumbs-up can be reviewed. `document.approve` holds the open questions it answered. No other event holds the text of a question, an answer or a piece.
 
 ## How to swap a part
 
@@ -335,4 +338,4 @@ Every admin action, every report and every model call writes one row in `events`
 
 No caller changes, because callers only use the interface.
 
-The closing judge (`ClosingJudge`, one method `score(text)` that returns a share from 0 to 1) is swapped the same way. The fake, `FakeClosingJudge(scores)`, returns the given score for a text and 0 for any other, so the fake parts never give a thumbs-up.
+The closing judge (`ClosingJudge`) is swapped the same way. The fake, `FakeClosingJudge(scores)`, takes one score for all five networks or a tuple of five for each text, and gives 0 for any other text, so the fake parts never give a thumbs-up.
