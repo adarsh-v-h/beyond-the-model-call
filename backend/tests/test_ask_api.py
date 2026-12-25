@@ -197,6 +197,19 @@ def test_adding_a_similar_piece_lets_a_reported_question_be_asked_again(settings
         assert len(model.calls) == calls + 1
 
 
+def test_an_approval_counts_only_the_answers_it_cleared(settings, pool):
+    question = "wombat sextant gazebo"
+    seed(pool, question, SEM5)
+    with make_client(settings, pool, [found("Hall 2.", 1)]) as client:
+        answer_id = events(ask(client, question))[-1][1]["answer_id"]
+        doc, piece = seed(pool, question, SEM5, "Newer notice", "pending")
+        first = approve_piece(client, doc, piece, "add")
+        assert first == {"invalidated": [answer_id], "blocked": []}
+        doc, piece = seed(pool, question, SEM5, "Newest notice", "pending")
+        second = approve_piece(client, doc, piece, "add")
+        assert second == {"invalidated": [], "blocked": []}
+
+
 def test_withdrawing_the_document_deletes_the_reports_of_its_answers(settings, pool):
     question = "zeppelin marzipan thimble"
     doc, _ = seed(pool, question, SEM5)

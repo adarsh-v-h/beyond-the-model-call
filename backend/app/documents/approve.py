@@ -160,9 +160,10 @@ def _check_saved_questions(
     to_block = [row[0] for row in rows if narrower(piece.audience, Audience(*row[1:]))]
     to_invalidate = [row[0] for row in rows if piece.audience == Audience(*row[1:])]
     blocked |= _block(conn, to_block, piece.id)
+    _delete_reports(conn, set(to_invalidate))
     invalidated |= _ids(
         conn,
-        "update answers set is_valid = false where id = any(%s) returning id",
+        "update answers set is_valid = false where id = any(%s) and is_valid returning id",
         (to_invalidate,),
     )
 
