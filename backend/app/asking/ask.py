@@ -95,7 +95,8 @@ class Asker:
     def _before_model(
         self, question: str, student: Audience, previous_reply: str | None, trace: Trace
     ) -> Outcome | Asked:
-        if self._closing.closes(question, previous_reply):
+        trace.closing = self._closing.decide(question, previous_reply)
+        if trace.closing.closes:
             unanswered = previous_reply is not None and previous_reply.strip() in NO_ANSWER_MESSAGES
             return CLOSING_UNANSWERED if unanswered else CLOSING
         screened = screen(question, int(student.semester))

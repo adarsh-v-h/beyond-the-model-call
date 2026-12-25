@@ -1,4 +1,6 @@
+import hashlib
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 from typing import Self
 
@@ -17,13 +19,17 @@ class ClosingModel:
     output_bias: np.ndarray
     embedding_model: str
     examples_digest: str
+    version: str = "unsaved"
 
-    def scores(self, vectors: np.ndarray) -> np.ndarray:
+    def member_scores(self, vectors: np.ndarray) -> np.ndarray:
         hidden = np.einsum("ri,mih->mrh", vectors, self.hidden_weights)
         hidden = np.maximum(hidden + self.hidden_bias[:, None, :], 0)
         logits = np.einsum("mrh,mh->mr", hidden, self.output_weights)
         logits = logits + self.output_bias[:, None]
-        return (1 / (1 + np.exp(-logits))).min(axis=0)
+        return 1 / (1 + np.exp(-logits))
+
+    def scores(self, vectors: np.ndarray) -> np.ndarray:
+        return self.member_scores(vectors).min(axis=0)
 
     def save(self, path: Path) -> None:
         with path.open("wb") as file:
@@ -36,11 +42,13 @@ class ClosingModel:
 
     @classmethod
     def load(cls, path: Path) -> Self:
-        with np.load(path, allow_pickle=False) as stored:
+        content = path.read_bytes()
+        with np.load(BytesIO(content), allow_pickle=False) as stored:
             return cls(
                 **{name: stored[name] for name in ARRAY_FIELDS},
                 embedding_model=str(stored["embedding_model"]),
                 examples_digest=str(stored["examples_digest"]),
+                version=hashlib.sha256(content).hexdigest()[:12],
             )
 
 
@@ -53,7 +61,11 @@ class StoredClosingJudge:
             )
         self._embedder = embedder
         self._model = model
+        self.version = model.version
 
     def score(self, text: str) -> float:
+        return min(self.member_scores(text))
+
+    def member_scores(self, text: str) -> tuple[float, ...]:
         vector = self._embedder.embed_query(text)
-        return float(self._model.scores(vector[None, :])[0])
+        return tuple(self._model.member_scores(vector[None, :])[:, 0].tolist())

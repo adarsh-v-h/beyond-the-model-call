@@ -1,3 +1,4 @@
+import logging
 import re
 import time
 from collections import Counter
@@ -11,11 +12,14 @@ from psycopg_pool import ConnectionPool
 from app import event_log
 from app.adapters.ports import ModelCall, Parts
 from app.asking.cache import AnswerCache, CachedAnswer, load
+from app.asking.closing import ClosingDecision, closing_log_data
 from app.asking.events import Outcome
 from app.asking.retrieve import Hit
 from app.audience import ALL, Audience, audience_params, narrower
 from app.config import INDIA, Config
 from app.documents.categories import suggest_category
+
+logger = logging.getLogger(__name__)
 
 SOON = re.compile(r"\b(today|tomorrow|tonight|next|upcoming|this week)\b")
 
@@ -35,6 +39,7 @@ class Trace:
     started: float = field(default_factory=time.monotonic)
     best_score: float | None = None
     calls: list[ModelCall] = field(default_factory=list)
+    closing: ClosingDecision | None = None
 
 
 def _answer_audience(asked: Asked) -> Audience:
@@ -87,7 +92,24 @@ class Store:
                     asdict(call),
                     "failure" if call.error else "success",
                 )
+            if trace.closing is not None:
+                self._log_closing(conn, log_id, question, trace.closing)
             conn.commit()
+
+    def _log_closing(
+        self, conn: Connection, log_id: int, question: str, decision: ClosingDecision
+    ) -> None:
+        try:
+            data = closing_log_data(
+                question,
+                decision,
+                self._config.closing_min,
+                self._parts.closing_judge.version,
+            )
+            with conn.transaction():
+                event_log.write(conn, "closing.decision", "system", "question", log_id, data)
+        except Exception:
+            logger.warning("closing decision of question %s not logged", log_id, exc_info=True)
 
     def hit(self, answer: CachedAnswer) -> None:
         answer.hit_count += 1
