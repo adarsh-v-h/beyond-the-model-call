@@ -212,7 +212,7 @@ The category router, `dedupe_max` and the token budget of the design are not bui
    2. Emoji closing. Drop white space, U+FE0F and the skin-tone modifiers U+1F3FB to U+1F3FF from the raw message. If at least one character is left, every character left is in `closing_emoji`, and the raw message has at most `MAX_LENGTH` characters, it is a closing, without the judge. Any other message without a letter or digit keeps the `empty` reply of the screen. The waving hand is left out of `closing_emoji`, because alone it is usually a greeting.
    3. Empty and too long. A message without a letter or digit, or over `MAX_LENGTH`, is never judged; the screen gives its reply.
    4. Question marks. A raw message holding any of `?`, U+00BF, U+061F, U+037E, U+2753, U+2754, U+2047, U+2048, U+2049, U+FF1F and U+FE56 is never a closing.
-   5. Score. Otherwise the message is a closing when `closing_judge.score(clean(question))` is `closing_min` (0.8) or above.
+   5. Score. Otherwise the message is a closing when `closing_judge.score(clean(question))` is `closing_min` (0.6) or above.
 
    A closing gets one `fallback` event with kind `closing`, an empty message and path `clarify`, which the page shows as a thumbs-up. When the previous reply, stripped, is the not-found or the no-documents message, a closing instead gets `{"kind": "closing_unanswered", "message": "No problem. The exam section can help with that question.", "path": "clarify"}`. Either way there is no search, no model call and no `unanswered` row; the `query_log` row is written as for any question. Any other message goes on to the screen as before.
 2. **Clean** (`clean.py`). NFKC, lowercase, single spaces, no trailing `?`, `.` or `!`, and the short forms in `backend/glossary.json` expanded as whole words, longest first. Words such as "not" are never dropped.
@@ -296,7 +296,7 @@ The closing judge is the port `ClosingJudge` in `adapters/ports.py`, with one me
 
 `build_parts` in `parts.py` loads `backend/models/high-five/weights.npz` with `ClosingModel.load` when it builds the real parts. The file is a numpy file of float32 arrays, read without pickle, that also holds the embedding model the weights were made for and the SHA-256 digest of the examples file. A missing file stops the start with `FileNotFoundError`, and a file made for another embedding model stops it with `ValueError`. The server never trains.
 
-`scripts/train/closing.py` trains the model and writes that file. `scripts/eval/closing.py` scores every row of `eval/closing-test.json` with `ClosingRule`, the same rule as the asker without a previous reply, and prints the wrong thumbs-ups with their texts, the closings caught and the times; it then prints how many examples that need a reply would get the thumbs-up. The model, its data, its training, how to retrain and its results are in [high-five.md](high-five.md).
+`scripts/train/closing.py` trains the model and writes that file. `scripts/eval/closing.py` scores every row of `eval/closing-test.json` with `ClosingRule`, the same rule as the asker without a previous reply, and prints the wrong thumbs-ups with their texts, the closings caught and the times; it then prints how many of the test complaints in `eval/closing-complaints.json` and how many examples that need a reply would get the thumbs-up. The model, its data, its training, how to retrain and its results are in [high-five.md](high-five.md).
 
 ### Reports and the admin answer routes
 

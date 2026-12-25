@@ -55,7 +55,7 @@ First, a message that only closes the chat ("thanks", "ok bye", "got it") gets a
 2. A message of closing emoji only (thumbs up, folded hands, OK hand, smiling faces, handshake, victory hand and red heart: the list `closing_emoji`, with any skin tone, U+FE0F and spaces) gets the thumbs-up without the judge. Any other message without a letter or digit gets "Type a question." as before. A waving hand is not in the list, because alone it is usually a greeting.
 3. Empty and too-long messages get their usual reply.
 4. A message with any question mark (`?` and the Spanish, Arabic, Greek, full-width, small and emoji forms) is never a closing.
-5. Otherwise the closing judge (section 12) gives the share from 0 to 1 that it only closes the chat; at `closing_min` (0.8) or above, the student gets the thumbs-up.
+5. Otherwise the closing judge (section 12) gives the share from 0 to 1 that it only closes the chat; at `closing_min` (0.6) or above, the student gets the thumbs-up.
 
 When the previous reply was "Sorry, I am not sure..." or "There are no documents...", a closing gets the short text "No problem. The exam section can help with that question." instead of the thumbs-up. **No search and no Nemotron call**, and nothing goes into `unanswered`.
 
@@ -291,7 +291,7 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 | `eval/answers.csv` | 40 questions with the fact the answer must hold, or `NOT_FOUND`; run against the real model | Whether the answers are right |
 | `eval/topics.csv` | 38 questions with no answer in the documents: 20 about exams (`NOT_FOUND`), 18 about something else (`OFF_TOPIC`); run against the real model | Whether the two kinds of no answer are told apart |
 
-`closing_min` (0.8) follows a rule fixed before the final test: the lowest cut-off on a 0.05 grid that gives no wrong thumbs-up when each training message in `backend/models/high-five/examples.json` is left out in turn, plus 0.05. That rule was run on the earlier one-layer model; High Five keeps the same 0.8. The final test is `eval/closing-test.json`, never used for training, except that "thnks" and "tq" were moved from it to the training examples on 21 Dec at the owner's wish; the results are in [high-five.md](high-five.md).
+`closing_min` was 0.8 until High Five was trained with Google's SGD chat messages. It is now 0.6, chosen from 0.8, 0.7, 0.6 and 0.5: it gives no wrong thumbs-up on the SGD check set and on `eval/closing-test.json`, and 0.5 caught no more of the test closings. So that test set is no longer unseen for the cut-off; the SGD final test is. `eval/closing-test.json` was never used for training, except that "thnks" and "tq" were moved from it to the training examples on 21 Dec at the owner's wish; the results are in [high-five.md](high-five.md).
 
 `eval/router.csv` and `eval/branch_labels.csv` do not exist, because the router and branch-label tests are not built. `scripts.eval.retrieval` prints the results at each threshold. Run it again after any model change.
 
@@ -384,7 +384,7 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 
 | Edge case | Fix |
 |---|---|
-| A real question looks like a closing ("thx bro and the hall ticket?") | A question mark always means a reply. Otherwise only a score of `closing_min` (0.8) or above gets the thumbs-up, a cut-off set above the lowest safe one. A closing that is missed gets the usual text reply, which is fine. |
+| A real question looks like a closing ("thx bro and the hall ticket?") | A question mark always means a reply. Otherwise only a score of `closing_min` (0.6) or above from all five networks gets the thumbs-up. A closing that is missed gets the usual text reply, which is fine. |
 | A short request scores high ("thanks why", "thanks tell me more", found 20 Dec) | Fixed in the model on 21 Dec, see the next row. |
 | A closing plus a topic ("thanks bro, results" got only a thumbs-up, found 21 Dec) | High Five is trained on made-up "closing plus an extra word" rows, many misspelled. No word list. |
 | A question mark of another script ("thanks？", full-width, found 20 Dec) | All eleven question-mark characters stop the thumbs-up, not only `?`. |
