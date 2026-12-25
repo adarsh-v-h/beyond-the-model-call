@@ -1174,5 +1174,1301 @@
   {
     "text": "details please",
     "closing": false
+  },
+  {
+    "text": "this is not helping",
+    "closing": false
+  },
+  {
+    "text": "not helping at all",
+    "closing": false
+  },
+  {
+    "text": "no help at all",
+    "closing": false
+  },
+  {
+    "text": "this was not useful to me",
+    "closing": false
+  },
+  {
+    "text": "wasnt useful",
+    "closing": false
+  },
+  {
+    "text": "this isnt useful",
+    "closing": false
+  },
+  {
+    "text": "it is of no help",
+    "closing": false
+  },
+  {
+    "text": "of no use to me",
+    "closing": false
+  },
+  {
+    "text": "this answer is wrong",
+    "closing": false
+  },
+  {
+    "text": "your answer is wrong",
+    "closing": false
+  },
+  {
+    "text": "answer is not right",
+    "closing": false
+  },
+  {
+    "text": "that answer is not correct",
+    "closing": false
+  },
+  {
+    "text": "this is not correct",
+    "closing": false
+  },
+  {
+    "text": "this is incorrect",
+    "closing": false
+  },
+  {
+    "text": "incorrect answer",
+    "closing": false
+  },
+  {
+    "text": "wrong answer",
+    "closing": false
+  },
+  {
+    "text": "wrong date",
+    "closing": false
+  },
+  {
+    "text": "wrong fee",
+    "closing": false
+  },
+  {
+    "text": "wrong subject",
+    "closing": false
+  },
+  {
+    "text": "wrong branch",
+    "closing": false
+  },
+  {
+    "text": "wrong sem",
+    "closing": false
+  },
+  {
+    "text": "wrong timetable",
+    "closing": false
+  },
+  {
+    "text": "this is the wrong circular",
+    "closing": false
+  },
+  {
+    "text": "you gave the wrong one",
+    "closing": false
+  },
+  {
+    "text": "you are wrong",
+    "closing": false
+  },
+  {
+    "text": "you got it wrong",
+    "closing": false
+  },
+  {
+    "text": "u r wrong",
+    "closing": false
+  },
+  {
+    "text": "this is rong",
+    "closing": false
+  },
+  {
+    "text": "thats rong",
+    "closing": false
+  },
+  {
+    "text": "not correct",
+    "closing": false
+  },
+  {
+    "text": "nt correct",
+    "closing": false
+  },
+  {
+    "text": "not right",
+    "closing": false
+  },
+  {
+    "text": "this is not right",
+    "closing": false
+  },
+  {
+    "text": "it's not right",
+    "closing": false
+  },
+  {
+    "text": "that cant be right",
+    "closing": false
+  },
+  {
+    "text": "that can't be correct",
+    "closing": false
+  },
+  {
+    "text": "this cant be true",
+    "closing": false
+  },
+  {
+    "text": "i don't think that is right",
+    "closing": false
+  },
+  {
+    "text": "i dont think so",
+    "closing": false
+  },
+  {
+    "text": "i doubt that",
+    "closing": false
+  },
+  {
+    "text": "i think you are mistaken",
+    "closing": false
+  },
+  {
+    "text": "you are mistaken",
+    "closing": false
+  },
+  {
+    "text": "you made a mistake",
+    "closing": false
+  },
+  {
+    "text": "there is a mistake",
+    "closing": false
+  },
+  {
+    "text": "mistake in the answer",
+    "closing": false
+  },
+  {
+    "text": "the answer has an error",
+    "closing": false
+  },
+  {
+    "text": "that's a mistake",
+    "closing": false
+  },
+  {
+    "text": "it is not what i asked",
+    "closing": false
+  },
+  {
+    "text": "this is not what i asked for",
+    "closing": false
+  },
+  {
+    "text": "not what i wanted",
+    "closing": false
+  },
+  {
+    "text": "not what i meant",
+    "closing": false
+  },
+  {
+    "text": "i meant something else",
+    "closing": false
+  },
+  {
+    "text": "i meant the other exam",
+    "closing": false
+  },
+  {
+    "text": "i was asking about something else",
+    "closing": false
+  },
+  {
+    "text": "you answered a different question",
+    "closing": false
+  },
+  {
+    "text": "different question",
+    "closing": false
+  },
+  {
+    "text": "you misunderstood me",
+    "closing": false
+  },
+  {
+    "text": "you misunderstood",
+    "closing": false
+  },
+  {
+    "text": "u dint understand my question",
+    "closing": false
+  },
+  {
+    "text": "you did not understand",
+    "closing": false
+  },
+  {
+    "text": "you are not getting my point",
+    "closing": false
+  },
+  {
+    "text": "that's not the point",
+    "closing": false
+  },
+  {
+    "text": "not my question",
+    "closing": false
+  },
+  {
+    "text": "that was not my doubt",
+    "closing": false
+  },
+  {
+    "text": "my doubt is different",
+    "closing": false
+  },
+  {
+    "text": "my doubt is not cleared",
+    "closing": false
+  },
+  {
+    "text": "doubt not cleared",
+    "closing": false
+  },
+  {
+    "text": "doubt still there",
+    "closing": false
+  },
+  {
+    "text": "still have a doubt",
+    "closing": false
+  },
+  {
+    "text": "still not clear",
+    "closing": false
+  },
+  {
+    "text": "still unclear",
+    "closing": false
+  },
+  {
+    "text": "not clear",
+    "closing": false
+  },
+  {
+    "text": "not clear yet",
+    "closing": false
+  },
+  {
+    "text": "its not clear",
+    "closing": false
+  },
+  {
+    "text": "it is unclear",
+    "closing": false
+  },
+  {
+    "text": "unclear",
+    "closing": false
+  },
+  {
+    "text": "confusing",
+    "closing": false
+  },
+  {
+    "text": "this is confusing",
+    "closing": false
+  },
+  {
+    "text": "very confusing",
+    "closing": false
+  },
+  {
+    "text": "you are confusing me",
+    "closing": false
+  },
+  {
+    "text": "i am confused",
+    "closing": false
+  },
+  {
+    "text": "i'm confused",
+    "closing": false
+  },
+  {
+    "text": "totally confused",
+    "closing": false
+  },
+  {
+    "text": "still dont get it",
+    "closing": false
+  },
+  {
+    "text": "i didnt get it",
+    "closing": false
+  },
+  {
+    "text": "i didnt get you",
+    "closing": false
+  },
+  {
+    "text": "didnt understand",
+    "closing": false
+  },
+  {
+    "text": "i did not understand",
+    "closing": false
+  },
+  {
+    "text": "could not understand",
+    "closing": false
+  },
+  {
+    "text": "cant understand this",
+    "closing": false
+  },
+  {
+    "text": "not understood",
+    "closing": false
+  },
+  {
+    "text": "not able to understand",
+    "closing": false
+  },
+  {
+    "text": "hard to understand",
+    "closing": false
+  },
+  {
+    "text": "too hard to follow",
+    "closing": false
+  },
+  {
+    "text": "this is too long to follow",
+    "closing": false
+  },
+  {
+    "text": "too short, explain properly",
+    "closing": false
+  },
+  {
+    "text": "explain properly",
+    "closing": false
+  },
+  {
+    "text": "explain it clearly",
+    "closing": false
+  },
+  {
+    "text": "not properly explained",
+    "closing": false
+  },
+  {
+    "text": "you did not explain",
+    "closing": false
+  },
+  {
+    "text": "this explains nothing",
+    "closing": false
+  },
+  {
+    "text": "this says nothing",
+    "closing": false
+  },
+  {
+    "text": "it tells me nothing",
+    "closing": false
+  },
+  {
+    "text": "this doesnt tell me the date",
+    "closing": false
+  },
+  {
+    "text": "it does not say the fee",
+    "closing": false
+  },
+  {
+    "text": "you did not give the date",
+    "closing": false
+  },
+  {
+    "text": "you didnt tell the time",
+    "closing": false
+  },
+  {
+    "text": "you skipped the main part",
+    "closing": false
+  },
+  {
+    "text": "half answer",
+    "closing": false
+  },
+  {
+    "text": "incomplete answer",
+    "closing": false
+  },
+  {
+    "text": "this is incomplete",
+    "closing": false
+  },
+  {
+    "text": "answer is incomplete",
+    "closing": false
+  },
+  {
+    "text": "you left out the important part",
+    "closing": false
+  },
+  {
+    "text": "missing details",
+    "closing": false
+  },
+  {
+    "text": "details are missing",
+    "closing": false
+  },
+  {
+    "text": "that is old information",
+    "closing": false
+  },
+  {
+    "text": "this is old info",
+    "closing": false
+  },
+  {
+    "text": "old notice",
+    "closing": false
+  },
+  {
+    "text": "this notice is old",
+    "closing": false
+  },
+  {
+    "text": "that circular was replaced",
+    "closing": false
+  },
+  {
+    "text": "that is not the latest",
+    "closing": false
+  },
+  {
+    "text": "not the latest one",
+    "closing": false
+  },
+  {
+    "text": "i need the latest one",
+    "closing": false
+  },
+  {
+    "text": "that is for another branch",
+    "closing": false
+  },
+  {
+    "text": "that is for another scheme",
+    "closing": false
+  },
+  {
+    "text": "this is for the 2021 scheme",
+    "closing": false
+  },
+  {
+    "text": "that is not for my sem",
+    "closing": false
+  },
+  {
+    "text": "this is not for my branch",
+    "closing": false
+  },
+  {
+    "text": "i am not in that branch",
+    "closing": false
+  },
+  {
+    "text": "not my branch",
+    "closing": false
+  },
+  {
+    "text": "not my semester",
+    "closing": false
+  },
+  {
+    "text": "that's the regular fee, i asked the backlog one",
+    "closing": false
+  },
+  {
+    "text": "i asked about revaluation not retotalling",
+    "closing": false
+  },
+  {
+    "text": "i asked for the date not the fee",
+    "closing": false
+  },
+  {
+    "text": "i wanted the timetable",
+    "closing": false
+  },
+  {
+    "text": "i wanted the hall ticket date",
+    "closing": false
+  },
+  {
+    "text": "the notice says a different date",
+    "closing": false
+  },
+  {
+    "text": "the circular says otherwise",
+    "closing": false
+  },
+  {
+    "text": "that is not in the notice",
+    "closing": false
+  },
+  {
+    "text": "i cant find that in the circular",
+    "closing": false
+  },
+  {
+    "text": "our hod said otherwise",
+    "closing": false
+  },
+  {
+    "text": "my teacher told a different date",
+    "closing": false
+  },
+  {
+    "text": "the office told me something else",
+    "closing": false
+  },
+  {
+    "text": "my friend was told otherwise",
+    "closing": false
+  },
+  {
+    "text": "seniors said otherwise",
+    "closing": false
+  },
+  {
+    "text": "it does not match the notice board",
+    "closing": false
+  },
+  {
+    "text": "this does not match",
+    "closing": false
+  },
+  {
+    "text": "it doesnt add up",
+    "closing": false
+  },
+  {
+    "text": "that sounds wrong",
+    "closing": false
+  },
+  {
+    "text": "that looks wrong",
+    "closing": false
+  },
+  {
+    "text": "looks incorrect",
+    "closing": false
+  },
+  {
+    "text": "seems wrong",
+    "closing": false
+  },
+  {
+    "text": "seems off",
+    "closing": false
+  },
+  {
+    "text": "something is off",
+    "closing": false
+  },
+  {
+    "text": "something is wrong here",
+    "closing": false
+  },
+  {
+    "text": "this is not making sense",
+    "closing": false
+  },
+  {
+    "text": "it doesnt make sense",
+    "closing": false
+  },
+  {
+    "text": "doesnt make any sense",
+    "closing": false
+  },
+  {
+    "text": "no sense",
+    "closing": false
+  },
+  {
+    "text": "nonsense",
+    "closing": false
+  },
+  {
+    "text": "rubbish",
+    "closing": false
+  },
+  {
+    "text": "this is rubbish",
+    "closing": false
+  },
+  {
+    "text": "bad",
+    "closing": false
+  },
+  {
+    "text": "very bad",
+    "closing": false
+  },
+  {
+    "text": "bad reply",
+    "closing": false
+  },
+  {
+    "text": "worst answer",
+    "closing": false
+  },
+  {
+    "text": "worst",
+    "closing": false
+  },
+  {
+    "text": "pathetic",
+    "closing": false
+  },
+  {
+    "text": "terrible answer",
+    "closing": false
+  },
+  {
+    "text": "poor reply",
+    "closing": false
+  },
+  {
+    "text": "not good",
+    "closing": false
+  },
+  {
+    "text": "not good enough",
+    "closing": false
+  },
+  {
+    "text": "not enough",
+    "closing": false
+  },
+  {
+    "text": "this is not enough",
+    "closing": false
+  },
+  {
+    "text": "i need more than this",
+    "closing": false
+  },
+  {
+    "text": "not satisfied",
+    "closing": false
+  },
+  {
+    "text": "im not satisfied",
+    "closing": false
+  },
+  {
+    "text": "not happy with the answer",
+    "closing": false
+  },
+  {
+    "text": "unhappy with this",
+    "closing": false
+  },
+  {
+    "text": "disappointed",
+    "closing": false
+  },
+  {
+    "text": "this is disappointing",
+    "closing": false
+  },
+  {
+    "text": "waste",
+    "closing": false
+  },
+  {
+    "text": "waste of time",
+    "closing": false
+  },
+  {
+    "text": "you wasted my time",
+    "closing": false
+  },
+  {
+    "text": "time waste",
+    "closing": false
+  },
+  {
+    "text": "no point",
+    "closing": false
+  },
+  {
+    "text": "pointless",
+    "closing": false
+  },
+  {
+    "text": "you are not helping",
+    "closing": false
+  },
+  {
+    "text": "you are no help",
+    "closing": false
+  },
+  {
+    "text": "u are useless",
+    "closing": false
+  },
+  {
+    "text": "this bot is useless",
+    "closing": false
+  },
+  {
+    "text": "this chatbot is not working",
+    "closing": false
+  },
+  {
+    "text": "it's not working",
+    "closing": false
+  },
+  {
+    "text": "not working",
+    "closing": false
+  },
+  {
+    "text": "doesnt work",
+    "closing": false
+  },
+  {
+    "text": "that link does not work",
+    "closing": false
+  },
+  {
+    "text": "the link is broken",
+    "closing": false
+  },
+  {
+    "text": "link not opening",
+    "closing": false
+  },
+  {
+    "text": "page not opening",
+    "closing": false
+  },
+  {
+    "text": "thanks but wrong",
+    "closing": false
+  },
+  {
+    "text": "thanks but that is not it",
+    "closing": false
+  },
+  {
+    "text": "thanks but not clear",
+    "closing": false
+  },
+  {
+    "text": "thank you but i am still confused",
+    "closing": false
+  },
+  {
+    "text": "ok thanks but that is incorrect",
+    "closing": false
+  },
+  {
+    "text": "ok but still not clear",
+    "closing": false
+  },
+  {
+    "text": "ok but wrong date",
+    "closing": false
+  },
+  {
+    "text": "ok but that is not my branch",
+    "closing": false
+  },
+  {
+    "text": "okay but that's not what i meant",
+    "closing": false
+  },
+  {
+    "text": "fine but that is wrong",
+    "closing": false
+  },
+  {
+    "text": "hmm not sure about that",
+    "closing": false
+  },
+  {
+    "text": "hmm that seems wrong",
+    "closing": false
+  },
+  {
+    "text": "hmm no",
+    "closing": false
+  },
+  {
+    "text": "ugh no",
+    "closing": false
+  },
+  {
+    "text": "no that's old",
+    "closing": false
+  },
+  {
+    "text": "no not that",
+    "closing": false
+  },
+  {
+    "text": "no not this",
+    "closing": false
+  },
+  {
+    "text": "no, the other one",
+    "closing": false
+  },
+  {
+    "text": "no i meant backlog",
+    "closing": false
+  },
+  {
+    "text": "no wrong",
+    "closing": false
+  },
+  {
+    "text": "nope wrong",
+    "closing": false
+  },
+  {
+    "text": "nope thats not it",
+    "closing": false
+  },
+  {
+    "text": "nah wrong",
+    "closing": false
+  },
+  {
+    "text": "not that one",
+    "closing": false
+  },
+  {
+    "text": "thats not it",
+    "closing": false
+  },
+  {
+    "text": "this is not it",
+    "closing": false
+  },
+  {
+    "text": "check it again",
+    "closing": false
+  },
+  {
+    "text": "check the notice again",
+    "closing": false
+  },
+  {
+    "text": "recheck",
+    "closing": false
+  },
+  {
+    "text": "recheck please",
+    "closing": false
+  },
+  {
+    "text": "pls recheck",
+    "closing": false
+  },
+  {
+    "text": "verify once",
+    "closing": false
+  },
+  {
+    "text": "verify again",
+    "closing": false
+  },
+  {
+    "text": "see again",
+    "closing": false
+  },
+  {
+    "text": "read my question again",
+    "closing": false
+  },
+  {
+    "text": "read it again",
+    "closing": false
+  },
+  {
+    "text": "answer again",
+    "closing": false
+  },
+  {
+    "text": "answer properly",
+    "closing": false
+  },
+  {
+    "text": "answer correctly",
+    "closing": false
+  },
+  {
+    "text": "give correct answer",
+    "closing": false
+  },
+  {
+    "text": "give the correct date",
+    "closing": false
+  },
+  {
+    "text": "give proper reply",
+    "closing": false
+  },
+  {
+    "text": "tell me properly",
+    "closing": false
+  },
+  {
+    "text": "tell correctly",
+    "closing": false
+  },
+  {
+    "text": "say it right",
+    "closing": false
+  },
+  {
+    "text": "do it again",
+    "closing": false
+  },
+  {
+    "text": "one more time, that was wrong",
+    "closing": false
+  },
+  {
+    "text": "once again wrong",
+    "closing": false
+  },
+  {
+    "text": "wrong again",
+    "closing": false
+  },
+  {
+    "text": "again not clear",
+    "closing": false
+  },
+  {
+    "text": "again the same answer",
+    "closing": false
+  },
+  {
+    "text": "same answer again",
+    "closing": false
+  },
+  {
+    "text": "you repeated the same thing",
+    "closing": false
+  },
+  {
+    "text": "stop repeating",
+    "closing": false
+  },
+  {
+    "text": "repeating the same",
+    "closing": false
+  },
+  {
+    "text": "that's what you said before",
+    "closing": false
+  },
+  {
+    "text": "i already know that",
+    "closing": false
+  },
+  {
+    "text": "i know that already, tell the date",
+    "closing": false
+  },
+  {
+    "text": "that i know",
+    "closing": false
+  },
+  {
+    "text": "i already read that",
+    "closing": false
+  },
+  {
+    "text": "you told me this already",
+    "closing": false
+  },
+  {
+    "text": "that helped",
+    "closing": true
+  },
+  {
+    "text": "that helped a lot",
+    "closing": true
+  },
+  {
+    "text": "this helped",
+    "closing": true
+  },
+  {
+    "text": "this helped me",
+    "closing": true
+  },
+  {
+    "text": "it helped",
+    "closing": true
+  },
+  {
+    "text": "it helped a lot",
+    "closing": true
+  },
+  {
+    "text": "helped a lot",
+    "closing": true
+  },
+  {
+    "text": "that really helped",
+    "closing": true
+  },
+  {
+    "text": "really helped thanks",
+    "closing": true
+  },
+  {
+    "text": "this was helpful",
+    "closing": true
+  },
+  {
+    "text": "very helpful",
+    "closing": true
+  },
+  {
+    "text": "so helpful",
+    "closing": true
+  },
+  {
+    "text": "super helpful",
+    "closing": true
+  },
+  {
+    "text": "helpful, thanks",
+    "closing": true
+  },
+  {
+    "text": "that is helpful",
+    "closing": true
+  },
+  {
+    "text": "this is useful",
+    "closing": true
+  },
+  {
+    "text": "that was useful",
+    "closing": true
+  },
+  {
+    "text": "very useful thanks",
+    "closing": true
+  },
+  {
+    "text": "useful info thanks",
+    "closing": true
+  },
+  {
+    "text": "that is correct, thanks",
+    "closing": true
+  },
+  {
+    "text": "correct, thanks",
+    "closing": true
+  },
+  {
+    "text": "that's right, thanks",
+    "closing": true
+  },
+  {
+    "text": "right, got it",
+    "closing": true
+  },
+  {
+    "text": "clear now",
+    "closing": true
+  },
+  {
+    "text": "its clear now",
+    "closing": true
+  },
+  {
+    "text": "all clear",
+    "closing": true
+  },
+  {
+    "text": "all clear now",
+    "closing": true
+  },
+  {
+    "text": "crystal clear",
+    "closing": true
+  },
+  {
+    "text": "that is clear",
+    "closing": true
+  },
+  {
+    "text": "this is clear thanks",
+    "closing": true
+  },
+  {
+    "text": "now i understand",
+    "closing": true
+  },
+  {
+    "text": "now i get it",
+    "closing": true
+  },
+  {
+    "text": "i understand now",
+    "closing": true
+  },
+  {
+    "text": "understood now",
+    "closing": true
+  },
+  {
+    "text": "got it now",
+    "closing": true
+  },
+  {
+    "text": "makes sense",
+    "closing": true
+  },
+  {
+    "text": "makes sense now",
+    "closing": true
+  },
+  {
+    "text": "that makes sense",
+    "closing": true
+  },
+  {
+    "text": "that answers it",
+    "closing": true
+  },
+  {
+    "text": "that answers my question",
+    "closing": true
+  },
+  {
+    "text": "doubt cleared",
+    "closing": true
+  },
+  {
+    "text": "my doubt is cleared",
+    "closing": true
+  },
+  {
+    "text": "doubt cleared thanks",
+    "closing": true
+  },
+  {
+    "text": "no more doubts",
+    "closing": true
+  },
+  {
+    "text": "good answer",
+    "closing": true
+  },
+  {
+    "text": "nice answer",
+    "closing": true
+  },
+  {
+    "text": "great answer",
+    "closing": true
+  },
+  {
+    "text": "perfect answer",
+    "closing": true
+  },
+  {
+    "text": "best answer thanks",
+    "closing": true
+  },
+  {
+    "text": "satisfied",
+    "closing": true
+  },
+  {
+    "text": "i am satisfied",
+    "closing": true
+  },
+  {
+    "text": "im happy with this",
+    "closing": true
+  },
+  {
+    "text": "happy with the answer",
+    "closing": true
+  },
+  {
+    "text": "that works",
+    "closing": true
+  },
+  {
+    "text": "this works",
+    "closing": true
+  },
+  {
+    "text": "works for me",
+    "closing": true
+  },
+  {
+    "text": "that is enough",
+    "closing": true
+  },
+  {
+    "text": "this is enough thanks",
+    "closing": true
+  },
+  {
+    "text": "enough for now",
+    "closing": true
+  },
+  {
+    "text": "that was quick thanks",
+    "closing": true
+  },
+  {
+    "text": "exactly what i needed",
+    "closing": true
+  },
+  {
+    "text": "just what i wanted",
+    "closing": true
+  },
+  {
+    "text": "that's what i wanted",
+    "closing": true
+  },
+  {
+    "text": "that is what i was looking for",
+    "closing": true
   }
 ]

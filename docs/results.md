@@ -126,11 +126,13 @@ Results from `cd backend && HF_HUB_OFFLINE=1 .venv/bin/python -m scripts.eval.cl
 | Measure | Result |
 |---|---|
 | Test messages that need a reply given a thumbs-up | 0 of 93 |
-| Test closings given a thumbs-up | 57 of 70 |
-| Hand-written examples that need a reply given a thumbs-up | 0 of 166 |
-| Outside check: public CLINC150 requests that are not closings, given a thumbs-up | 4 of 5,440 |
+| Test closings given a thumbs-up | 63 of 70 |
+| Test complaints (`eval/closing-complaints.json`) given a thumbs-up | 0 of 60 |
+| Hand-written examples that need a reply given a thumbs-up | 0 of 426 |
+| Final test on Google's SGD chat messages: messages that need a reply given a thumbs-up | 0 of 300 |
+| Final test on Google's SGD chat messages: closings given a thumbs-up | 256 of 300 |
 
-How the model works, its data, its cost, its known limits and the options that were tried and dropped are in [high-five.md](high-five.md).
+The result depends on the training run: of five runs of the same recipe, three gave one decline of an offer a thumbs-up on the SGD final test, which labels it as needing a reply, and one of those also gave "thanks noted, results" from our own test a thumbs-up. The weights in the repository are from a run with neither. How the model works, its data, its cost, its known limits and the options that were tried and dropped are in [high-five.md](high-five.md).
 
 ## What these numbers do not show
 

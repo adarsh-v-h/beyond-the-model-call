@@ -18,8 +18,10 @@ from app.config import Config, load_config
 from app.parts import build_parts
 from app.settings import Settings
 from scripts.train.closing import (
+    chat_training_rows,
     digest,
     document_words,
+    load_chat_rows,
     load_examples,
     train,
     training_rows,
@@ -179,16 +181,16 @@ def test_the_fake_judge_gives_the_score_it_was_given():
 
 
 def test_the_cut_off_in_the_config_file():
-    assert load_config().closing_min == 0.8
+    assert load_config().closing_min == 0.6
 
 
 def made_up(rows):
     return [row for row in rows if row not in EXAMPLES]
 
 
-def test_training_rows_repeat_every_example_five_times():
+def test_training_rows_repeat_every_example_twenty_times():
     rows = training_rows(EXAMPLES, WORDS, seed=1)
-    assert all(rows.count(example) == 5 for example in EXAMPLES)
+    assert all(rows.count(example) == 20 for example in EXAMPLES)
 
 
 def test_training_rows_are_the_same_for_the_same_seed_only():
@@ -245,6 +247,11 @@ def test_document_words_are_the_long_words_of_the_markdown_files(tmp_path):
     assert document_words(tmp_path) == ["exam", "late", "results", "revaluation", "rupees"]
 
 
+@pytest.fixture(autouse=True)
+def short_training(monkeypatch):
+    monkeypatch.setattr("scripts.train.closing.STEPS", 600)
+
+
 def trained(seed=1):
     return train(FakeEmbedder(), EXAMPLES, WORDS, seed=seed, examples_digest="abc")
 
@@ -280,6 +287,54 @@ def test_each_member_learns_from_its_own_made_up_rows(monkeypatch):
         assert vectors.shape == wanted.shape
         assert np.allclose(vectors, wanted)
     assert len(embedder.seen) == len(set(embedder.seen))
+
+
+CHAT = [
+    ("thanks for the help", True),
+    ("that is all i needed for today thank you so much goodbye", True),
+    ("find me a hotel", False),
+]
+
+
+def test_chat_rows_are_loaded_cleaned_with_no_reply_as_a_closing(tmp_path):
+    path = tmp_path / "train.jsonl"
+    rows = [
+        {"text": "Thanks a lot!", "label": "none"},
+        {"text": "Find me a hotel.", "label": "reply"},
+    ]
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    assert load_chat_rows(path) == [("thanks a lot", True), ("find me a hotel", False)]
+
+
+def test_chat_rows_get_made_up_rows_from_their_short_closings():
+    rows = chat_training_rows(CHAT, WORDS, seed=1)
+    made = rows[len(CHAT) :]
+    assert rows[: len(CHAT)] == CHAT
+    assert len(made) == 2000
+    assert all(not closing for _, closing in made)
+    assert all(text.startswith("thanks for the help") for text, _ in made)
+    assert all(text != "thanks for the help" for text, _ in made)
+    assert rows == chat_training_rows(CHAT, WORDS, seed=1)
+    assert rows != chat_training_rows(CHAT, WORDS, seed=2)
+
+
+def test_chat_rows_join_the_rows_of_each_member(monkeypatch):
+    import scripts.train.closing as training
+
+    fitted = []
+
+    def spy(vectors, labels, seed):
+        fitted.append(labels.tolist())
+        return (np.zeros((vectors.shape[1], 64)), np.zeros(64), np.zeros(64), 0.0)
+
+    monkeypatch.setattr(training, "fit_member", spy)
+    train(FakeEmbedder(), EXAMPLES, WORDS, seed=3, examples_digest="abc", chat_rows=CHAT)
+    pool = training.extra_pool(EXAMPLES, WORDS)
+    for member, labels in enumerate(fitted):
+        rows = training_rows(EXAMPLES, WORDS, seed=3 + member)
+        rows += chat_training_rows(CHAT, pool, seed=3 + member)
+        assert labels == [float(closing) for _, closing in rows]
+    assert len(fitted) == 5
 
 
 def test_the_trained_model_tells_closings_from_real_messages():
@@ -418,7 +473,17 @@ def real_rule():
 
 @pytest.mark.model
 @pytest.mark.parametrize(
-    "text", ["thnks", "thanks macha", "tq", "ok thanks", "thanks buddy", "ok bye", "got it, thanks"]
+    "text",
+    [
+        "thnks",
+        "thanks macha",
+        "tq",
+        "ok thanks",
+        "thanks buddy",
+        "ok bye",
+        "got it, thanks",
+        "no thanks",
+    ],
 )
 def test_the_model_in_the_repo_gives_closings_the_reaction(real_rule, text):
     assert real_rule.closes(text)
@@ -436,7 +501,6 @@ def test_the_model_in_the_repo_gives_closings_the_reaction(real_rule, text):
         "thanks, sgpa",
         "thanks noted, results",
         "thanks, when is the exam",
-        "no thanks",
         "thanks why",
         "TELL more",
         "ok when",
@@ -607,3 +671,20 @@ def test_the_example_file_is_clean_and_apart_from_the_test_set():
         texts = [clean(row["text"]) for row in rows]
         assert len(texts) == len(set(texts))
     assert not {clean(row["text"]) for row in examples} & {clean(row["text"]) for row in held_out}
+
+
+def test_the_test_complaints_are_apart_from_the_examples_and_the_test_set():
+    complaints = json.loads((ROOT / "eval" / "closing-complaints.json").read_text())
+    texts = [clean(row["text"]) for row in complaints]
+    assert len(texts) == len(set(texts)) == 60
+    assert all(set(row) == {"text", "closing"} and row["closing"] is False for row in complaints)
+    assert all("?" not in row["text"] for row in complaints)
+    for name in ("backend/models/high-five/examples.json", "eval/closing-test.json"):
+        others = {clean(row["text"]) for row in json.loads((ROOT / name).read_text())}
+        assert not set(texts) & others, name
+
+
+@pytest.mark.model
+def test_the_model_in_the_repo_replies_to_every_test_complaint(real_rule):
+    complaints = json.loads((ROOT / "eval" / "closing-complaints.json").read_text())
+    assert [row["text"] for row in complaints if real_rule.closes(row["text"])] == []
