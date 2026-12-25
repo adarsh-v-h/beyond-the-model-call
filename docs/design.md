@@ -348,7 +348,7 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 | The same cleaned question points to two answers | Unique index on (scheme, semester, branch, cleaned_text) for valid variants. Two saves of the same audience and wording run one after the other: each takes a lock on that key first, so the second finds the first's answer and rewrites it. |
 | Memory grows without limit | Keep at most 5,000 answers in memory and drop the least-asked wordings first (section 7). The database keeps everything. |
 | Nobody can tell why a match happened | Write one `query_log` row per question: text, scheme, semester, branch, path (exact / new / fallback / clarify / error), kind of message, number of Nemotron calls, best score, answer id, milliseconds. It is also the data for tuning thresholds. |
-| Nobody can tell who changed what, or why a call was slow | Write one `events` row per admin action, report and model call, also when it is refused or fails. It never holds the text of a question, an answer or a piece. |
+| Nobody can tell who changed what, or why a call was slow | Write one `events` row per admin action, report, model call and closing decision, also when it is refused or fails. Only the closing decision and an approval hold the text of a question; no event holds the text of an answer or a piece. |
 
 ### Router
 
