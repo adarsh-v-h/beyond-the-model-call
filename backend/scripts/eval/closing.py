@@ -10,6 +10,7 @@ from app.settings import Settings
 from scripts.eval.speed import percentile
 
 TEST_SET = Path("../eval/closing-test.json")
+COMPLAINTS = Path("../eval/closing-complaints.json")
 EXAMPLES = Path("models/high-five/examples.json")
 
 
@@ -40,6 +41,11 @@ def main() -> None:
         f"per message: average {statistics.mean(times):.1f} ms, "
         f"p95 {percentile(times, 0.95):.1f} ms, worst {max(times):.1f} ms"
     )
+    complaints = [row["text"] for row in json.loads(COMPLAINTS.read_text(encoding="utf-8"))]
+    wrong_complaints = [text for text in complaints if rule.closes(text)]
+    print(f"test complaints given a thumbs-up: {len(wrong_complaints)} of {len(complaints)}")
+    for text in wrong_complaints:
+        print(f"  {text}")
     needing = [row["text"] for row in examples if not row["closing"]]
     wrong_examples = [text for text in needing if rule.closes(text)]
     print(f"examples needing a reply given a thumbs-up: {len(wrong_examples)} of {len(needing)}")

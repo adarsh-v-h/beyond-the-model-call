@@ -16,12 +16,15 @@ from app.settings import Settings
 
 EXAMPLES = Path("models/high-five/examples.json")
 DOCUMENTS = Path("../data/demo/documents")
+CHAT_ROWS = Path("../data/source/high-five-sgd/sets/train.jsonl")
 MODEL_FILE = Path("models/high-five/weights.npz")
-SEED = 1
+SEED = 2
 
-EXAMPLE_REPEATS = 5
+EXAMPLE_REPEATS = 20
 DOUBLE_CLOSINGS = 666
 CLOSINGS_WITH_EXTRA = 2000
+CHAT_CLOSINGS_WITH_EXTRA = 2000
+CHAT_CLOSING_WORDS = 8
 DOUBLE_GAPS = ("{} {}", "{}, {}", "{}. {}")
 EXTRA_FORMS = ("{}, {}", "{} {}", "{}. {}", "{} and {}", "{} {} pls", "{}, {}")
 RANDOM_LETTERS_SHARE = 0.2
@@ -30,7 +33,7 @@ TYPO_SHARE = 0.4
 
 MEMBERS = 5
 HIDDEN_UNITS = 64
-STEPS = 600
+STEPS = 3000
 INIT_SCALE = 0.05
 LEARNING_RATE = 0.003
 BETA_1 = 0.9
@@ -42,6 +45,11 @@ L2 = 1e-4
 def load_examples(path: Path) -> list[tuple[str, bool]]:
     rows = json.loads(path.read_text(encoding="utf-8"))
     return [(clean(row["text"]), bool(row["closing"])) for row in rows]
+
+
+def load_chat_rows(path: Path) -> list[tuple[str, bool]]:
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    return [(clean(row["text"]), row["label"] == "none") for row in rows]
 
 
 def digest(path: Path) -> str:
@@ -76,13 +84,18 @@ def extra_part(pool: list[str], rng: random.Random) -> str:
     return extra
 
 
+def extra_pool(examples: list[tuple[str, bool]], words: list[str]) -> list[str]:
+    closings = [text for text, closing in examples if closing]
+    closing_words = set(re.findall(r"[^\W_]+", " ".join(closings)))
+    return [word for word in words if word not in closing_words]
+
+
 def training_rows(
     examples: list[tuple[str, bool]], words: list[str], seed: int
 ) -> list[tuple[str, bool]]:
     rng = random.Random(seed)
     closings = [text for text, closing in examples if closing]
-    closing_words = set(re.findall(r"[^\W_]+", " ".join(closings)))
-    pool = [word for word in words if word not in closing_words]
+    pool = extra_pool(examples, words)
     rows = list(examples) * EXAMPLE_REPEATS
     for _ in range(DOUBLE_CLOSINGS):
         first, second = rng.sample(closings, 2)
@@ -91,6 +104,20 @@ def training_rows(
         closing = rng.choice(closings)
         extra = extra_part(pool, rng)
         rows.append((rng.choice(EXTRA_FORMS).format(closing, extra), False))
+    return rows
+
+
+def chat_training_rows(
+    chat_rows: list[tuple[str, bool]], pool: list[str], seed: int
+) -> list[tuple[str, bool]]:
+    rng = random.Random(seed)
+    closings = [
+        text for text, closing in chat_rows if closing and len(text.split()) <= CHAT_CLOSING_WORDS
+    ]
+    rows = list(chat_rows)
+    for _ in range(CHAT_CLOSINGS_WITH_EXTRA):
+        form = rng.choice(EXTRA_FORMS)
+        rows.append((form.format(rng.choice(closings), extra_part(pool, rng)), False))
     return rows
 
 
@@ -134,11 +161,14 @@ def train(
     words: list[str],
     seed: int,
     examples_digest: str,
+    chat_rows: list[tuple[str, bool]] | None = None,
 ) -> ClosingModel:
     cache: dict[str, np.ndarray] = {}
     members = []
     for member in range(MEMBERS):
         rows = training_rows(examples, words, seed + member)
+        if chat_rows:
+            rows += chat_training_rows(chat_rows, extra_pool(examples, words), seed + member)
         for text, _ in rows:
             if text not in cache:
                 cache[text] = embedder.embed_query(text)
@@ -160,6 +190,7 @@ def train(
 
 def main() -> None:
     examples = load_examples(EXAMPLES)
+    chat_rows = load_chat_rows(CHAT_ROWS)
     embedder = FastEmbedEmbedder(Settings().embedding_model, MODELS_DIR)
     model = train(
         embedder,
@@ -167,10 +198,14 @@ def main() -> None:
         document_words(DOCUMENTS),
         seed=SEED,
         examples_digest=digest(EXAMPLES),
+        chat_rows=chat_rows,
     )
     model.save(MODEL_FILE)
-    made_up = DOUBLE_CLOSINGS + CLOSINGS_WITH_EXTRA
-    print(f"examples: {len(examples)}, made-up rows per member: {made_up}, members: {MEMBERS}")
+    made_up = DOUBLE_CLOSINGS + CLOSINGS_WITH_EXTRA + CHAT_CLOSINGS_WITH_EXTRA
+    print(
+        f"examples: {len(examples)}, chat rows: {len(chat_rows)}, "
+        f"made-up rows per member: {made_up}, members: {MEMBERS}"
+    )
 
 
 if __name__ == "__main__":

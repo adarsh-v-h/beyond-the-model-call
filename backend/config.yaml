@@ -9,7 +9,7 @@ report_limit: 3
 top_k: 10
 flight_wait_seconds: 60
 ask_slots: 200
-closing_min: 0.8
+closing_min: 0.6
 closing_emoji:
   - "\U0001F44D"
   - "\U0001F64F"
