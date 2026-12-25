@@ -71,6 +71,14 @@ Measured on one laptop (Apple M5, 16 GB) with the real model. How each number wa
 
 **Accuracy.** 40 of 40 on our test questions, including 10 that the documents do not answer. In the test above, 60 of 60 were right before the change and 60 of 60 after it. On 40 questions with no answer in the documents, which we had never tried while writing the prompt, 39 got the right one of the two replies.
 
+## Data we build on
+
+To improve High Five, the classifier that spots closing messages, we are working with the [Schema-Guided Dialogue data set](https://github.com/google-research-datasets/dstc8-schema-guided-dialogue) (SGD) from Google Research. It holds 22,825 conversations between a user and an assistant, with 231,642 user messages, 165,004 of them different. That makes it the largest data set we have worked with in this project. We group the messages into those marked only as thanks or goodbye, those marked as thanks or goodbye together with something else, and everything else.
+
+The version of High Five in this repository is still trained only on our own examples. SGD is not included here.
+
+SGD is by Rastogi, Zang, Sunkara, Gupta and Khaitan ([Towards Scalable Multi-domain Conversational Agents: The Schema-Guided Dialogue Dataset](https://arxiv.org/abs/1909.05855), AAAI 2020) and is shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The MIT licence of this project covers our code, not that data.
+
 ## Limits
 
 - It is a prototype. It runs on one laptop as one process, and the admin page has no login.
