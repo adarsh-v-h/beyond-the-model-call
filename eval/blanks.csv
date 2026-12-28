@@ -1,0 +1,21 @@
+layout,question,expect
+date-first,When is the Lamp Systems exam?,NOT_GIVEN
+date-first,What is the date of the BXX504 exam?,NOT_GIVEN
+date-first,At what time does the Cloud Watching exam start?,NOT_GIVEN
+date-first,What is the exam time of BXX506?,NOT_GIVEN
+date-first,When is the River Mapping exam?,12 January 2027|January 12|12-01-2027
+date-first,What time is the Kite Theory exam?,2.00 pm|2:00 pm
+date-first,What is the date of the BXX505 exam?,13 January 2027|January 13|13-01-2027
+date-first,When is the Clock Repair exam?,15 January 2027|January 15|15-01-2027
+date-first,What time is the Lamp Systems exam?,9.30 am|9:30 am
+date-first,On which date is the Cloud Watching exam?,13 January 2027|January 13|13-01-2027
+alternate-codes,When is the 1BXPA103 exam?,NOT_GIVEN
+alternate-codes,What time is the BXA654A exam?,NOT_GIVEN
+alternate-codes,When is the BXK107 exam?,12 January 2027|January 12|12-01-2027
+alternate-codes,What is the date of the BKX107 exam?,13 January 2027|January 13|13-01-2027
+alternate-codes,What is the exam time of 1BXPA103?,2.00 pm|2:00 pm
+alternate-codes,When is the BXA654B exam?,15 January 2027|January 15|15-01-2027
+two-header-rows,Which semester sits in exam hall H102 in the afternoon?,NOT_GIVEN
+two-header-rows,How many seats are in exam hall H215 in the morning?,NOT_GIVEN
+two-header-rows,How many seats are in exam hall H101 in the afternoon?,46
+two-header-rows,Which semester sits in exam hall H101 in the morning?,semester 3|3rd semester|third semester

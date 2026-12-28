@@ -60,7 +60,7 @@ def label_fixes(piece: dict, scheme: str, semester: str, branch: str) -> dict:
     return {key: value for key, value in document.items() if piece[key] is None}
 
 
-def _finish(client, document_id: int, item: Item) -> int:
+def finish(client, document_id: int, item: Item) -> int:
     document = _json(client.get(f"/api/admin/documents/{document_id}"))
     pending = [piece for piece in document["pieces"] if piece["status"] == "pending"]
     audience = item.audience
@@ -75,7 +75,7 @@ def _finish(client, document_id: int, item: Item) -> int:
     return document_id
 
 
-def _upload(client, item: Item) -> int:
+def upload(client, item: Item) -> int:
     audience = item.audience
     form = {
         "title": item.title,
@@ -139,8 +139,8 @@ def load(client, documents: list[DemoDocument], timetable: Path | None) -> list[
     for item in _items(documents, timetable):
         if item.title in settled:
             continue
-        document_id = pending.get(item.title) or _upload(client, item)
-        ids.append(_finish(client, document_id, item))
+        document_id = pending.get(item.title) or upload(client, item)
+        ids.append(finish(client, document_id, item))
     return ids
 
 
