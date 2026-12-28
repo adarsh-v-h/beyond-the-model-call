@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Protocol
@@ -52,19 +52,20 @@ class AnswerModel(Protocol):
 
 
 @dataclass(frozen=True)
-class Page:
-    number: int
-    text: str
-    image: np.ndarray
-
-
-@dataclass(frozen=True)
 class TextBox:
     text: str
     x0: float
     y0: float
     x1: float
     y1: float
+
+
+@dataclass(frozen=True)
+class Page:
+    number: int
+    text: str
+    image: np.ndarray
+    words: list[TextBox] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
