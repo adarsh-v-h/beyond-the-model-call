@@ -75,6 +75,53 @@ def test_file_stores_save_load_and_refuse_bad_keys(tmp_path, store_kind):
             store.save(bad, b"x")
 
 
+def test_a_fake_scan_reader_without_pages_reads_nothing():
+    reader = FakeScanReader([])
+    page = np.zeros((10, 10, 3), dtype=np.uint8)
+    assert [reader.read(page), reader.read(page)] == [[], []]
+
+
+def test_pdfium_reader_gives_every_word_with_its_place_on_the_picture():
+    page = PdfiumReader().pages(pdf_bytes(["Exam  hall A101", "Fee: Rs 500"]))[0]
+    assert [word.text for word in page.words] == ["Exam", "hall", "A101", "Fee:", "Rs", "500"]
+    for word in page.words:
+        inside = page.image[int(word.y0) : int(word.y1) + 1, int(word.x0) : int(word.x1) + 1]
+        assert inside.min() < 100
+    exam, hall, fee = page.words[0], page.words[1], page.words[3]
+    assert exam.x1 < hall.x0 and exam.y1 < fee.y0
+    assert abs(exam.x0 - 72 * 200 / 72) < 6
+    ink = np.argwhere(page.image.min(axis=2) < 100)
+    assert abs(ink[:, 0].min() - min(word.y0 for word in page.words)) < 4
+    assert abs(ink[:, 1].max() - max(word.x1 for word in page.words)) < 4
+
+
+def test_words_of_a_turned_page_are_where_the_picture_shows_them():
+    document = pdfium.PdfDocument(pdf_bytes(["Exam hall A101"]))
+    document[0].set_rotation(90)
+    out = io.BytesIO()
+    document.save(out)
+    page = PdfiumReader().pages(out.getvalue())[0]
+    assert page.image.shape[1] > page.image.shape[0]
+    ink = np.argwhere(page.image.min(axis=2) < 100)
+    top, left = ink.min(axis=0)
+    bottom, right = ink.max(axis=0)
+    assert abs(min(word.x0 for word in page.words) - left) < 6
+    assert abs(max(word.x1 for word in page.words) - right) < 6
+    assert abs(min(word.y0 for word in page.words) - top) < 6
+    assert abs(max(word.y1 for word in page.words) - bottom) < 6
+
+
+def test_a_hyphen_at_the_end_of_a_line_ends_its_word():
+    page = PdfiumReader().pages(pdf_bytes(["The exam-", "ination hall"]))[0]
+    assert [word.text for word in page.words] == ["The", "exam-", "ination", "hall"]
+    assert page.words[1].y1 < page.words[2].y0
+
+
+def test_an_uploaded_picture_has_no_words():
+    picture = png_bytes(np.full((200, 400, 3), 255, dtype=np.uint8))
+    assert PdfiumReader().pages(picture)[0].words == []
+
+
 def test_fake_scan_reader_returns_scripted_pages_in_order():
     first = [Block("text", "a")]
     reader = FakeScanReader([first, []])
@@ -246,7 +293,8 @@ def test_ingest_a_scan_without_a_table_reads_it_as_text(conn, settings):
 
 def test_ingest_saves_nothing_when_reading_fails(conn, settings):
     image = np.full((200, 400, 3), 255, dtype=np.uint8)
-    parts = fake_parts(settings)
+    parts = fake_parts(settings, [[]])
+    parts.scan_reader.read(image)
     before = conn.execute("select count(*) from documents").fetchone()[0]
     with pytest.raises(AssertionError):
         ingest(

@@ -306,12 +306,12 @@ def test_a_crop_that_cannot_be_written_leaves_no_rows(conn, parts):
                 raise OSError("no space left")
             super().save(key, data)
 
-    before = conn.execute("select count(*) from documents").fetchone()
+    count = "select (select count(*) from documents), (select count(*) from blocks)"
+    before = conn.execute(count).fetchone()
     broken = replace(parts, file_store=NoCrops())
     with pytest.raises(OSError, match="no space left"):
         upload(conn, broken, [Block("table", "", DATES, (100, 200, 500, 300))])
-    assert conn.execute("select count(*) from documents").fetchone() == before
-    assert conn.execute("select count(*) from blocks").fetchone() == (0,)
+    assert conn.execute(count).fetchone() == before
 
 
 def test_blocks_go_with_their_document_and_a_piece_outlives_its_block(conn, parts):
@@ -332,3 +332,74 @@ def test_only_known_kinds_are_kept_and_a_place_is_used_once(conn, parts):
         conn.execute(insert, (document_id, 2, "drawing"))
     with pytest.raises(psycopg.errors.UniqueViolation), conn.transaction():
         conn.execute(insert, (document_id, 1, "text"))
+
+
+def text_pdf(*lines):
+    out = io.BytesIO()
+    pdf = canvas.Canvas(out, pagesize=(500, 700))
+    for i, line in enumerate(lines):
+        for x, word in zip((60, 160, 260, 420), line, strict=False):
+            pdf.drawString(x, 600 - 30 * i, word)
+    pdf.save()
+    return out.getvalue()
+
+
+def test_a_text_pdf_is_kept_like_a_scan_with_the_letters_of_the_pdf(conn, parts):
+    data = text_pdf(
+        ("Supplementary", "dates"),
+        ("Date", "Code", "Fee"),
+        ("12-01-2027", "BXX501", "500", "Draft"),
+        ("", "BXX503", "750"),
+    )
+    rows = [["Date", "Code", "Fee"], ["12-01-2027", "BXX5O1", "500"], ["", "BXX503", "750"]]
+    area = (100, 160, 700, 300)
+    blocks = [
+        Block("heading", "Supplementary dates", area=(100, 110, 700, 150)),
+        Block("table", "", table(rows), area),
+    ]
+    document_id = upload(conn, parts, blocks, name="dates.pdf", data=data)
+    kept = conn.execute(
+        "select kind, title, content, image_key from blocks where document_id = %s "
+        "order by position",
+        (document_id,),
+    ).fetchall()
+    assert [row[0] for row in kept] == ["heading", "table", "text"]
+    assert kept[1][1] == "Supplementary dates"
+    rows[1][1] = "BXX501"
+    assert from_json(kept[1][2]) == table(rows)
+    assert kept[1][3] == f"documents/{document_id}/page-1-block-2.png"
+    assert kept[1][3] in parts.file_store.files
+    pieces = conn.execute("select text from chunks where document_id = %s", (document_id,))
+    assert "Draft" in pieces.fetchall()[0][0]
+
+
+@pytest.mark.parametrize(
+    "read", [[], [Block("text", "Read badly.")], [Block("table", "", table([["A"], ["1"]]))]]
+)
+def test_a_text_pdf_falls_back_to_its_own_text(conn, parts, read):
+    data = text_pdf(("Late", "fee"), ("Pay", "before", "Friday."), ("Bring", "your", "card."))
+    document_id = upload(conn, parts, read, name="notice.pdf", data=data)
+    blocks = conn.execute(
+        "select kind, text, area, content from blocks where document_id = %s order by position",
+        (document_id,),
+    ).fetchall()
+    assert blocks == [
+        ("heading", "Late fee", None, None),
+        ("text", "Pay before Friday. Bring your card.", None, None),
+    ]
+    pieces = conn.execute(
+        "select text, block_id from chunks where document_id = %s", (document_id,)
+    )
+    assert pieces.fetchall() == [("Notice\nLate fee\n\nPay before Friday. Bring your card.", None)]
+
+
+def test_a_text_page_with_one_block_without_an_area_falls_back(conn, parts):
+    data = text_pdf(("Late", "fee"), ("Pay", "before", "Friday."), ("Bring", "your", "card."))
+    read = [Block("text", "Pay.", area=(0, 0, 1000, 1000)), Block("text", "Bring.")]
+    document_id = upload(conn, parts, read, name="notice.pdf", data=data)
+    count = conn.execute("select count(*) from blocks where document_id = %s", (document_id,))
+    assert count.fetchone() == (2,)
+    first = conn.execute(
+        "select text from blocks where document_id = %s and position = 1", (document_id,)
+    )
+    assert first.fetchone() == ("Late fee",)

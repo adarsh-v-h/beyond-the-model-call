@@ -8,9 +8,9 @@ import pytest
 from app.adapters.pdf_reader import PdfiumReader
 from app.audience import ALL
 from app.config import load_config
-from app.documents.pieces import split_text
 from app.parts import build_parts
 from scripts.demo.documents import SAMPLE_LINE, DemoDocument, read_all, to_pdf
+from tests.sections import split_text
 
 PROJECT = Path(__file__).resolve().parents[2]
 DOCUMENTS = PROJECT / "data" / "demo" / "documents"

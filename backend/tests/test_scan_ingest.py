@@ -90,7 +90,7 @@ class OnePage:
 
 
 @pytest.mark.parametrize(("text", "digital"), [("x" * 30, True), (f"  {'x' * 29}  ", False)])
-def test_only_a_page_without_enough_text_is_made_straight_and_read(conn, settings, text, digital):
+def test_every_page_is_read_but_only_a_scan_is_made_straight(conn, settings, text, digital):
     tilted = cv2.imdecode(np.frombuffer(tilted_png(), np.uint8), cv2.IMREAD_COLOR)[:, :, ::-1]
     reader = SeeingReader([[Block("text", "Read from the scan.")]])
     parts = replace(
@@ -102,4 +102,6 @@ def test_only_a_page_without_enough_text_is_made_straight_and_read(conn, setting
     saved = parts.file_store.load(f"documents/{document_id}/page-1.png")
     shown = cv2.imdecode(np.frombuffer(saved, np.uint8), cv2.IMREAD_COLOR)[:, :, ::-1]
     assert np.array_equal(shown, tilted) is digital
-    assert hasattr(reader, "seen") is not digital
+    assert np.array_equal(shown, reader.seen)
+    kept = conn.execute("select text from blocks where document_id = %s", (document_id,)).fetchall()
+    assert kept == [("x" * 30 if digital else "Read from the scan.",)]
