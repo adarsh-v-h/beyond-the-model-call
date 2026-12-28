@@ -66,9 +66,11 @@ The web server has a shared pool of 40 threads. Each waiting student held one. T
 | `eval/topics.csv`: the same two kinds | 38 of 38, but see below |
 | Right piece found first | 86% of 50 questions |
 | Right piece in the first 3 | 94% |
-| Right piece in the first 10, which the model sees | 100% |
+| Right piece in the first 10, which the model sees | 98% |
 
 Run on the full demo set: twelve circulars and six pages of a real timetable.
+
+The three search rows were measured again on 28 December 2026. On 19 December the right piece was in the first 10 for all 50 questions. Since 23 December long timetables are split into more pieces, and the right piece for "When is the supply exam?" is now at place 14.
 
 The prompt was chosen with the help of 37 of the 38 questions in `topics.csv`, so that score proves little. The 40 in `topics-unseen.csv` were written and committed afterwards, before they were asked once. The one miss: "Which chapters are important for the DBMS paper?" was taken for a question that is not about exams. So this one was not recorded as a missing document. We did not change the prompt after seeing it.
 
