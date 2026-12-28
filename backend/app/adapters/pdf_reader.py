@@ -23,7 +23,16 @@ def _word(
     return TextBox(spelling, min(xs), min(ys), max(xs), max(ys))
 
 
-def _words(text: pdfium.PdfTextPage, place: pdfium.PdfPosConv) -> list[TextBox]:
+def _is_visible(word: TextBox, bitmap: pdfium.PdfBitmap) -> bool:
+    x = (word.x0 + word.x1) / 2
+    y = (word.y0 + word.y1) / 2
+    return 0 <= x <= bitmap.width and 0 <= y <= bitmap.height
+
+
+def _words(
+    text: pdfium.PdfTextPage, page: pdfium.PdfPage, bitmap: pdfium.PdfBitmap
+) -> list[TextBox]:
+    place = bitmap.get_posconv(page)
     runs: list[list[tuple[str, int]]] = [[]]
     for index in range(text.count_chars()):
         character = chr(raw.FPDFText_GetUnicode(text, index))
@@ -34,7 +43,8 @@ def _words(text: pdfium.PdfTextPage, place: pdfium.PdfPosConv) -> list[TextBox]:
             runs.append([])
         elif character.isprintable():
             runs[-1].append((character, index))
-    return [_word(text, place, run) for run in runs if run]
+    words = [_word(text, place, run) for run in runs if run]
+    return [word for word in words if _is_visible(word, bitmap)]
 
 
 def _pdf_page(number: int, page: pdfium.PdfPage) -> Page:
@@ -44,7 +54,7 @@ def _pdf_page(number: int, page: pdfium.PdfPage) -> Page:
         number,
         text.get_text_range(),
         cv2.cvtColor(bitmap.to_numpy(), cv2.COLOR_BGR2RGB),
-        _words(text, bitmap.get_posconv(page)),
+        _words(text, page, bitmap),
     )
 
 
