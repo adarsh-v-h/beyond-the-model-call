@@ -499,6 +499,25 @@ def test_an_empty_date_of_a_grid_is_not_given_and_other_empty_cells_stay_out(emp
     assert fifth.text.splitlines()[2:] == ["12-01-2027: BXX501", "15-01-2027: BXX503"]
 
 
+@pytest.mark.parametrize(("first", "said"), [("", "not given"), ("12 Jan 2027", "12 Jan 2027")])
+def test_a_row_of_codes_above_the_first_date_is_no_time_row(first, said):
+    rows = [*GRID[:3], [first, "BXX301", "BXX501"], *GRID[4:]]
+    assert is_grid(rows, SCHEMES)
+    third, fifth = table_pieces("T", rows, 1, ["CS"], {}, SCHEMES, words)
+    assert third.text.splitlines()[1:] == [
+        "B.E. 2022 scheme, semester 3, all branches. Exam time: 9.30 am to 12.30 pm.",
+        f"{said}: BXX301",
+        "not given: BXX302",
+    ]
+    assert fifth.text.splitlines()[2:] == [f"{said}: BXX501", "15-01-2027: BXX503"]
+
+
+def test_two_rows_of_codes_above_the_first_date_are_both_kept():
+    rows = [*GRID[:3], ["", "1BXPA103", ""], ["", "B**302*", ""], *GRID[3:]]
+    third = table_pieces("T", rows, 1, ["CS"], {}, SCHEMES, words)[0]
+    assert third.text.splitlines()[2:4] == ["not given: 1BXPA103", "not given: BCS302"]
+
+
 @pytest.mark.parametrize(
     "text",
     [

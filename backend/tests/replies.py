@@ -4,8 +4,8 @@ MISSING = json.dumps({"about_exams": True, "found": False})
 OTHER = json.dumps({"about_exams": False})
 
 
-def blank(*pieces):
-    return json.dumps({"about_exams": True, "found": False, "not_given": list(pieces)})
+def blank(row):
+    return json.dumps({"about_exams": True, "row": row, "found": False})
 
 
 def found(answer, *sources):
