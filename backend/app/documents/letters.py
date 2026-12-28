@@ -17,7 +17,7 @@ type FindWord = Callable[[str, list[str]], str | None]
 
 
 @dataclass
-class _Match:
+class _Matching:
     tokens: list[str]
     open_tokens: dict[int, str]
     open_words: dict[int, str]
@@ -42,7 +42,7 @@ def _close(block_words: list[str], token: str, words: list[str]) -> str | None:
     return next(iter(get_close_matches(token, words, 1, MIN_CLOSENESS)), None)
 
 
-def _use_words(match: _Match, find: FindWord) -> None:
+def _use_words(match: _Matching, find: FindWord) -> None:
     for index, token in list(match.open_tokens.items()):
         found = find(token, list(match.open_words.values()))
         if found is not None:
@@ -51,7 +51,7 @@ def _use_words(match: _Match, find: FindWord) -> None:
             del match.open_words[next(i for i, word in match.open_words.items() if word == found)]
 
 
-def _keep_parts(match: _Match) -> str:
+def _keep_parts(match: _Matching) -> str:
     joined = "".join(_letters(word) for word in match.open_words.values())
     kept = ""
     for index, token in list(match.open_tokens.items()):
@@ -63,7 +63,7 @@ def _keep_parts(match: _Match) -> str:
 
 
 def _match(tokens: list[str], words: list[str]) -> tuple[list[str], set[int], list[int]]:
-    match = _Match(list(tokens), dict(enumerate(tokens)), dict(enumerate(words)))
+    match = _Matching(list(tokens), dict(enumerate(tokens)), dict(enumerate(words)))
     _use_words(match, _equal)
     _use_words(match, _same_letters)
     kept = _keep_parts(match)
