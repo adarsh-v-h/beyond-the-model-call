@@ -15,8 +15,9 @@ about_exams is true when the question has anything to do with exams, papers, hal
 results, fees or certificates, even when no piece mentions it. When you are not sure, it is true.
 found is true only when a piece states the answer. Then give the numbers of the pieces that \
 state it in sources, and the answer.
-When found is false, not_given lists the numbers of the pieces whose row for the thing asked \
-about says "not given" for exactly the detail the student wants. It is empty when no piece does.
+row copies, word for word, the one line of a table that is about the thing asked about. It is \
+empty when no line is. Decide found from that line only. "not given" in it means that the document \
+leaves that value empty.
 Write the answer in plain, short English, as full sentences, with complete dates including the \
 year. Say only what a piece states. Never combine rules to reach a conclusion that no piece states.
 If pieces disagree, follow the piece with the narrower audience, then the one with the newer \
@@ -31,6 +32,7 @@ class Reply:
     kind: str
     answer: str
     sources: list[int]
+    row: str = ""
 
 
 def _piece(number: int, hit: Hit) -> str:
@@ -40,6 +42,10 @@ def _piece(number: int, hit: Hit) -> str:
         f'semester="{escape(hit.audience.semester)}" branch="{escape(hit.audience.branch)}" '
         f'title="{escape(hit.title)}" issued="{issued}">{escape(hit.text, quote=False)}</piece>'
     )
+
+
+def unescaped(copied: str) -> str:
+    return copied.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
 
 def build_prompt(question: str, hits: list[Hit], student: Audience, today: date) -> tuple[str, str]:
@@ -63,34 +69,27 @@ def _shape(properties: dict) -> dict:
 
 
 def reply_schema(count: int) -> dict:
-    numbers = {
+    sources = {
         "type": "array",
         "items": {"type": "integer", "enum": list(range(1, count + 1))},
+        "minItems": 1,
     }
+    row = {"type": "string"}
     return {
         "anyOf": [
             _shape({"about_exams": {"const": False}}),
+            _shape({"about_exams": {"const": True}, "row": row, "found": {"const": False}}),
             _shape(
                 {
                     "about_exams": {"const": True},
-                    "found": {"const": False},
-                    "not_given": numbers,
-                }
-            ),
-            _shape(
-                {
-                    "about_exams": {"const": True},
+                    "row": row,
                     "found": {"const": True},
-                    "sources": {**numbers, "minItems": 1},
+                    "sources": sources,
                     "answer": {"type": "string", "minLength": 1},
                 }
             ),
         ]
     }
-
-
-def _is_piece(number: object, count: int) -> bool:
-    return type(number) is int and 1 <= number <= count
 
 
 def parse_reply(text: str, count: int) -> Reply:
@@ -101,10 +100,8 @@ def parse_reply(text: str, count: int) -> Reply:
     match reply:
         case {"about_exams": False}:
             return Reply("not_about_exams", "", [])
-        case {"about_exams": True, "found": False, "not_given": [*numbers]} if named := [
-            n for n in numbers if _is_piece(n, count)
-        ]:
-            return Reply("not_given", "", list(dict.fromkeys(named)))
+        case {"about_exams": True, "found": False, "row": str(row)}:
+            return Reply("not_in_documents", "", [], row)
         case {"about_exams": True, "found": False}:
             return Reply("not_in_documents", "", [])
         case {
@@ -112,6 +109,6 @@ def parse_reply(text: str, count: int) -> Reply:
             "found": True,
             "sources": [_, *_] as sources,
             "answer": str(answer),
-        } if answer.strip() and all(_is_piece(n, count) for n in sources):
+        } if answer.strip() and all(type(n) is int and 1 <= n <= count for n in sources):
             return Reply("answer", answer.strip(), list(dict.fromkeys(sources)))
     return Reply("bad", "", [])

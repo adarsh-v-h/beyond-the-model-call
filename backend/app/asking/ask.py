@@ -11,8 +11,8 @@ from app.asking.clean import clean
 from app.asking.closing import ClosingRule
 from app.asking.events import Event, Outcome, Path, answered, fallback
 from app.asking.flight import SingleFlight
-from app.asking.prompt import build_prompt, parse_reply, reply_schema
-from app.asking.retrieve import live, search
+from app.asking.prompt import build_prompt, parse_reply, reply_schema, unescaped
+from app.asking.retrieve import Hit, live, search
 from app.asking.screen import screen
 from app.asking.store import Asked, Store, Trace
 from app.audience import Audience, audience_params, fits, within
@@ -66,6 +66,13 @@ def _sources(found: Iterable[tuple[str, date | None, int | None, bool]]) -> list
 def _from_memory(answer: CachedAnswer, path: Path) -> Outcome:
     found = ((s["title"], s["issued_on"], s["page_no"], s["sample"]) for s in answer.sources)
     return answered(answer.id, answer.text, _sources(found), path)
+
+
+def _copies_blank_row(row: str, sent: list[Hit]) -> bool:
+    words = unescaped(row).split()
+    return has_blank(" ".join(words)) and any(
+        line.split() == words for hit in sent for line in hit.text.splitlines()
+    )
 
 
 class Asker:
@@ -196,13 +203,11 @@ class Asker:
         reply = parse_reply(text, count)
         if reply.kind == "bad":
             return BUSY
-        if reply.kind == "not_given" and any(
-            has_blank(asked.sent[number - 1].text) for number in reply.sources
-        ):
+        if reply.kind == "not_in_documents" and _copies_blank_row(reply.row, asked.sent):
             self._store.unanswered(asked)
             return NOT_GIVEN
         if reply.kind != "answer":
-            about_exams = reply.kind != "not_about_exams" or self._names_exams(asked.cleaned)
+            about_exams = reply.kind == "not_in_documents" or self._names_exams(asked.cleaned)
             return self._without_answer(asked, about_exams)
         cited = sorted(
             {asked.sent[number - 1] for number in reply.sources}, key=lambda hit: hit.chunk_id
