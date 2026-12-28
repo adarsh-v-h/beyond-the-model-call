@@ -169,10 +169,11 @@ Only RapidOCR uses this method, in `scan_reader.py`. PaddleOCR-VL reads tables i
 
 - `is_grid` decides whether a table is a timetable grid. Two things must hold: some row has a date in its first column, and the header of a later column names a scheme or exactly one semester. The header is the rows above the time row; the time row itself does not count. A header cell with the same text as the first cell of its row is skipped, because it is a title over the whole table. Without this rule, a plain list with the date in its first column was taken for a grid, and its subject names and fees were lost.
 - `table_pieces` reads its own header without that skip, because a title over the whole table can name the scheme of a real grid.
-- Rows whose first cell holds a date are exam rows. The row just above the first exam row holds the exam times; the rows above that describe each column.
+- The exam rows start at the first row with a date (`02-01-2027`) in its first cell. While the row above holds a subject code in a later column, that row is an exam row too. Without this, a grid whose first date is blank or written as `12 Jan 2027` lost that row, and its codes were shown as the exam time. Here a subject code is a capital letter, then one or more capital letters or `*`, then at least three digits: `BXX501`, `1BXPA103` or `B**302`, but not `2022 Scheme`. `is_grid` and `table_pieces` share this rule.
+- The row just above the first exam row holds the exam times; the rows above that describe each column.
 - A column's scheme is the first scheme from `config.yaml` that appears as a whole word in its header. Its semester is the one Roman numeral (I to VIII) in its header; none or several gives no semester.
 - Each cell is split on `/` into subject codes; spaces and a lone `*` are removed. A code needs a letter (or `**`) and at least two digits; dashes and stray marks are dropped.
-- A blank first cell is written as `not given: BCS503`, so a code without a date is still found. Any other blank cell of a grid is left out, because there a blank means "no exam".
+- The first cell of an exam row is written as it is (`12 Jan 2027: BXX501`). A blank one is written as `not given: BCS503`, so a code without a date is still found. Any other blank cell of a grid is left out, because there a blank means "no exam".
 - Codes such as `B**502` hold the branch as `**`. Such a column gives one piece per branch, with `**` replaced by the branch code (`BCS502`). Other columns, whose codes hold no `**`, give one piece labelled for all branches (`ALL` in `app/audience.py`).
 - Each piece lists the scheme, semester, branch and exam time, then one line per exam date with the codes and subject names from `data/subjects.csv`, looked up by the column's scheme and the code. A column with no scheme gets no names. When the next line would take the piece over 400 tokens, a new piece starts with the same two top lines and the same labels.
 
@@ -298,10 +299,9 @@ The category router, `dedupe_max` and the token budget of the design are not bui
    - Otherwise: the off-topic message. Nothing is recorded in `unanswered`.
 
    `unanswered` counts by cleaned wording and audience, and keeps the first wording typed and the category suggested then. A question that misses again after a withdraw comes back as a new row.
-6. **One model call** (`prompt.py`). The pieces at `retrieve_min` or above go to Nemotron with today's India date and the student's profile. `&`, `<` and `>` in a piece are escaped, so its text cannot close its own tag. `parse_reply` checks the whole reply (see "The reply format") and gives one of five kinds:
+6. **One model call** (`prompt.py`). The pieces at `retrieve_min` or above go to Nemotron with today's India date and the student's profile. `&`, `<` and `>` in a piece are escaped, so its text cannot close its own tag. `parse_reply` checks the whole reply (see "The reply format") and gives one of four kinds:
    - `answer`: goes on to step 7.
-   - `not_in_documents`: the not-found message and an `unanswered` row.
-   - `not_given`: the model says that the document leaves exactly this value blank. When `has_blank` is true for at least one piece it names, the student gets "The document does not give this detail. Please ask the exam section." (kind `not_given`, path `fallback`). Otherwise it is treated like `not_in_documents`. Both ways add an `unanswered` row, also when the question holds none of the `exam_words`. Nothing is saved as an answer, so the model is asked again next time.
+   - `not_in_documents`: the not-found message and an `unanswered` row. When the table row that the model copied has a blank, and that row really is in a piece that was sent, the student gets "The document does not give this detail. Please ask the exam section." instead (kind `not_given`, path `fallback`). Nothing is saved as an answer, so the model is asked again next time.
    - `not_about_exams`: the off-topic message and no `unanswered` row. When the question holds one of the `exam_words`, it is treated like `not_in_documents`.
    - `bad`: the busy message with path `error`. A model error gives the same. Nothing is saved or recorded in `unanswered`, and the text is never shown.
 
@@ -312,20 +312,21 @@ Every question writes one `query_log` row: the text as typed, the profile, the p
 
 ### The reply format
 
-`reply_schema(count)` describes the three shapes a reply may have, with the piece numbers limited to the pieces that were sent. The service makes the model keep to it.
+`reply_schema(count)` describes the three shapes a reply may have, with the source numbers limited to the pieces that were sent. The service makes the model keep to it.
 
 | Shape | Kind |
 |---|---|
 | `{"about_exams": false}` | `not_about_exams` |
-| `{"about_exams": true, "found": false, "not_given": []}` | `not_in_documents` |
-| `{"about_exams": true, "found": false, "not_given": [2]}` | `not_given` |
-| `{"about_exams": true, "found": true, "sources": [1, 3], "answer": "..."}` | `answer` |
+| `{"about_exams": true, "row": "Date: not given; Fee: 500.", "found": false}` | `not_in_documents` |
+| `{"about_exams": true, "row": "", "found": true, "sources": [1, 3], "answer": "..."}` | `answer` |
 
 `parse_reply` trusts none of it and checks the reply again. Text that is not JSON, a missing field, a wrong type (`1` is not `true`, and `true` is not the number 1), a blank answer, no sources or a source outside the pieces sent gives `bad`. Sources keep their order without repeats.
 
-`not_given` lists the pieces whose row says "not given" for exactly the detail the student wants. Here a wrong number does not make the reply `bad`: numbers that are not valid are ignored. When the list is missing or no valid number is left, the kind is `not_in_documents`.
+`row` is the one line of a table that is about the thing asked about, copied word for word, or empty when there is none. The model copies it before it decides `found`, so it looks at one row and does not mix it up with a blank in another row. `parse_reply` keeps it only for `not_in_documents`. A missing `row`, or one that is not a string, counts as empty and never makes the reply `bad`.
 
-The app checks the named pieces itself with `has_blank`, because the model cannot be trusted to name only blanks that are there. Known limit: the check is for the piece, not for the row. A piece with one blank passes for any of its rows. The student is sent to the exam section either way.
+`Asker` then decides whether the value is blank. The row must hold a blank (`has_blank`) and must be a whole line of a piece that was sent. The app checks the second part itself, because the model cannot be trusted to copy a row that is there. Before the comparison `unescaped` turns `&amp;`, `&lt;` and `&gt;` back into `&`, `<` and `>`, and every run of white space counts as one space.
+
+Known limit: when a row has two values and only the other one is blank, the row still passes if the model wrongly says that it found nothing. The student is sent to the exam section either way.
 
 ### The answer model
 
