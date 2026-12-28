@@ -10,6 +10,7 @@ from app.adapters.ports import Block, Page
 from app.config import load_config
 from app.documents.ingest import ingest
 from app.parts import build_parts
+from tests.grids import table
 
 
 class SeeingReader(FakeScanReader):
@@ -49,7 +50,7 @@ def upload(conn, parts, data):
 def test_a_scan_with_headings_and_a_table_becomes_pieces(conn, settings):
     blocks = [
         Block("heading", "Fees"),
-        Block("table", "", [["Service", "Late"], ["Repeat slot", "Rs 515"]], 1),
+        Block("table", "", table([["Service", "Late"], ["Repeat slot", "Rs 515"]])),
         Block("heading", "Steps"),
         Block("text", "Report 25 minutes before your slot."),
         Block("image", ""),
@@ -62,8 +63,8 @@ def test_a_scan_with_headings_and_a_table_becomes_pieces(conn, settings):
         (document_id,),
     ).fetchall()
     assert rows == [
-        ("Lab notice\nFees\n\nService: Repeat slot; Late: Rs 515.", 1, "2022", "5", "pending"),
         ("Lab notice\nSteps\n\nReport 25 minutes before your slot.", 1, "2022", "5", "pending"),
+        ("Lab notice\nFees\n\nService: Repeat slot; Late: Rs 515.", 1, "2022", "5", "pending"),
     ]
 
 
