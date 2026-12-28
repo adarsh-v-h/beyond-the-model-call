@@ -3,7 +3,7 @@ import numpy as np
 from rapidocr import RapidOCR
 
 from app.adapters.ports import Block, TextBox
-from app.documents.pieces import find_sections
+from app.documents.pieces import text_blocks
 from app.documents.tables import find_grid, place
 
 TABLE_HEADER_ROWS = 1
@@ -26,12 +26,7 @@ def to_blocks(image: np.ndarray, boxes: list[TextBox]) -> list[Block]:
     grid = find_grid(image)
     if grid is not None:
         return [Block("table", "", place(boxes, grid, TABLE_HEADER_ROWS))]
-    blocks = []
-    for heading, paragraphs in find_sections(_reading_order(boxes)):
-        if heading:
-            blocks.append(Block("heading", heading))
-        blocks += [Block("text", paragraph) for paragraph in paragraphs]
-    return blocks
+    return text_blocks(_reading_order(boxes))
 
 
 class RapidOcrReader:

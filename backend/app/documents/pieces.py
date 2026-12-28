@@ -2,6 +2,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from app.adapters.ports import Block
 from app.audience import ALL
 
 DATE = re.compile(r"\d{2}-\d{2}-\d{4}")
@@ -79,6 +80,15 @@ def find_sections(text: str) -> list[Section]:
     return sections
 
 
+def text_blocks(text: str) -> list[Block]:
+    blocks = []
+    for heading, paragraphs in find_sections(text):
+        if heading:
+            blocks.append(Block("heading", heading))
+        blocks += [Block("text", paragraph) for paragraph in paragraphs]
+    return blocks
+
+
 def _join_short_leading(sections: list[Section]) -> list[Section]:
     if len(sections) < 2 or sections[0][0] is not None:
         return sections
@@ -125,12 +135,6 @@ def split_sections(
         units = [unit for paragraph in paragraphs for unit in _cut(paragraph, fits)]
         pieces += [top + body for body in _pack(units, "\n\n", fits)]
     return pieces
-
-
-def split_text(
-    title: str, text: str, count: Callable[[str], int], max_tokens: int = MAX_PIECE_TOKENS
-) -> list[str]:
-    return split_sections(title, find_sections(text), count, max_tokens)
 
 
 def _column_name(header: list[list[str]], col: int) -> str:
