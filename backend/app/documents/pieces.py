@@ -29,6 +29,7 @@ class PieceDraft:
     semester: str | None
     branch: str | None
     category: str | None
+    block: int | None = None
 
 
 def _paragraphs(text: str) -> list[list[str]]:
@@ -42,7 +43,7 @@ def _paragraphs(text: str) -> list[list[str]]:
     return [lines for lines in paragraphs if lines]
 
 
-def _has_heading_shape(line: str) -> bool:
+def has_heading_shape(line: str) -> bool:
     return (
         len(line.split()) <= HEADING_MAX_WORDS
         and not line[0].islower()
@@ -52,7 +53,7 @@ def _has_heading_shape(line: str) -> bool:
 
 
 def _is_heading(lines: list[str], i: int) -> bool:
-    if not _has_heading_shape(lines[i]):
+    if not has_heading_shape(lines[i]):
         return False
     if len(lines) == 1:
         return True
