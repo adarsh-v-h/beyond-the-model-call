@@ -273,7 +273,7 @@ Each sits behind one small interface and is chosen in one place: embedder, answe
 | Reply | Meaning |
 |---|---|
 | `{"about_exams": false}` | Not about exams |
-| `{"about_exams": true, "found": false}` | About exams, but no piece states the answer |
+| `{"about_exams": true, "found": false, "not_given": [2]}` | About exams, but no piece states the answer. `not_given` lists the pieces that say "not given" for exactly this detail, and is often empty |
 | `{"about_exams": true, "found": true, "sources": [1, 3], "answer": "..."}` | An answer. The sources come first, so the model picks the pieces before it writes |
 
 - The reply is checked again on our side: the types, an answer that is not blank, and at least one source among the numbers that were sent.
@@ -292,6 +292,7 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 
 | File | Holds | Sets |
 |---|---|---|
+| `eval/blanks.csv` | 20 questions on three tables of `eval/tables/`: 8 about a value the table leaves blank, 12 about a value next to it | The mark "not given" and the rule of the prompt about a blank |
 | `eval/retrieval.csv` | 60 questions: 50 on topic with the piece that should be found, 10 off topic | `retrieve_min` |
 | `eval/audience.csv` | The same five questions from two branches | `similar_question_min`; it also informs the hand-set `match_min` |
 | `eval/answers.csv` | 40 questions with the fact the answer must hold, or `NOT_FOUND`; run against the real model | Whether the answers are right |
