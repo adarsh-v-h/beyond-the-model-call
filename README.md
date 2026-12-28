@@ -42,7 +42,7 @@ flowchart TD
 
 **"Thanks" is not a question.** A student who ends with "ok thanks" does not need a paragraph back. Such a message gets a thumbs-up on the student's own message and no reply. A small classifier we call High Five decides this from one extra embedding of the message, in about 2.5 ms and with no model call. It is five small networks that must all agree, trained ahead of time on 618 hand-written examples and on 5,978 chat messages from Google's Schema-Guided Dialogue data set that two AI readers labelled, and each network also gets 4,666 made-up rows of its own, such as a closing with a topic word added, often misspelled. The rule we held it to: a message that needs a reply must never get only a thumbs-up, so anything with a question mark, or a closing with a question added, is answered as usual. On 163 messages it had never seen, none of the 93 that needed a reply got a thumbs-up, and 63 of the 70 closing messages did. None of 60 unseen complaints such as "that didn't help" got a thumbs-up. On 600 labelled messages from Google's data that it had never seen, none of the 300 that needed a reply got a thumbs-up, and 256 of the 300 closing messages did. How it works, its data and its cost are in [docs/high-five.md](docs/high-five.md).
 
-**Real documents are messy.** Timetables are tables, and some circulars are scans. PDFs with text are read directly. Scans and photos are made straight and read on the laptop by PaddleOCR-VL-1.8, a small open model that keeps tables, lists and charts in their form, so each subject code stays under its semester. On 27 test pages it got 548 of the 549 table cells and subject codes we checked right. On the five table pages of the real timetable, scanned straight, it gave 156 of 157 subject codes with the right date and time; RapidOCR gave 133, because it loses the date in merged cells. [docs/results.md](docs/results.md) lists its mistakes. A person checks every piece next to the page before any student can see it.
+**Real documents are messy.** Timetables are tables, and some circulars are scans. Scans and photos are made straight. All pages are read on the laptop by PaddleOCR-VL-1.8, a small open model that keeps tables, lists and charts in their form, so each subject code stays under its semester. When a PDF has text, its own letters correct the spelling. On 27 test pages it got 548 of the 549 table cells and subject codes we checked right. On the five table pages of the real timetable, scanned straight, it gave 156 of 157 subject codes with the right date and time; RapidOCR gave 133, because it loses the date in merged cells. [docs/results.md](docs/results.md) lists its mistakes. A person checks every piece next to the page before any student can see it.
 
 ![The admin review page: the uploaded page on the left, one piece of its text on the right with its scheme, semester, branch and topic, and the existing piece it is 98% similar to](docs/images/admin-review.png)
 
@@ -95,7 +95,7 @@ SGD is by Rastogi, Zang, Sunkara, Gupta and Khaitan ([Towards Scalable Multi-dom
 | Database and search | PostgreSQL with pgvector |
 | Embeddings | bge-small-en-v1.5, run on the laptop with FastEmbed |
 | Answers | Nemotron 3 Ultra on the NVIDIA API, with Nemotron 3.5 Super VL as the backup |
-| Scans | PaddleOCR-VL-1.8 on Apple chips, RapidOCR elsewhere |
+| Page reader, for scans and PDFs with text | PaddleOCR-VL-1.8 on Apple chips, RapidOCR elsewhere |
 | Pages | React, Vite, TypeScript, plain CSS |
 | Tests | pytest, Vitest, Playwright |
 
@@ -161,7 +161,7 @@ cd backend && .venv/bin/python -m app.run
 cd frontend && npm run dev
 ```
 
-The first start downloads the embedding model (about 70 MB) and creates the tables. Scans are read by PaddleOCR-VL on a Mac with an Apple chip and by RapidOCR on every other machine. RapidOCR loses tables on tilted pages and the dates in merged cells. The first scan you upload downloads PaddleOCR-VL (about 1.9 GB); without a network that upload fails. To download it before, for example before a demo:
+The first start downloads the embedding model (about 70 MB) and creates the tables. Scans and PDFs with text are read by PaddleOCR-VL on a Mac with an Apple chip. On every other machine RapidOCR reads the scans, and a PDF with text uses its plain text. RapidOCR loses tables on tilted pages and the dates in merged cells. The first document you upload downloads PaddleOCR-VL (about 1.9 GB); without a network that upload fails. To download it before, for example before a demo:
 
 ```
 cd backend && .venv/bin/hf download PaddlePaddle/PP-DocLayoutV3_safetensors --revision e4f489dc536556fc1be02b973ba06756e0d4a2ac --cache-dir ../data/models && .venv/bin/hf download mlx-community/PaddleOCR-VL-1.8-bf16 --revision 219fa00947a7e8b1af42acf87fe7ad0ab0c29198 --cache-dir ../data/models

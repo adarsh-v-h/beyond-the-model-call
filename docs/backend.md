@@ -96,6 +96,7 @@ A text page is read from its picture, like a scan. The plain text of a PDF does 
 - The box is the tight box around the characters, in pixels of `Page.image`, so `y0` is the top. pdfium itself converts the page points to pixels, so turned pages are right too.
 - pdfium gives a hyphen at the end of a line as U+0002, with no white space after it. It becomes `-` and ends its word. Without this, the two halves would be one word with one box over two lines.
 - Other characters that cannot be printed are skipped.
+- A word whose centre lies outside the picture is left out, because nobody can see it.
 - An uploaded picture has no words.
 
 **The block of a word.** A word belongs to the block whose area holds the centre of the word. When several blocks hold it, the smallest one gets it; of equal ones, the first. An image holds no words, because the text of an image is not kept in its block. A block without any word stays as the reader gave it, for example a stamp that is a picture.
@@ -104,21 +105,21 @@ A text page is read from its picture, like a scan. The plain text of a PDF does 
 
 1. The token equals a word. It stays.
 2. The token has the same letters as a word. It becomes the word, because only signs or capitals differ: `9:30` becomes `9.30`.
-3. The token has at least 4 letters, and they are part of the letters of the open words joined in order. It stays, because the words are only divided in another way: a word broken over two lines, or two words run together. Shorter tokens would fit by chance. This step does not use up a word.
-4. The token is at least 0.8 like a word (`difflib`). It becomes the closest word, because the reader misread a letter: `KBKKK107/207` becomes `BKBKK107/207`. A token that equals any word of the block skips this step, also when that word is already used. When the reader copies one date into two rows and drops another date, the copy must not turn into the dropped date. It stays and is unmatched.
+3. Words that are broken or run together. A run of open words that stand one after the other has, joined, the same letters as one open token, or a run of open tokens has the same letters as one open word. The joined letters must be at least 4, because shorter ones would fit by chance. The tokens stay, and all words and tokens of the run are used up. A token that is only a part of a word does not match: `2027` in place of `12-01-2027` is a loss, and it must get a mark.
+4. The token is at least 0.8 like a word (`difflib`). It becomes the closest word, because the reader misread a letter: `KBKKK107/207` becomes `BKBKK107/207`. A token that equals any word of the block skips this step, also when that word is already used. When the reader copies one date into two rows and drops another date, the copy must not turn into the dropped date. It stays and is unmatched. The match is doubtful when the digits of the token, in order, are not all found in the digits of the word. The reader then saw another digit, and two dates on one page are so alike that the closest one can be the wrong one: `18-12-2025` for `17-12-2025` is doubtful. A lost digit, as in `12-01-202` for `12-01-2027`, or a letter in place of a digit is not.
 5. Any other token stays and is unmatched. A token without letters or digits, such as `•`, is never unmatched.
 
 White space between the tokens stays as the reader gave it.
 
-**Headings, texts and captions.** After the matching, the letters of the block are compared with the letters of its words, in any order. When they are the same, the corrected text is kept, with its line breaks. When they differ, the reader added or dropped something, so the words of the PDF, joined with spaces, replace the text. A list mark (`•`, `-`, `–` or `*`) at the start of the reader's text stays in front when the words have none, because a list mark can be a drawing and not a letter.
+**Headings, texts and captions.** After the matching, the letters of the block are compared with the letters of its words, in any order. When they are the same and no match was doubtful, the corrected text is kept, with its line breaks. Else the reader added, dropped or misread something, so the words of the PDF, joined with spaces, replace the text. A list mark (`•`, `-`, `–` or `*`) at the start of the reader's text stays in front when the words have none, because a list mark can be a drawing and not a letter.
 
-**Tables and charts.** A cell with an unmatched token gets `unsure`, because that text is not in the PDF at that place. A cell that was unsure stays unsure. Numbers that the reader estimates from the bars of a chart are therefore unsure when they are not printed.
+**Tables and charts.** A cell with an unmatched token gets `unsure`, because that text is not in the PDF at that place. A cell with a doubtful match gets the word of the PDF and `unsure`, because the word can belong to another row. A cell that was unsure stays unsure. Numbers that the reader estimates from the bars of a chart are therefore unsure when they are not printed.
 
-**Words left over.** No word may get lost. Two kinds are left over: words that no block holds, and words of a table or chart that no token used in step 1, 2 or 4 and whose letters are not in the tokens of step 3. The second check looks only at the tokens of step 3 and not at all cells, because a dropped `5` would hide behind `BXX501`. Words without letters or digits do not count. All words left over become one text block at the end of the page, in the order of the PDF text, with the box around them as its area. A number alone that no block holds is a page number and is dropped.
+**Words left over.** No word may get lost. Two kinds are left over: words that no block holds, and words of a table or chart that no step used. Words without letters or digits do not count. All words left over become one text block at the end of the page, in the order of the PDF text, with the box around them as its area. A number alone that no block holds is a page number and is dropped.
 
 **The fallback.** The page uses its own text when the reader gives no blocks, or a block without an area, as RapidOCR does. Without areas nobody knows which word belongs to which block. `text_blocks` makes heading and text blocks from the text, so the tables of such a page lose their rows, and its blocks have no area.
 
-**Known limit.** A scanned PDF with a hidden text layer counts as a text page. Its picture is not straightened, and its hidden text corrects the reader, although that text comes from another reader and can be wrong.
+**Known limits.** Two values that the reader swaps between rows are not noticed, because all cells of a table are matched together and both values are words of the PDF. A scanned PDF with a hidden text layer counts as a text page. Its picture is not straightened, and its hidden text corrects the reader, although that text comes from another reader and can be wrong.
 
 ### Keeping the blocks: `blocks.py`
 
