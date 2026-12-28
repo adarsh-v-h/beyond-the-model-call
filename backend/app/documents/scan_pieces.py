@@ -45,15 +45,15 @@ def scan_pieces(
                 paragraphs.append(paragraph)
         elif block.kind == "table":
             dated = table_pieces(
-                title, block.rows, page_no, sorted(spellings), subjects, schemes, count
+                title, block.table.filled(), page_no, sorted(spellings), subjects, schemes, count
             )
             timetables += dated
             if not dated:
-                paragraphs += row_sentences(block.rows, block.header_rows)
+                paragraphs += row_sentences(block.table.filled(), block.table.header_rows)
         elif block.kind == "chart":
             section = (
                 _chart_top(blocks, position, heading),
-                row_sentences(block.rows, block.header_rows),
+                row_sentences(block.table.filled(), block.table.header_rows),
             )
             charts += split_sections(title, [section], count)
     return [

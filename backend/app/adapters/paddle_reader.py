@@ -1,5 +1,6 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ from PIL import Image
 
 from app.adapters.paddle_text import Region, keep_regions, to_block
 from app.adapters.ports import Block
+from app.documents.tables import has_lines
 
 LAYOUT_REPO = "PaddlePaddle/PP-DocLayoutV3_safetensors"
 LAYOUT_REVISION = "e4f489dc536556fc1be02b973ba06756e0d4a2ac"
@@ -69,11 +71,17 @@ class PaddleOcrReader:
         if self._layout is None:
             self._load()
         page = Image.fromarray(image)
-        blocks = [
-            to_block(region.label, self._read_region(page, region))
-            for region in self._find_regions(page)
-        ]
+        blocks = [self._read_block(page, region) for region in self._find_regions(page)]
         return [block for block in blocks if block is not None]
+
+    def _read_block(self, page: Image.Image, region: Region) -> Block | None:
+        block = to_block(region.label, self._read_region(page, region))
+        if block is None:
+            return None
+        table = block.table
+        if block.kind == "table":
+            table = replace(table, lined=has_lines(np.asarray(_crop(page, region)), table.rows))
+        return replace(block, table=table, area=tuple(round(value) for value in region.box))
 
     def _find_regions(self, page: Image.Image) -> list[Region]:
         found = self._layout.detect(page, conf=LAYOUT_MIN_SCORE, img_size=LAYOUT_IMAGE_SIZE)
