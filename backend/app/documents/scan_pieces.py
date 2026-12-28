@@ -7,6 +7,7 @@ from app.documents.pieces import (
     PieceDraft,
     Section,
     has_heading_shape,
+    is_grid,
     label_pieces,
     row_sentences,
     split_sections,
@@ -60,7 +61,7 @@ def table_drafts(
 ) -> list[PieceDraft]:
     rows = table.filled()
     drafts: list[PieceDraft] = []
-    if kind == "table":
+    if kind == "table" and is_grid(rows, schemes):
         drafts = table_pieces(title, rows, page_no, sorted(spellings), subjects, schemes, count)
     if not drafts:
         section = (heading, row_sentences(rows, table.header_rows))

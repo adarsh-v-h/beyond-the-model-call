@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from app.adapters.ports import Block
 from app.audience import ALL
 
+BLANK = "not given"
+WRITTEN_BLANK = re.compile(rf": {BLANK}(?=[;.]|$)|^{BLANK}: ", re.MULTILINE)
 DATE = re.compile(r"\d{2}-\d{2}-\d{4}")
 ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8}
 ROMAN_WORD = re.compile(rf"\b({'|'.join(sorted(ROMAN, key=len, reverse=True))})\b")
@@ -148,14 +150,21 @@ def row_sentences(rows: list[list[str]], header_rows: int) -> list[str]:
         header, data = [], rows
     sentences = []
     for row in data:
+        values = [cell.strip() for cell in row]
+        if not any(values):
+            continue
         parts = []
-        for col, cell in enumerate(row):
-            if value := cell.strip():
-                name = _column_name(header, col)
-                parts.append(f"{name}: {value}" if name else value)
-        if parts:
-            sentences.append("; ".join(parts).rstrip(".") + ".")
+        for col, value in enumerate(values):
+            if name := _column_name(header, col):
+                parts.append(f"{name}: {value or BLANK}")
+            elif value:
+                parts.append(value)
+        sentences.append("; ".join(parts).rstrip(".") + ".")
     return sentences
+
+
+def has_blank(text: str) -> bool:
+    return WRITTEN_BLANK.search(text) is not None
 
 
 def label_pieces(
@@ -187,6 +196,26 @@ def _scheme(header: str, schemes: list[str]) -> str | None:
     return match.group(1) if match else None
 
 
+def _first_dated(rows: list[list[str]]) -> int | None:
+    return next((i for i, row in enumerate(rows) if DATE.search(row[0])), None)
+
+
+def _header_rows(rows: list[list[str]], first_dated: int) -> list[list[str]]:
+    return rows[: max(first_dated - 1, 0)]
+
+
+def is_grid(rows: list[list[str]], schemes: list[str]) -> bool:
+    first = _first_dated(rows)
+    if first is None:
+        return False
+    header_rows = _header_rows(rows, first)
+    headers = (
+        " ".join(row[col] for row in header_rows if row[col] != row[0])
+        for col in range(1, len(rows[0]))
+    )
+    return any(_scheme(header, schemes) or _semester(header) for header in headers)
+
+
 def _line(date: str, items: list[str], names: dict[str, str]) -> str:
     named = [f"{item} {names[item]}" if names.get(item) else item for item in items]
     return f"{date}: {'; '.join(named)}"
@@ -202,18 +231,18 @@ def table_pieces(
     count: Callable[[str], int],
     max_tokens: int = MAX_PIECE_TOKENS,
 ) -> list[PieceDraft]:
-    first = next((i for i, row in enumerate(rows) if DATE.search(row[0])), None)
+    first = _first_dated(rows)
     if first is None:
         return []
     data = rows[first:]
     time_row = rows[first - 1] if first else [""] * len(rows[0])
     pieces = []
     for col in range(1, len(rows[0])):
-        header = " ".join(row[col] for row in rows[: max(first - 1, 0)])
+        header = " ".join(row[col] for row in _header_rows(rows, first))
         scheme = _scheme(header, schemes)
         names = {code: name for (key, code), name in subjects.items() if key == scheme}
         semester = _semester(header)
-        dated = [(row[0], _items(row[col])) for row in data]
+        dated = [(row[0] if row[0].strip() else BLANK, _items(row[col])) for row in data]
         dated = [(date, items) for date, items in dated if items]
         if not dated:
             continue
