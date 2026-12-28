@@ -1,0 +1,12 @@
+{
+  "lines": "all",
+  "header_rows": 1,
+  "rows": [
+    ["Sl. No.", "Date", "Subject codes", "Time"],
+    ["1", "12-01-2027 Tuesday", "BXA515A/515B/515C", "9.30 am to 12.30 pm"],
+    ["2", "^", "BXK107/207", "^"],
+    ["3", "13-01-2027 Wednesday", "BKX107/207", "2.00 pm to 5.00 pm"],
+    ["4", "", "1BXPA103", "2.00 pm to 3.00 pm"],
+    ["5", "15-01-2027 Friday", "BXA654A/654B", ""]
+  ]
+}

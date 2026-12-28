@@ -1,0 +1,12 @@
+{
+  "lines": "all",
+  "header_rows": 2,
+  "rows": [
+    ["Hall", "Morning", "<", "Afternoon", "<"],
+    ["^", "Semester", "Seats", "Semester", "Seats"],
+    ["H101", "3", "48", "5", "46"],
+    ["H102", "3", "52", "", "38"],
+    ["H214", "Closed for repair", "<", "1", "62"],
+    ["H215", "7", "", "1", "60"]
+  ]
+}
