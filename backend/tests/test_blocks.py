@@ -403,3 +403,21 @@ def test_a_text_page_with_one_block_without_an_area_falls_back(conn, parts):
         "select text from blocks where document_id = %s and position = 1", (document_id,)
     )
     assert first.fetchone() == ("Late fee",)
+
+
+def test_only_a_timetable_grid_is_kept_as_a_grid(conn, parts):
+    grid = [["Date", "V Semester"], ["Date", "2.00 pm"], ["12-01-2027", "BXX501"]]
+    blocks = [
+        Block("table", "", table(grid, 2)),
+        Block("table", "", replace(DATES, grid=True)),
+        Block("chart", "", table(grid, 2)),
+    ]
+    document_id = upload(conn, parts, blocks)
+    rows = conn.execute(
+        "select content from blocks where document_id = %s order by position", (document_id,)
+    ).fetchall()
+    assert [from_json(row[0]) for row in rows] == [
+        table(grid, 2, grid=True),
+        DATES,
+        table(grid, 2),
+    ]

@@ -160,12 +160,25 @@ def test_two_header_rows_are_joined_and_not_repeated():
     )
 
 
-def test_empty_cells_and_empty_rows_are_left_out():
-    rows = [["Service", "Fee"], ["Slot change", ""], ["", ""], ["Duplicate card", "Rs 85"]]
+def test_an_empty_cell_is_written_as_not_given_and_an_empty_row_is_left_out():
+    rows = [["Service", "Fee"], ["Slot change", ""], ["", " "], ["", "Rs 85"]]
     assert row_sentences(rows, 1) == [
-        "Service: Slot change.",
-        "Service: Duplicate card; Fee: Rs 85.",
+        "Service: Slot change; Fee: not given.",
+        "Service: not given; Fee: Rs 85.",
     ]
+    rows = [["Service", "Fee", "Date"], ["Slot", " ", "Monday"]]
+    assert row_sentences(rows, 1) == ["Service: Slot; Fee: not given; Date: Monday."]
+
+
+def test_an_empty_cell_under_two_header_rows_names_both():
+    rows = [["Room", "Morning"], ["Room", "Seats"], ["A101", ""]]
+    assert row_sentences(rows, 2) == ["Room: A101; Morning, Seats: not given."]
+
+
+def test_an_empty_cell_without_a_column_name_is_left_out():
+    assert row_sentences([["", "Fee"], ["", "Rs 515"]], 1) == ["Fee: Rs 515."]
+    assert row_sentences([["Room", ""]], 1) == ["Room."]
+    assert row_sentences([["A", ""], ["", "B"]], 0) == ["A.", "B."]
 
 
 def test_a_column_without_a_name_gives_only_its_value():

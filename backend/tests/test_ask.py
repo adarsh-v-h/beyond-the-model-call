@@ -20,7 +20,7 @@ from app.config import load_config
 from app.documents.approve import Action, approve
 from app.documents.categories import fill_sample_vectors
 from app.parts import build_parts
-from tests.replies import MISSING, OTHER, found
+from tests.replies import MISSING, OTHER, blank, found
 
 EMB = FakeEmbedder()
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -638,3 +638,53 @@ def test_a_missing_document_question_names_its_topic(pool, settings, config, sam
             "select category from unanswered where question_text = %s", (question,)
         ).fetchone()
     assert row == ("Exam day",)
+
+
+NOT_GIVEN_MESSAGE = "The document does not give this detail. Please ask the exam section."
+
+
+@pytest.mark.parametrize("question", ["wombat lamp systems exam date", "quoll lamp systems"])
+def test_a_blank_in_the_document_is_said_and_listed_and_never_saved(
+    pool, settings, config, question
+):
+    seed(pool, f"{question}\n\nDate: not given; Code: BXX504.", SEM5)
+    model = FakeAnswerModel([blank(1), blank(1)])
+    asker = make_asker(pool, settings, config, model)
+    for count in (1, 2):
+        (event,) = run(asker, question, CS5)
+        assert event.data == {
+            "kind": "not_given",
+            "message": NOT_GIVEN_MESSAGE,
+            "path": "fallback",
+        }
+        assert wanted(pool, question) == count
+        assert len(model.calls) == count
+    assert kinds(pool, question) == ["not_given", "not_given"]
+    assert log_rows(pool, question) == [("fallback", 1, None)] * 2
+
+
+@pytest.mark.parametrize("question", ["numbat kite theory exam date", "potoroo kite theory"])
+def test_a_blank_the_document_does_not_have_is_a_missing_document(pool, settings, config, question):
+    seed(pool, f"{question}\n\nForms are not given on Sunday.", SEM5)
+    asker = make_asker(pool, settings, config, FakeAnswerModel([blank(1)]))
+    (event,) = run(asker, question, CS5)
+    assert event.data == {"kind": "not_found", "message": MISSING_MESSAGE, "path": "fallback"}
+    assert wanted(pool, question) == 1
+
+
+def test_only_the_named_pieces_count_as_blank(pool, settings, config):
+    question = "bilby stone testing exam date"
+    seed(pool, f"{question}\n\nDate: not given; Code: BXX505.", SEM5)
+    seed(pool, f"{question} rules of the hall", SEM5)
+    model = FakeAnswerModel([])
+    asker = make_asker(pool, settings, config, model)
+    order = []
+
+    def reply(system, user, schema, calls):
+        first = user.index("not given") < user.index("rules of the hall")
+        order.append(first)
+        return blank(2 if first else 1)
+
+    model.reply = reply
+    (event,) = run(asker, question, CS5)
+    assert order and event.data["kind"] == "not_found"
