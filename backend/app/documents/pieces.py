@@ -8,6 +8,7 @@ from app.audience import ALL
 BLANK = "not given"
 WRITTEN_BLANK = re.compile(rf": {BLANK}(?=[;.]|$)|^{BLANK}: ", re.MULTILINE)
 DATE = re.compile(r"\d{2}-\d{2}-\d{4}")
+SUBJECT_CODE = re.compile(r"[A-Z][A-Z*]+\d{3}")
 ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8}
 ROMAN_WORD = re.compile(rf"\b({'|'.join(sorted(ROMAN, key=len, reverse=True))})\b")
 LONE_STAR = re.compile(r"(?<!\*)\*(?!\*)")
@@ -196,16 +197,19 @@ def _scheme(header: str, schemes: list[str]) -> str | None:
     return match.group(1) if match else None
 
 
-def _first_dated(rows: list[list[str]]) -> int | None:
-    return next((i for i, row in enumerate(rows) if DATE.search(row[0])), None)
+def _first_data_row(rows: list[list[str]]) -> int | None:
+    first = next((i for i, row in enumerate(rows) if DATE.search(row[0])), None)
+    while first and any(SUBJECT_CODE.search(cell) for cell in rows[first - 1][1:]):
+        first -= 1
+    return first
 
 
-def _header_rows(rows: list[list[str]], first_dated: int) -> list[list[str]]:
-    return rows[: max(first_dated - 1, 0)]
+def _header_rows(rows: list[list[str]], first_data_row: int) -> list[list[str]]:
+    return rows[: max(first_data_row - 1, 0)]
 
 
 def is_grid(rows: list[list[str]], schemes: list[str]) -> bool:
-    first = _first_dated(rows)
+    first = _first_data_row(rows)
     if first is None:
         return False
     header_rows = _header_rows(rows, first)
@@ -231,7 +235,7 @@ def table_pieces(
     count: Callable[[str], int],
     max_tokens: int = MAX_PIECE_TOKENS,
 ) -> list[PieceDraft]:
-    first = _first_dated(rows)
+    first = _first_data_row(rows)
     if first is None:
         return []
     data = rows[first:]
