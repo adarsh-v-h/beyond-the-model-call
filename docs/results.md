@@ -72,6 +72,8 @@ Run on the full demo set: twelve circulars and six pages of a real timetable.
 
 The three search rows were measured again on 28 December 2026. On 19 December the right piece was in the first 10 for all 50 questions. Since 23 December long timetables are split into more pieces, and the right piece for "When is the supply exam?" is now at place 14.
 
+Measured once more on 29 December, after text PDFs started to go through the same reader as scans (`design.md`, section 5): the three search rows are the same. All 13 documents were uploaded again for this, which took 2 minutes and 9 seconds. A page of a text PDF now takes 4.5 seconds at the median and up to 8 seconds, because a model reads it.
+
 The prompt was chosen with the help of 37 of the 38 questions in `topics.csv`, so that score proves little. The 40 in `topics-unseen.csv` were written and committed afterwards, before they were asked once. The one miss: "Which chapters are important for the DBMS paper?" was taken for a question that is not about exams. So this one was not recorded as a missing document. We did not change the prompt after seeing it.
 
 ## Scans and photos
@@ -127,6 +129,7 @@ So a person still checks every piece next to the page before a student can see i
 - All 4 marked mistakes are blank cells in the two tables without lines between the rows. The model joined each one to the date or time next to it. Nothing on such a page shows whether a gap is a blank or a merged cell, so the app marks every merged cell of a table without lines.
 - The mistake without a mark is `--` read as `-`. Both mean that there is no exam.
 - With lines between the rows, every blank cell stayed blank.
+- A PDF page also gets its spelling corrected with the letters of the file. That changed no count here, because the reader had made no spelling mistake.
 
 These pages are drawn by a program, so real photos can be harder. A layout file says `^` for "same cell as above" and `<` for "same cell as on the left". Run it with `cd backend && .venv/bin/python -m scripts.eval.tables` (about 45 seconds, Apple chip).
 
