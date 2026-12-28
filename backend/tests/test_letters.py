@@ -280,3 +280,71 @@ def test_a_number_with_a_sign_is_no_page_number():
     blocks = [Block("text", "Pay fee", area=AREA)]
     fee = TextBox("750/-", 1000, 950, 1010, 960)
     assert with_letters(blocks, page(*words_at("Pay fee"), fee))[-1].text == "750/-"
+
+
+@pytest.mark.parametrize(
+    ("said", "word", "unsure"),
+    [
+        ("18-12-2025", "17-12-2025", True),
+        ("BXX5100", "BXX510", True),
+        ("BXA515A", "BXA575A", True),
+        ("12-01-2O27", "12-01-2027", False),
+        ("12-01-202", "12-01-2027", False),
+        ("KBKKK107", "BKBKK107", False),
+    ],
+)
+def test_a_correction_that_changes_a_digit_is_marked(said, word, unsure):
+    fixed, rest = cells([[said]], word, header_rows=0)
+    assert fixed.cells == (Cell(0, 0, word, unsure=unsure),)
+    assert rest == []
+
+
+def test_a_text_with_a_changed_digit_takes_the_words_of_the_pdf():
+    said = "Paper 1 is on 17-12-2025 and paper 2 on 18-12-2025"
+    pdf = "Paper 1 is on 16-12-2025 and paper 2 on 17-12-2025"
+    assert read(said, pdf) == pdf
+
+
+def test_a_part_of_a_date_is_marked_and_the_whole_date_comes_back():
+    fixed, rest = cells([["Date"], ["2027"]], "Date 12-01-2027")
+    assert fixed.cells[1] == Cell(1, 0, "2027", unsure=True)
+    assert [block.text for block in rest] == ["12-01-2027"]
+
+
+def test_a_value_that_only_looks_like_parts_of_two_words_is_marked():
+    fixed, rest = cells([["Seats"], ["1050"]], "Seats BXX510 500")
+    assert fixed.cells[1] == Cell(1, 0, "1050", unsure=True)
+    assert [block.text for block in rest] == ["BXX510 500"]
+
+
+def test_a_value_the_reader_split_in_two_is_right():
+    rows = [["Fee"], ["Rs 500"]]
+    assert cells(rows, "Fee Rs500") == (table(rows), [])
+
+
+def test_turned_digits_in_a_sentence_come_from_the_pdf():
+    assert read("Exam on 21 January", "Exam on 12 January") == "Exam on 12 January"
+
+
+def test_a_misread_date_that_fits_two_dates_is_marked():
+    fixed, rest = cells([["1-12-2025"]], "11-12-2025 21-12-2025", header_rows=0)
+    assert fixed.cells[0].unsure
+    assert {fixed.cells[0].text, rest[0].text} == {"11-12-2025", "21-12-2025"}
+
+
+def test_the_same_word_twice_is_no_doubt():
+    rows = [["12-01-2O27"], ["12-01-2O27"]]
+    fixed, _ = cells(rows, "12-01-2027 12-01-2027", header_rows=0)
+    assert fixed == table([["12-01-2027"], ["12-01-2027"]], 0)
+
+
+def test_a_value_divided_over_two_cells_is_marked():
+    fixed, rest = cells([["BXX50", "1"]], "BXX501", header_rows=0)
+    assert [cell.unsure for cell in fixed.cells] != [False, False]
+    assert cells([["BXX50 1"]], "BXX501", header_rows=0) == (table([["BXX50 1"]], 0), [])
+
+
+def test_two_misread_dates_that_fit_two_dates_are_both_marked():
+    rows = [["1-12-2025"], ["1-12-2025"]]
+    fixed, _ = cells(rows, "11-12-2025 21-12-2025", header_rows=0)
+    assert [cell.unsure for cell in fixed.cells] == [True, True]

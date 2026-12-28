@@ -117,6 +117,16 @@ def test_a_hyphen_at_the_end_of_a_line_ends_its_word():
     assert page.words[1].y1 < page.words[2].y0
 
 
+def test_words_outside_the_visible_page_are_left_out():
+    out = io.BytesIO()
+    c = canvas.Canvas(out)
+    c.drawString(72, 700, "Inside")
+    c.drawString(72, 5000, "Above")
+    c.drawString(-900, 700, "Beside")
+    c.save()
+    assert [word.text for word in PdfiumReader().pages(out.getvalue())[0].words] == ["Inside"]
+
+
 def test_an_uploaded_picture_has_no_words():
     picture = png_bytes(np.full((200, 400, 3), 255, dtype=np.uint8))
     assert PdfiumReader().pages(picture)[0].words == []
