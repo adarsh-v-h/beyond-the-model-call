@@ -141,7 +141,7 @@ def split_sections(
 
 
 def _column_name(header: list[list[str]], col: int) -> str:
-    cells = [row[col].strip() for row in header]
+    cells = [" ".join(row[col].split()) for row in header]
     return ", ".join(dict.fromkeys(cell for cell in cells if cell))
 
 
@@ -151,7 +151,7 @@ def row_sentences(rows: list[list[str]], header_rows: int) -> list[str]:
         header, data = [], rows
     sentences = []
     for row in data:
-        values = [cell.strip() for cell in row]
+        values = [" ".join(cell.split()) for cell in row]
         if not any(values):
             continue
         parts = []

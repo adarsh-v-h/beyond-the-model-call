@@ -170,6 +170,14 @@ def test_an_empty_cell_is_written_as_not_given_and_an_empty_row_is_left_out():
     assert row_sentences(rows, 1) == ["Service: Slot; Fee: not given; Date: Monday."]
 
 
+def test_a_cell_with_two_lines_stays_on_one_line():
+    rows = [["Service\nname", "Fee"], ["Slot\nchange", ""], ["Card  copy", "Rs 85"]]
+    assert row_sentences(rows, 1) == [
+        "Service name: Slot change; Fee: not given.",
+        "Service name: Card copy; Fee: Rs 85.",
+    ]
+
+
 def test_an_empty_cell_under_two_header_rows_names_both():
     rows = [["Room", "Morning"], ["Room", "Seats"], ["A101", ""]]
     assert row_sentences(rows, 2) == ["Room: A101; Morning, Seats: not given."]

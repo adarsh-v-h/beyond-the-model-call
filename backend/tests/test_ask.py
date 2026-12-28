@@ -648,7 +648,8 @@ def test_a_blank_in_the_document_is_said_and_listed_and_never_saved(
     pool, settings, config, question
 ):
     row = "Date: not given; Code: BXX504 & BXX505."
-    seed(pool, f"{question}\n\nDate: Monday; Code: BXX501.\n\n{row}", SEM5)
+    top = f"{question} {question} {question}"
+    seed(pool, f"{top}\n\nDate: Monday; Code: BXX501.\n\n{row}", SEM5)
     model = FakeAnswerModel([blank(row), blank(f" {row.replace('&', '&amp;')}\n")])
     asker = make_asker(pool, settings, config, model)
     for count in (1, 2):
@@ -686,7 +687,8 @@ def test_a_row_without_a_blank_of_the_document_is_a_missing_document(
     pool, settings, config, question, row
 ):
     text = "Date: Monday; Code: BXX501.\n\nDate: not given; Code: BXX504."
-    seed(pool, f"{question} {len(row)}\n\n{text}\n\nForms are not given on Sunday.", SEM5)
+    top = f"{question} {question} {question} {question}"
+    seed(pool, f"{top}\n\n{text}\n\nForms are not given on Sunday.", SEM5)
     asker = make_asker(pool, settings, config, FakeAnswerModel([blank(row)]))
     before = wanted(pool, question)
     (event,) = run(asker, question, CS5)
