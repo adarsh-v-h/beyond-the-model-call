@@ -23,7 +23,7 @@ The code is in `backend/app/documents/`. An admin uploads a file with `POST /api
 1. The PDF reader turns the file into pages: the text, the words with their places, and a picture at 200 dpi. A file that is not a readable PDF, PNG or JPEG makes the reader raise `UnsupportedFile`, which the upload route turns into 415. Any other error passes through, and nothing is saved.
 2. In one database transaction, the document row is written as pending. The branches and the subject names are read once per document and passed down.
 3. A page with at least 30 characters of text is a text page. Any other page is a scan, and `straighten` makes its picture flat and level right after step 1.
-4. The scan reader turns the picture of every page into blocks. On a text page, `with_letters` then corrects the blocks with the letters of the PDF, or the page falls back to its own text (see "Reading a text page"). From there on, all pages take the same path: `save_blocks` writes the blocks to the `blocks` table, and `scan_pieces` turns them into pieces. A page without pieces still keeps its blocks.
+4. The scan reader turns the picture of every page into blocks. On a text page, `with_letters` then corrects the blocks with the letters of the PDF, or the page falls back to its own text (see "Reading a text page"). From there on, all pages take the same path: each table gets its `grid` mark, `save_blocks` writes the blocks to the `blocks` table, and `scan_pieces` turns them into pieces. A page without pieces still keeps its blocks.
 5. All pieces are embedded in one call and saved as pending chunks with their labels. The chunk of a table or chart has the id of its block in `block_id`; for any other chunk it is null. The document row keeps `is_sample` from the upload form's optional `is_sample` field (default false). All pieces except timetable pieces get scheme and semester from the upload form, a branch from word matching and a category from the closest sample question. Timetable pieces get their labels from the table itself.
 
 6. Last, still inside the transaction, the original file, a PNG of each page and the crops of the blocks go to the file store under `documents/<id>/`. The original file is kept as it came. The PNG of a scan is the straight picture. If reading, embedding or a row fails, no file is written. If a file cannot be written, the error passes through and the rows are rolled back.
@@ -51,7 +51,7 @@ A tilt under 0.3 degrees, a level page and a page without ink come back unchange
 
 A reader returns blocks in reading order. A `Block` has a kind (heading, text, caption, table, chart or image) and its text. Tables and charts have a `Table`, and their text is empty. `area` is the place on the page as `(left, top, right, bottom)`, in thousandths of the page width and height. `PaddleOcrReader` gives it; `RapidOcrReader` does not. A text page that falls back to its own text has no areas either.
 
-A `Table` has the number of header rows, rows and columns, and its cells in row order, then column order. The number of rows includes the header rows. Two more fields say how the table looks: `lined` (it has printed lines) and `grid`. A `Cell` has its row and column, both counted from 0 with the header rows included, its text, and its size in `rows` and `columns`. It also has `read`, `checked` and `unsure`. `with_letters` sets `unsure` on a text page. Nothing sets `grid`, `read` or `checked`; they are only stored.
+A `Table` has the number of header rows, rows and columns, and its cells in row order, then column order. The number of rows includes the header rows. Two more fields say how the table looks: `lined` (it has printed lines) and `grid`. A `Cell` has its row and column, both counted from 0 with the header rows included, its text, and its size in `rows` and `columns`. It also has `read`, `checked` and `unsure`. `with_letters` sets `unsure` on a text page. `ingest` sets `grid` with `is_grid` before the blocks are saved, whatever the reader gave: true for a timetable grid, false for any other table and for every chart (see "Timetable pieces"). Nothing sets `read` or `checked`; they are only stored.
 
 - A merged cell is stored once, at its top left place, with its size.
 - A blank cell is stored with an empty text, so a blank on the page stays a blank.
@@ -137,7 +137,9 @@ Every block of a page is one row in `blocks`, so the page can be shown again as 
 - A caption also starts a section when all of these hold: it has the heading shape (see "Splitting text"), the block right after it is a text block, and the block right before it is not a table, chart or image. The layout model labels some headings as captions, and a caption that belongs to a table or picture is next to it.
 - Lines inside one block are joined with a space. `split_sections` cuts the sections into pieces.
 - Each table and each chart gives pieces of its own, never mixed with text (`table_drafts`). `PieceDraft.block` holds the position of the block, so the chunk can point to it. `table_drafts` needs only the one table, not the other blocks of the page.
-- A table goes to `table_pieces` first. When that gives no timetable piece, the table becomes sentences, one for each data row: `Day: Mon; Fee: 5.` (`row_sentences`). The names come from the header rows. Empty cells are left out. A chart always becomes row sentences.
+- A table goes to `table_pieces` only when it is a timetable grid (`is_grid`). Any other table, and a grid that gives no piece, becomes sentences, one for each data row: `Day: Mon; Fee: 5.` (`row_sentences`). The names come from the header rows. A chart always becomes row sentences.
+- `row_sentences` writes every column that has a name. A blank cell, also one with only white space, is written as "not given" (`BLANK`): `Date: not given; Subject code: BCS503; Fee: 500.` So the model sees that the value is missing and does not take one from another row. A row with only blank cells gives no sentence. A blank in a column without a name is left out, so a table without a header shows no blanks.
+- `has_blank` tells whether a piece holds such a blank: "not given" as the whole value of a column, or in place of the date at the start of a line. Normal text such as "Hall tickets are not given on Sunday." does not count.
 - `block_title` gives the title of a table, chart or image: the caption right after it, else the caption right before it, else the heading of the section, else none. The title is the heading line of pieces made of row sentences. Timetable pieces have their own top lines. The caption also stays in the section text.
 - An image gives no piece. Its block and its crop are kept.
 - Text pieces come first, then the pieces of the tables in page order, then the pieces of the charts in page order.
@@ -165,9 +167,12 @@ Only RapidOCR uses this method, in `scan_reader.py`. PaddleOCR-VL reads tables i
 
 ### Timetable pieces: `table_pieces`
 
+- `is_grid` decides whether a table is a timetable grid. Two things must hold: some row has a date in its first column, and the header of a later column names a scheme or exactly one semester. The header is the rows above the time row; the time row itself does not count. A header cell with the same text as the first cell of its row is skipped, because it is a title over the whole table. Without this rule, a plain list with the date in its first column was taken for a grid, and its subject names and fees were lost.
+- `table_pieces` reads its own header without that skip, because a title over the whole table can name the scheme of a real grid.
 - Rows whose first cell holds a date are exam rows. The row just above the first exam row holds the exam times; the rows above that describe each column.
 - A column's scheme is the first scheme from `config.yaml` that appears as a whole word in its header. Its semester is the one Roman numeral (I to VIII) in its header; none or several gives no semester.
 - Each cell is split on `/` into subject codes; spaces and a lone `*` are removed. A code needs a letter (or `**`) and at least two digits; dashes and stray marks are dropped.
+- A blank first cell is written as `not given: BCS503`, so a code without a date is still found. Any other blank cell of a grid is left out, because there a blank means "no exam".
 - Codes such as `B**502` hold the branch as `**`. Such a column gives one piece per branch, with `**` replaced by the branch code (`BCS502`). Other columns, whose codes hold no `**`, give one piece labelled for all branches (`ALL` in `app/audience.py`).
 - Each piece lists the scheme, semester, branch and exam time, then one line per exam date with the codes and subject names from `data/subjects.csv`, looked up by the column's scheme and the code. A column with no scheme gets no names. When the next line would take the piece over 400 tokens, a new piece starts with the same two top lines and the same labels.
 
@@ -283,7 +288,7 @@ The category router, `dedupe_max` and the token budget of the design are not bui
 
    Whatever decides, `Store.log` writes one `closing.decision` event with the decision, the rule behind it and the five scores. If that write fails, the server log gets a warning and nothing else changes ([high-five.md](high-five.md), section 14).
 
-   A closing gets one `fallback` event with kind `closing`, an empty message and path `clarify`, which the page shows as a thumbs-up. When the previous reply, stripped, is the not-found or the no-documents message, a closing instead gets `{"kind": "closing_unanswered", "message": "No problem. The exam section can help with that question.", "path": "clarify"}`. Either way there is no search, no model call and no `unanswered` row; the `query_log` row is written as for any question. Any other message goes on to the screen as before.
+   A closing gets one `fallback` event with kind `closing`, an empty message and path `clarify`, which the page shows as a thumbs-up. When the previous reply, stripped, is the not-found, the not-given or the no-documents message, a closing instead gets `{"kind": "closing_unanswered", "message": "No problem. The exam section can help with that question.", "path": "clarify"}`. Either way there is no search, no model call and no `unanswered` row; the `query_log` row is written as for any question. Any other message goes on to the screen as before.
 2. **Clean** (`clean.py`). NFKC, lowercase, single spaces, no trailing `?`, `.` or `!`, and the short forms in `backend/glossary.json` expanded as whole words, longest first. Words such as "not" are never dropped.
 3. **Memory** (`cache.py`). The answers saved for the same cleaned wording are taken from memory, or loaded from the database and kept in memory when there are any. `pick` keeps the answers whose audience fits the student, that are not expired and not blocked for the student, and takes the narrowest; two different answers equally narrow is a miss. A hit adds 1 to `hit_count` and answers at once with path `exact`.
 4. **Reported**. If the same wording for this student belongs to an answer with `report_limit` reports or more, the student gets the not-found message. The answer stays hidden until an admin edits it or sets it valid, or until an approval or a withdrawal makes it invalid, which deletes its reports, so the next student gets a new answer.
@@ -293,9 +298,10 @@ The category router, `dedupe_max` and the token budget of the design are not bui
    - Otherwise: the off-topic message. Nothing is recorded in `unanswered`.
 
    `unanswered` counts by cleaned wording and audience, and keeps the first wording typed and the category suggested then. A question that misses again after a withdraw comes back as a new row.
-6. **One model call** (`prompt.py`). The pieces at `retrieve_min` or above go to Nemotron with today's India date and the student's profile. `&`, `<` and `>` in a piece are escaped, so its text cannot close its own tag. `parse_reply` checks the whole reply (see "The reply format") and gives one of four kinds:
+6. **One model call** (`prompt.py`). The pieces at `retrieve_min` or above go to Nemotron with today's India date and the student's profile. `&`, `<` and `>` in a piece are escaped, so its text cannot close its own tag. `parse_reply` checks the whole reply (see "The reply format") and gives one of five kinds:
    - `answer`: goes on to step 7.
    - `not_in_documents`: the not-found message and an `unanswered` row.
+   - `not_given`: the model says that the document leaves exactly this value blank. When `has_blank` is true for at least one piece it names, the student gets "The document does not give this detail. Please ask the exam section." (kind `not_given`, path `fallback`). Otherwise it is treated like `not_in_documents`. Both ways add an `unanswered` row, also when the question holds none of the `exam_words`. Nothing is saved as an answer, so the model is asked again next time.
    - `not_about_exams`: the off-topic message and no `unanswered` row. When the question holds one of the `exam_words`, it is treated like `not_in_documents`.
    - `bad`: the busy message with path `error`. A model error gives the same. Nothing is saved or recorded in `unanswered`, and the text is never shown.
 
@@ -306,15 +312,20 @@ Every question writes one `query_log` row: the text as typed, the profile, the p
 
 ### The reply format
 
-`reply_schema(count)` describes the three shapes a reply may have, with the source numbers limited to the pieces that were sent. The service makes the model keep to it.
+`reply_schema(count)` describes the three shapes a reply may have, with the piece numbers limited to the pieces that were sent. The service makes the model keep to it.
 
 | Shape | Kind |
 |---|---|
 | `{"about_exams": false}` | `not_about_exams` |
-| `{"about_exams": true, "found": false}` | `not_in_documents` |
+| `{"about_exams": true, "found": false, "not_given": []}` | `not_in_documents` |
+| `{"about_exams": true, "found": false, "not_given": [2]}` | `not_given` |
 | `{"about_exams": true, "found": true, "sources": [1, 3], "answer": "..."}` | `answer` |
 
 `parse_reply` trusts none of it and checks the reply again. Text that is not JSON, a missing field, a wrong type (`1` is not `true`, and `true` is not the number 1), a blank answer, no sources or a source outside the pieces sent gives `bad`. Sources keep their order without repeats.
+
+`not_given` lists the pieces whose row says "not given" for exactly the detail the student wants. Here a wrong number does not make the reply `bad`: numbers that are not valid are ignored. When the list is missing or no valid number is left, the kind is `not_in_documents`.
+
+The app checks the named pieces itself with `has_blank`, because the model cannot be trusted to name only blanks that are there. Known limit: the check is for the piece, not for the row. A piece with one blank passes for any of its rows. The student is sent to the exam section either way.
 
 ### The answer model
 
@@ -340,7 +351,7 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 |---|---|
 | `token` | `{"text"}`: the whole answer, in one event, for a new answer as for a saved or shared one |
 | `done` | `{"answer_id", "answer", "sources", "path"}`; `answer_id` is null when nothing was saved; each source is `{"title", "issued_on", "page_no"}` with `issued_on` as `YYYY-MM-DD` or null, plus `"sample": true` only when its document is a sample; path `exact` or `new` |
-| `fallback` | `{"kind", "message", "path"}`; kind is one of the screen kinds, `closing` (with an empty message), `closing_unanswered`, `not_found`, `off_topic`, `no_documents` or `error`; path `clarify`, `fallback` or `error` |
+| `fallback` | `{"kind", "message", "path"}`; kind is one of the screen kinds, `closing` (with an empty message), `closing_unanswered`, `not_found`, `not_given`, `off_topic`, `no_documents` or `error`; path `clarify`, `fallback` or `error` |
 
 ### Calls (design section 4)
 
