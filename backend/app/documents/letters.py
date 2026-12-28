@@ -82,13 +82,15 @@ def _use_runs(wholes: dict[int, str], parts: dict[int, str], groups: list[range]
 
 
 def _use_close_words(match: _Matching, block_words: list[str]) -> None:
+    choices = set(match.open_words.values())
     for index, token in list(match.open_tokens.items()):
         if not _letters(token) or token in block_words:
             continue
-        close = get_close_matches(token, set(match.open_words.values()), 2, MIN_CLOSENESS)
+        close = get_close_matches(token, match.open_words.values(), 1, MIN_CLOSENESS)
         if close:
             _use_word(match, index, close[0])
-            if len(close) > 1 or not _keeps_digits(token, close[0]):
+            alike = get_close_matches(token, choices, 2, MIN_CLOSENESS)
+            if len(alike) > 1 or not _keeps_digits(token, close[0]):
                 match.doubtful.add(index)
 
 
