@@ -17,6 +17,7 @@ from app.asking.screen import screen
 from app.asking.store import Asked, Store, Trace
 from app.audience import Audience, audience_params, fits, within
 from app.config import INDIA, Config
+from app.documents.pieces import has_blank
 
 NO_DOCUMENTS = fallback(
     "no_documents",
@@ -26,6 +27,11 @@ NO_DOCUMENTS = fallback(
 NOT_IN_DOCUMENTS = fallback(
     "not_found",
     "Sorry, I am not sure about this. Please ask the exam section.",
+    Path.FALLBACK,
+)
+NOT_GIVEN = fallback(
+    "not_given",
+    "The document does not give this detail. Please ask the exam section.",
     Path.FALLBACK,
 )
 OFF_TOPIC = fallback(
@@ -40,7 +46,7 @@ CLOSING_UNANSWERED = fallback(
     Path.CLARIFY,
 )
 NO_ANSWER_MESSAGES = frozenset(
-    outcome.events[0].data["message"] for outcome in (NOT_IN_DOCUMENTS, NO_DOCUMENTS)
+    outcome.events[0].data["message"] for outcome in (NOT_IN_DOCUMENTS, NOT_GIVEN, NO_DOCUMENTS)
 )
 BUSY = fallback("error", "The answer service is busy. Try again in a minute.", Path.ERROR)
 
@@ -190,8 +196,13 @@ class Asker:
         reply = parse_reply(text, count)
         if reply.kind == "bad":
             return BUSY
+        if reply.kind == "not_given" and any(
+            has_blank(asked.sent[number - 1].text) for number in reply.sources
+        ):
+            self._store.unanswered(asked)
+            return NOT_GIVEN
         if reply.kind != "answer":
-            about_exams = reply.kind == "not_in_documents" or self._names_exams(asked.cleaned)
+            about_exams = reply.kind != "not_about_exams" or self._names_exams(asked.cleaned)
             return self._without_answer(asked, about_exams)
         cited = sorted(
             {asked.sent[number - 1] for number in reply.sources}, key=lambda hit: hit.chunk_id
