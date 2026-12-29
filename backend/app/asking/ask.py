@@ -1,6 +1,7 @@
 import re
 from collections.abc import Iterable, Iterator
 from datetime import date, datetime
+from string import whitespace
 
 from psycopg import Connection
 from psycopg_pool import ConnectionPool
@@ -11,13 +12,20 @@ from app.asking.clean import clean
 from app.asking.closing import ClosingRule
 from app.asking.events import Event, Outcome, Path, answered, fallback
 from app.asking.flight import SingleFlight
-from app.asking.prompt import build_prompt, parse_reply, reply_schema, unescaped
+from app.asking.prompt import (
+    Reply,
+    build_prompt,
+    holds_blank,
+    parse_reply,
+    reply_schema,
+    unescaped,
+)
 from app.asking.retrieve import Hit, live, search
 from app.asking.screen import screen
 from app.asking.store import Asked, Store, Trace
 from app.audience import Audience, audience_params, fits, within
 from app.config import INDIA, Config
-from app.documents.pieces import has_blank
+from app.documents.pieces import BLANK, has_blank
 
 NO_DOCUMENTS = fallback(
     "no_documents",
@@ -48,6 +56,9 @@ CLOSING_UNANSWERED = fallback(
 NO_ANSWER_MESSAGES = frozenset(
     outcome.events[0].data["message"] for outcome in (NOT_IN_DOCUMENTS, NOT_GIVEN, NO_DOCUMENTS)
 )
+EXAM_SECTION = "exam section"
+MISSING_DETAIL = f" Please ask the {EXAM_SECTION} for the missing detail."
+VALUE_EDGES = f"{whitespace}.\"'"
 BUSY = fallback("error", "The answer service is busy. Try again in a minute.", Path.ERROR)
 
 
@@ -73,6 +84,17 @@ def _copies_blank_row(row: str, sent: list[Hit]) -> bool:
     return has_blank(" ".join(words)) and any(
         line.split() == words for hit in sent for line in hit.text.splitlines()
     )
+
+
+def _blank_parts(reply: Reply, sent: list[Hit]) -> list[bool]:
+    if not any(_copies_blank_row(line, sent) for line in reply.row.splitlines()):
+        return []
+    parts = (part.rpartition(": ")[2].strip(VALUE_EDGES) for part in reply.value.split(";"))
+    return [part.lower() == BLANK for part in parts if part]
+
+
+def _with_missing_detail(answer: str) -> str:
+    return answer if EXAM_SECTION in answer.lower() else answer + MISSING_DETAIL
 
 
 class Asker:
@@ -196,14 +218,16 @@ class Asker:
         today = self._parts.clock.now().astimezone(INDIA).date()
         system, user = build_prompt(asked.question, asked.sent, asked.student, today)
         count = len(asked.sent)
+        schema = reply_schema(count, holds_blank(asked.sent))
         try:
-            text = self._parts.answer_model.reply(system, user, reply_schema(count), calls)
+            text = self._parts.answer_model.reply(system, user, schema, calls)
         except ModelError:
             return BUSY
         reply = parse_reply(text, count)
         if reply.kind == "bad":
             return BUSY
-        if reply.kind == "not_in_documents" and _copies_blank_row(reply.row, asked.sent):
+        blanks = _blank_parts(reply, asked.sent)
+        if blanks and all(blanks):
             self._store.unanswered(asked)
             return NOT_GIVEN
         if reply.kind != "answer":
@@ -212,6 +236,7 @@ class Asker:
         cited = sorted(
             {asked.sent[number - 1] for number in reply.sources}, key=lambda hit: hit.chunk_id
         )
-        answer_id = self._store.save(asked, cited, reply.answer)
+        answer = _with_missing_detail(reply.answer) if any(blanks) else reply.answer
+        answer_id = self._store.save(asked, cited, answer)
         sources = _sources((hit.title, hit.issued_on, hit.page_no, hit.sample) for hit in cited)
-        return answered(answer_id, reply.answer, sources, Path.NEW)
+        return answered(answer_id, answer, sources, Path.NEW)
