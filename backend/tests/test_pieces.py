@@ -505,7 +505,7 @@ def test_an_empty_date_of_a_grid_is_not_given_and_other_empty_cells_stay_out(emp
 
 
 def test_a_grid_line_with_a_blank_names_every_exam_and_a_blank_time():
-    rows = [*GRID[:2], ["Date, Day", "", "2.00 pm"], ["", "BXX301 BXX302", ""], *GRID[5:]]
+    rows = [*GRID[:2], ["Date, Day", "", "2.00 pm"], ["", "BXX301/BXX302", ""], *GRID[5:]]
     names = {("2022", "BXX301"): "Bridge Design"}
     third, fifth = table_pieces("T", rows, 1, ["CS"], names, SCHEMES, words)
     line = "Date: not given; Time: not given; Exam: BXX301 Bridge Design, BXX302"
