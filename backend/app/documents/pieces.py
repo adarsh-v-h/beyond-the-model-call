@@ -6,7 +6,7 @@ from app.adapters.ports import Block
 from app.audience import ALL
 
 BLANK = "not given"
-WRITTEN_BLANK = re.compile(rf": {BLANK}(?=[;.]|$)|^{BLANK}: ", re.MULTILINE)
+WRITTEN_BLANK = re.compile(rf": {BLANK}(?=[;.]|$)", re.MULTILINE)
 DATE = re.compile(r"\d{2}-\d{2}-\d{4}")
 SUBJECT_CODE = re.compile(r"[A-Z][A-Z*]+\d{3}")
 ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8}
@@ -220,9 +220,13 @@ def is_grid(rows: list[list[str]], schemes: list[str]) -> bool:
     return any(_scheme(header, schemes) or _semester(header) for header in headers)
 
 
-def _line(date: str, items: list[str], names: dict[str, str]) -> str:
-    named = [f"{item} {names[item]}" if names.get(item) else item for item in items]
-    return f"{date}: {'; '.join(named)}"
+def _named(items: list[str], names: dict[str, str]) -> list[str]:
+    return [f"{item} {names[item]}" if names.get(item) else item for item in items]
+
+
+def _full_line(date: str, time: str, exams: list[str]) -> str:
+    line = f"Date: {date}; Time: {time if time.strip() else BLANK}; Exam: {', '.join(exams)}"
+    return " ".join(line.split())
 
 
 def table_pieces(
@@ -250,6 +254,7 @@ def table_pieces(
         dated = [(date, items) for date, items in dated if items]
         if not dated:
             continue
+        blank_date = any(date == BLANK for date, _ in dated)
         shared = any("**" in item for _, items in dated for item in items)
         for branch in branches if shared else [ALL]:
             label = "all branches" if branch == ALL else branch
@@ -260,7 +265,12 @@ def table_pieces(
             lines = []
             for date, items in dated:
                 codes = [item.replace("**", branch) for item in items] if shared else items
-                lines.append(_line(date, codes, names))
+                exams = _named(codes, names)
+                lines.append(
+                    _full_line(date, time_row[col], exams)
+                    if blank_date
+                    else f"{date}: {'; '.join(exams)}"
+                )
             pieces += [
                 PieceDraft(top + body, page_no, scheme, semester, branch, TIMETABLE_CATEGORY)
                 for body in _pack(lines, "\n", _within(top, count, max_tokens))
