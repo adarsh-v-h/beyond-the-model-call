@@ -139,7 +139,7 @@ Every block of a page is one row in `blocks`, so the page can be shown again as 
 - Each table and each chart gives pieces of its own, never mixed with text (`table_drafts`). `PieceDraft.block` holds the position of the block, so the chunk can point to it. `table_drafts` needs only the one table, not the other blocks of the page.
 - A table goes to `table_pieces` only when it is a timetable grid (`is_grid`). Any other table, and a grid that gives no piece, becomes sentences, one for each data row: `Day: Mon; Fee: 5.` (`row_sentences`). The names come from the header rows. A chart always becomes row sentences.
 - `row_sentences` writes every column that has a name. Line breaks inside a cell become spaces, so each row stays on one line. A blank cell, also one with only white space, is written as "not given" (`BLANK`): `Date: not given; Subject code: BCS503; Fee: 500.` So the model sees that the value is missing and does not take one from another row. A row with only blank cells gives no sentence. A blank in a column without a name is left out, so a table without a header shows no blanks.
-- `has_blank` tells whether a piece holds such a blank: "not given" as the whole value of a column, or in place of the date at the start of a line. Normal text such as "Hall tickets are not given on Sunday." does not count.
+- `has_blank` tells whether a piece holds such a blank: "not given" as the whole value of a column. Normal text such as "Hall tickets are not given on Sunday." does not count.
 - `block_title` gives the title of a table, chart or image: the caption right after it, else the caption right before it, else the heading of the section, else none. The title is the heading line of pieces made of row sentences. Timetable pieces have their own top lines. The caption also stays in the section text.
 - An image gives no piece. Its block and its crop are kept.
 - Text pieces come first, then the pieces of the tables in page order, then the pieces of the charts in page order.
@@ -173,7 +173,9 @@ Only RapidOCR uses this method, in `scan_reader.py`. PaddleOCR-VL reads tables i
 - The row just above the first exam row holds the exam times; the rows above that describe each column.
 - A column's scheme is the first scheme from `config.yaml` that appears as a whole word in its header. Its semester is the one Roman numeral (I to VIII) in its header; none or several gives no semester.
 - Each cell is split on `/` into subject codes; spaces and a lone `*` are removed. A code needs a letter (or `**`) and at least two digits; dashes and stray marks are dropped.
-- The first cell of an exam row is written as it is (`12 Jan 2027: BXX501`). A blank one is written as `not given: BCS503`, so a code without a date is still found. Any other blank cell of a grid is left out, because there a blank means "no exam".
+- The first cell of an exam row is written as it is (`12 Jan 2027: BXX501`).
+- When a row with an exam in this column has a blank date, every line of the column names its values: `Date: not given; Time: 9.30 am to 12.30 pm; Exam: BCS503`. So a code without a date is still found, and the model sees which value is missing. The time is the one from the top lines; a blank time is written as "not given" too. More than one exam in a cell is joined with `, `. White space and line breaks become single spaces, so each row stays on one line. A column without a blank date keeps the short lines.
+- A blank cell under a semester is left out, because there a blank means "no exam".
 - Codes such as `B**502` hold the branch as `**`. Such a column gives one piece per branch, with `**` replaced by the branch code (`BCS502`). Other columns, whose codes hold no `**`, give one piece labelled for all branches (`ALL` in `app/audience.py`).
 - Each piece lists the scheme, semester, branch and exam time, then one line per exam date with the codes and subject names from `data/subjects.csv`, looked up by the column's scheme and the code. A column with no scheme gets no names. When the next line would take the piece over 400 tokens, a new piece starts with the same two top lines and the same labels.
 
@@ -270,7 +272,7 @@ The code is in `backend/app/asking/` and the routes in `backend/app/api/ask.py` 
 - `closing.py`: `QUESTION_MARKS`, `ends_asking`, `ClosingRule`, the closing rule of step 1, shared by the asker and `scripts/eval/closing.py`, and `closing_log_data`, the data of its `closing.decision` event.
 - `cache.py`: `AnswerCache`, loading saved answers and picking one for a student.
 - `retrieve.py`: the search.
-- `prompt.py`: the prompt, `reply_schema` (the JSON format the model must use) and `parse_reply`.
+- `prompt.py`: the prompt, `holds_blank` (whether a piece has a blank), `reply_schema` (the JSON format the model must use) and `parse_reply`.
 - `flight.py`: `SingleFlight`, one model call for many students.
 - `store.py`: `Store`, every row written by asking: answers with their sources and blocks, hits, `unanswered`, and `query_log` with its `model.call` and `closing.decision` events. `Asked` holds one question on its way to the model and to the store.
 
@@ -299,9 +301,9 @@ The category router, `dedupe_max` and the token budget of the design are not bui
    - Otherwise: the off-topic message. Nothing is recorded in `unanswered`.
 
    `unanswered` counts by cleaned wording and audience, and keeps the first wording typed and the category suggested then. A question that misses again after a withdraw comes back as a new row.
-6. **One model call** (`prompt.py`). The pieces at `retrieve_min` or above go to Nemotron with today's India date and the student's profile. `&`, `<` and `>` in a piece are escaped, so its text cannot close its own tag. `parse_reply` checks the whole reply (see "The reply format") and gives one of four kinds:
-   - `answer`: goes on to step 7.
-   - `not_in_documents`: the not-found message and an `unanswered` row. When the table row that the model copied has a blank, and that row really is in a piece that was sent, the student gets "The document does not give this detail. Please ask the exam section." instead (kind `not_given`, path `fallback`). Nothing is saved as an answer, so the model is asked again next time.
+6. **One model call** (`prompt.py`). The pieces at `retrieve_min` or above go to Nemotron with today's India date and the student's profile. `&`, `<` and `>` in a piece are escaped, so its text cannot close its own tag. The rules about table rows are in the prompt only when a piece has a blank (`holds_blank`), because other questions do not need them. `parse_reply` checks the whole reply (see "The reply format") and gives one of four kinds:
+   - `answer`: goes on to step 7, unless the value that the model copied is blank (see "A blank value").
+   - `not_in_documents`: the not-found message and an `unanswered` row, unless the copied value is blank. Nothing is saved as an answer, so the model is asked again next time.
    - `not_about_exams`: the off-topic message and no `unanswered` row. When the question holds one of the `exam_words`, it is treated like `not_in_documents`.
    - `bad`: the busy message with path `error`. A model error gives the same. Nothing is saved or recorded in `unanswered`, and the text is never shown.
 
@@ -312,25 +314,33 @@ Every question writes one `query_log` row: the text as typed, the profile, the p
 
 ### The reply format
 
-`reply_schema(count)` describes the three shapes a reply may have, with the source numbers limited to the pieces that were sent. The service makes the model keep to it.
+`reply_schema(count, blanks)` describes the three shapes a reply may have, with the source numbers limited to the pieces that were sent. `row` and `value` are in it only when `blanks` is true, which means that a piece has a blank. The service makes the model keep to it.
 
 | Shape | Kind |
 |---|---|
 | `{"about_exams": false}` | `not_about_exams` |
-| `{"about_exams": true, "row": "Date: not given; Fee: 500.", "found": false}` | `not_in_documents` |
-| `{"about_exams": true, "row": "", "found": true, "sources": [1, 3], "answer": "..."}` | `answer` |
+| `{"about_exams": true, "row": "Date: not given; Fee: 500.", "value": "not given", "found": false}` | `not_in_documents` |
+| `{"about_exams": true, "row": "", "value": "", "found": true, "sources": [1, 3], "answer": "..."}` | `answer` |
 
 `parse_reply` trusts none of it and checks the reply again. Text that is not JSON, a missing field, a wrong type (`1` is not `true`, and `true` is not the number 1), a blank answer, no sources or a source outside the pieces sent gives `bad`. Sources keep their order without repeats.
 
-`row` is the one line of a table that is about the thing asked about, copied word for word, or empty when there is none. The model copies it before it decides `found`, so it looks at one row and does not mix it up with a blank in another row. `parse_reply` keeps it only for `not_in_documents`. A missing `row`, or one that is not a string, counts as empty and never makes the reply `bad`.
+`row` is the line of a table that is about the thing asked about, copied word for word, or empty when there is none. For two subjects it holds two lines. `value` is only the detail the student wants, copied from the pieces; two details have a semicolon between them. The model copies both before it decides `found`, so it looks at the right row and does not mix it up with a blank in another row. `parse_reply` keeps them for `answer` and `not_in_documents`. A missing `row` or `value`, or one that is not a string, counts as empty and never makes the reply `bad`.
 
-`Asker` then decides whether the value is blank. The row must hold a blank (`has_blank`) and must be a whole line of a piece that was sent. The app checks the second part itself, because the model cannot be trusted to copy a row that is there. Before the comparison `unescaped` turns `&amp;`, `&lt;` and `&gt;` back into `&`, `<` and `>`, and every run of white space counts as one space.
+### A blank value
 
-Known limit: when a row has two values and only the other one is blank, the row still passes if the model wrongly says that it found nothing. The student is sent to the exam section either way.
+`Asker` decides from `value`, not from `found` or the answer, because the model often answers "the date is not given" as if it were an answer.
+
+1. At least one line of `row` must hold a blank (`has_blank`) and must be a whole line of a piece that was sent. If not, `value` does not count. The app checks this itself, because the model cannot be trusted to copy a row that is there. Before the comparison `unescaped` turns `&amp;`, `&lt;` and `&gt;` back into `&`, `<` and `>`, and every run of white space counts as one space.
+2. `value` is split at `;`. Of each part only the text after the last `: ` counts, without white space, full stops and quote marks around it. Empty parts are left out. A part is blank when it is "not given", in any case.
+3. All parts are blank: the student gets "The document does not give this detail. Please ask the exam section." (kind `not_given`, path `fallback`), and the question goes into `unanswered`. This holds for `answer` and for `not_in_documents`. Nothing is saved as an answer.
+4. Only some parts are blank in an `answer`: " Please ask the exam section for the missing detail." is added, unless the answer already names the exam section. The answer is then saved, sent and cached with that sentence.
+5. Everything else goes on as its kind says. A `not_in_documents` reply whose value is not all blank is a missing document.
+
+Known limit: the app cannot check that `value` comes from the right column. It also cannot use `value` when the model changed a word of the row; an `answer` is then shown as the model wrote it.
 
 ### The answer model
 
-`AnswerModel.reply(system, user, schema, calls)` returns the whole reply text or raises `ModelError`. `NvidiaAnswerModel` streams from the service, so that it notices silence.
+`AnswerModel.reply(system, user, schema, calls)` returns the whole reply text or raises `ModelError`. `NvidiaAnswerModel` streams from the service, so that it notices silence. The temperature is 0 (`TEMPERATURE`), so the same question gets the same reply as far as possible.
 
 - The main model gets 4 seconds (`MAIN_SILENCE_SECONDS`) to connect and between any two pieces of data. The backup gets 20 (`BACKUP_SILENCE_SECONDS`).
 - When the main model fails or is silent, also halfway, its text is dropped and the backup gets the same request once. When both fail, `ModelError` is raised.
