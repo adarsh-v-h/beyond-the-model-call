@@ -54,7 +54,9 @@ def test_the_table_rules_are_sent_only_with_a_blank():
         "Students make spelling mistakes, so take the line with the closest name.",
         "Leave row empty when no line is about it",
         'copy "not given".',
-        "For two details, copy both, with a semicolon between them.",
+        "For two subjects, copy both lines, each on its own line.",
+        "For two details, copy both, with a semicolon between them, also when the other one "
+        "stands in another line or in normal text.",
         "or when at least one detail in value is there.",
         "give the other part and say which detail the document does not give.",
         "Pottery",
@@ -117,7 +119,7 @@ def test_parse_an_answer_with_its_sources():
 def test_parse_the_two_ways_of_having_no_answer():
     assert parse_reply(MISSING, 3) == Reply("not_in_documents", "", [])
     assert parse_reply(OTHER, 3) == Reply("not_about_exams", "", [])
-    assert parse_reply(blank(""), 3) == Reply("not_in_documents", "", [])
+    assert parse_reply(blank("", ""), 3) == Reply("not_in_documents", "", [])
 
 
 def test_the_copied_row_and_value_are_kept():

@@ -495,27 +495,65 @@ def test_a_list_is_no_grid(rows):
 def test_an_empty_date_of_a_grid_is_not_given_and_other_empty_cells_stay_out(empty):
     rows = [*GRID[:4], [empty, "BXX302", empty], GRID[5]]
     third, fifth = table_pieces("T", rows, 1, ["CS"], {}, SCHEMES, words)
-    assert third.text.splitlines()[2:] == ["12-01-2027: BXX301", "not given: BXX302"]
+    time = "Time: 9.30 am to 12.30 pm"
+    assert third.text.splitlines()[1:] == [
+        "B.E. 2022 scheme, semester 3, all branches. Exam time: 9.30 am to 12.30 pm.",
+        f"Date: 12-01-2027; {time}; Exam: BXX301",
+        f"Date: not given; {time}; Exam: BXX302",
+    ]
     assert fifth.text.splitlines()[2:] == ["12-01-2027: BXX501", "15-01-2027: BXX503"]
 
 
-@pytest.mark.parametrize(("first", "said"), [("", "not given"), ("12 Jan 2027", "12 Jan 2027")])
-def test_a_row_of_codes_above_the_first_date_is_no_time_row(first, said):
+def test_a_grid_line_with_a_blank_names_every_exam_and_a_blank_time():
+    rows = [*GRID[:2], ["Date, Day", "", "2.00 pm"], ["", "BXX301 BXX302", ""], *GRID[5:]]
+    names = {("2022", "BXX301"): "Bridge Design"}
+    third, fifth = table_pieces("T", rows, 1, ["CS"], names, SCHEMES, words)
+    line = "Date: not given; Time: not given; Exam: BXX301 Bridge Design, BXX302"
+    assert third.text.splitlines()[2:] == [line]
+    assert fifth.text.splitlines()[2:] == ["15-01-2027: BXX503"]
+    assert has_blank(third.text)
+    assert not has_blank(fifth.text)
+
+
+@pytest.mark.parametrize(
+    ("first", "third_line", "fifth_line"),
+    [
+        (
+            "",
+            "Date: not given; Time: 9.30 am to 12.30 pm; Exam: BXX301",
+            "Date: not given; Time: 2.00 pm to 5.00 pm; Exam: BXX501",
+        ),
+        (
+            "12 Jan 2027",
+            "Date: 12 Jan 2027; Time: 9.30 am to 12.30 pm; Exam: BXX301",
+            "12 Jan 2027: BXX501",
+        ),
+    ],
+)
+def test_a_row_of_codes_above_the_first_date_is_no_time_row(first, third_line, fifth_line):
     rows = [*GRID[:3], [first, "BXX301", "BXX501"], *GRID[4:]]
     assert is_grid(rows, SCHEMES)
     third, fifth = table_pieces("T", rows, 1, ["CS"], {}, SCHEMES, words)
     assert third.text.splitlines()[1:] == [
         "B.E. 2022 scheme, semester 3, all branches. Exam time: 9.30 am to 12.30 pm.",
-        f"{said}: BXX301",
-        "not given: BXX302",
+        third_line,
+        "Date: not given; Time: 9.30 am to 12.30 pm; Exam: BXX302",
     ]
-    assert fifth.text.splitlines()[2:] == [f"{said}: BXX501", "15-01-2027: BXX503"]
+    last = (
+        "15-01-2027: BXX503"
+        if first
+        else ("Date: 15-01-2027; Time: 2.00 pm to 5.00 pm; Exam: BXX503")
+    )
+    assert fifth.text.splitlines()[2:] == [fifth_line, last]
 
 
 def test_two_rows_of_codes_above_the_first_date_are_both_kept():
     rows = [*GRID[:3], ["", "1BXPA103", ""], ["", "B**302*", ""], *GRID[3:]]
     third = table_pieces("T", rows, 1, ["CS"], {}, SCHEMES, words)[0]
-    assert third.text.splitlines()[2:4] == ["not given: 1BXPA103", "not given: BCS302"]
+    assert third.text.splitlines()[2:4] == [
+        "Date: not given; Time: 9.30 am to 12.30 pm; Exam: 1BXPA103",
+        "Date: not given; Time: 9.30 am to 12.30 pm; Exam: BCS302",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -524,7 +562,7 @@ def test_two_rows_of_codes_above_the_first_date_are_both_kept():
         "Notice\n\nDate: not given; Code: BXX503.",
         "Notice\n\nCode: BXX503; Date: not given.",
         "Notice\n\nCode: BXX503; Date: not given",
-        "Notice\nB.E. 2022 scheme.\n12-01-2027: BXX501\nnot given: BXX502",
+        "Notice\nB.E. 2022 scheme.\nDate: not given; Time: 2.00 pm; Exam: BXX502",
         row_sentences([["Date", "Code"], ["", "BXX503"]], 1)[0],
     ],
 )
@@ -539,6 +577,7 @@ def test_a_blank_is_found_in_a_piece(text):
         "Note: not given on Sunday.",
         "A mark that is not given: ask the office.",
         "Late forms are not given.",
+        "not given: BXX502",
         "Date: 12-01-2027; Code: BXX503.",
         "Date: Not given; Code: BXX503.",
         "",

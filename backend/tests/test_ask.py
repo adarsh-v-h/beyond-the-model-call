@@ -667,8 +667,9 @@ def test_a_blank_in_the_document_is_said_and_listed_and_never_saved(
 
 def test_an_empty_date_of_a_timetable_is_said(pool, settings, config):
     question = "dunnart stone testing exam date"
-    seed(pool, f"{question}\n12-01-2027: BXX501\nnot given: BXX502", SEM5)
-    asker = make_asker(pool, settings, config, FakeAnswerModel([blank("not given: BXX502")]))
+    row = "Date: not given; Time: 2.00 pm; Exam: BXX502"
+    seed(pool, f"{question}\n12-01-2027: BXX501\n{row}", SEM5)
+    asker = make_asker(pool, settings, config, FakeAnswerModel([blank(row)]))
     (event,) = run(asker, question, CS5)
     assert event.data["kind"] == "not_given"
 
@@ -709,6 +710,10 @@ ASK_SECTION = "Please ask the exam section for the missing detail."
         (3, STARS, "Date: not given", "No date yet."),
         (4, EMPTY, "not given; not given", "Neither is given."),
         (5, EMPTY, "Date: not given; Time: not given.", "Neither is given."),
+        (6, STARS, "not given;", "The date is not given."),
+        (7, STARS, "not given\n", "The date is not given."),
+        (8, STARS, '"not given"', "The date is not given."),
+        (9, EMPTY, "Exam: Date: not given;Time: not given", "Neither is given."),
     ],
 )
 def test_an_answer_that_only_repeats_a_blank_becomes_the_fixed_message(
@@ -798,3 +803,13 @@ def test_the_format_asks_for_the_row_only_with_a_blank(
     count = call["user"].count("<piece ")
     assert call["schema"] == reply_schema(count, blanks)
     assert ("Pottery" in call["system"]) is blanks
+
+
+def test_a_copy_of_two_rows_counts_when_one_of_them_has_the_blank(pool, settings, config):
+    question = "wombat star charts exam pair"
+    other = "Date: Monday; Time: 2.00 pm; Code: BXX512."
+    seed(pool, f"{question} {question}\n\n{STARS}\n\n{other}", SEM5)
+    rows = f"{other}\n{STARS}"
+    model = FakeAnswerModel([found_in_row(rows, "Monday; not given", "BXX512 is on Monday.", 1)])
+    events = run(make_asker(pool, settings, config, model), question, CS5)
+    assert last(events).data["answer"] == f"BXX512 is on Monday. {ASK_SECTION}"
