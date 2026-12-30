@@ -7,6 +7,7 @@ from psycopg import Connection
 from psycopg.types.json import Jsonb
 
 from app.adapters.ports import Block, Cell, Table
+from app.documents.checks import to_check
 from app.documents.scan_pieces import FIGURE_KINDS, block_title
 
 AREA_SCALE = 1000
@@ -45,8 +46,9 @@ def save_blocks(conn: Connection, document_id: int, page_no: int, blocks: list[B
     return [
         conn.execute(
             "insert into blocks "
-            "(document_id, page_no, position, kind, title, area, text, content, image_key) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s) returning id",
+            "(document_id, page_no, position, kind, title, area, text, content, "
+            "image_key, to_check) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id",
             (
                 document_id,
                 page_no,
@@ -57,6 +59,7 @@ def save_blocks(conn: Connection, document_id: int, page_no: int, blocks: list[B
                 block.text,
                 Jsonb(to_json(block.table)) if block.table else None,
                 crop_key(document_id, page_no, position, block),
+                to_check(block.table),
             ),
         ).fetchone()[0]
         for position, block in enumerate(blocks, start=1)
