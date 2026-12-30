@@ -50,7 +50,7 @@ def _pieces(conn: Connection, where: str, value: object) -> dict[int, _Piece]:
     }
 
 
-def _lock_document(conn: Connection, document_id: int, expected: str) -> None:
+def lock_document(conn: Connection, document_id: int, expected: str) -> None:
     row = conn.execute(
         "select status from documents where id = %s for update", (document_id,)
     ).fetchone()
@@ -215,7 +215,7 @@ def approve(
     invalidated: set[int] = set()
     blocked: set[int] = set()
     with conn.transaction():
-        _lock_document(conn, document_id, "pending")
+        lock_document(conn, document_id, "pending")
         pieces, targets = _check(conn, document_id, actions)
         approved: list[_Piece] = []
         for action in actions:
@@ -243,7 +243,7 @@ def approve(
 
 
 def _move_document(conn: Connection, document_id: int, old: str, new: str) -> list[int]:
-    _lock_document(conn, document_id, old)
+    lock_document(conn, document_id, old)
     conn.execute("update documents set status = %s where id = %s", (new, document_id))
     return sorted(
         _ids(

@@ -6,10 +6,10 @@ from psycopg import Connection
 
 from app.adapters.ports import Block, Page, Parts, ScanReader
 from app.config import Config
-from app.documents.blocks import crop, crop_key, save_blocks, to_png
+from app.documents.blocks import crop, crop_key, save_blocks, to_png, with_grid
 from app.documents.categories import suggest_category
 from app.documents.letters import with_letters
-from app.documents.pieces import PieceDraft, is_grid, text_blocks
+from app.documents.pieces import PieceDraft, text_blocks
 from app.documents.scan_pieces import scan_pieces
 from app.documents.straighten import straighten
 from app.documents.subjects import load_subjects
@@ -37,8 +37,7 @@ def _read_blocks(reader: ScanReader, page: Page) -> list[Block]:
 def _mark_grid(block: Block, schemes: list[str]) -> Block:
     if block.table is None:
         return block
-    grid = block.kind == "table" and is_grid(block.table.filled(), schemes)
-    return replace(block, table=replace(block.table, grid=grid))
+    return replace(block, table=with_grid(block.kind, block.table, schemes))
 
 
 def _crop_files(document_id: int, page: Page, blocks: list[Block]) -> list[tuple[str, bytes]]:

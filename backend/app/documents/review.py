@@ -56,6 +56,10 @@ def document_pieces(conn: Connection, config: Config, document_id: int) -> list[
     return _read_pieces(conn, config, "document_id = %s", document_id)
 
 
+def block_pieces(conn: Connection, config: Config, block_id: int) -> list[dict]:
+    return _read_pieces(conn, config, "block_id = %s", block_id)
+
+
 def _check_editable(conn: Connection, piece_id: int) -> None:
     row = conn.execute("select status from chunks where id = %s", (piece_id,)).fetchone()
     if row is None:

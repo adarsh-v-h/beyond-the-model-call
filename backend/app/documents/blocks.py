@@ -1,4 +1,4 @@
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Any
 
 import cv2
@@ -6,9 +6,10 @@ import numpy as np
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
-from app.adapters.ports import Block, Cell, FileStore, Table
+from app.adapters.ports import Block, BlockKind, Cell, FileStore, Table
 from app.documents.checks import reason, to_check
 from app.documents.errors import DocumentError, Problem
+from app.documents.pieces import is_grid
 from app.documents.scan_pieces import FIGURE_KINDS, block_title
 
 AREA_SCALE = 1000
@@ -36,6 +37,10 @@ def to_json(table: Table) -> dict[str, Any]:
 
 def from_json(value: dict[str, Any]) -> Table:
     return Table(**{**value, "cells": tuple(Cell(**cell) for cell in value["cells"])})
+
+
+def with_grid(kind: BlockKind, table: Table, schemes: list[str]) -> Table:
+    return replace(table, grid=kind == "table" and is_grid(table.filled(), schemes))
 
 
 def to_png(image: np.ndarray) -> bytes:
