@@ -116,11 +116,24 @@ Tests use a fake answer model. Real calls are made only for the final check, wit
 1. Extract the text. pypdfium2 gives a picture of each page, and the text with the place of each word when the PDF has text. A scan or photo is first made straight. Then PaddleOCR-VL-1.8 reads the headings, texts, tables and charts of every page in page order, also of a page with text. Plain text loses the rows and blank cells of a table, and answers then gave wrong dates and fees. On a page with text, the exact letters of the PDF then correct the spelling of the reader. A table cell is marked as unsure when the PDF does not have its word there, or when the reader saw other digits than the PDF has. Words that the reader left out are added as a last text block. Two values that the reader swaps between rows are not noticed. On a machine without an Apple chip RapidOCR reads the scans, and OpenCV finds the cells of tables with printed lines; a page with text then uses its plain text. Everything found on a page is kept as a block, in page order, with its place on the page when the reader gives it. A table keeps its rows, merged cells and blank cells, because a blank cell means something too. A merge that is not a rectangle becomes single cells marked as unsure. Tables, charts and pictures with a known place also get a cropped picture. For the search, a timetable keeps each code under its semester. A table counts as a timetable grid when it has dates in its first column and a scheme or one semester in the header of a later column. A row of subject codes above the first date belongs to the timetable too, so a blank first date does not turn codes into the exam time. Any other table gives one sentence per row with every named column in it. A blank is written as "not given", so the model knows that the value is missing and does not fill it from another row. In a timetable a blank date is written so, and every line of that column then names its values: `Date: not given; Time: 9.30 am to 12.30 pm; Exam: BCS503`. A line that names every value lets the model see which one is missing. A blank time is written as "not given" in these lines too. A blank cell under a semester means "no exam". Each table and chart has pieces of its own, so the reviewer can skip it alone and each piece points to its block. Pictures are not read; their captions are. A scanned PDF with a hidden text layer counts as a page with text, so its hidden text corrects the reader; this is a known limit. The exact rules are in `backend.md`, "Reading a text page".
 2. Split it into pieces. Each piece keeps the title, section heading and table header. A table or chart has its caption as the heading, or the section heading when it has no caption. A piece holds at most 400 tokens, counted with the tokenizer of `bge-small`, title and heading included. A longer section is cut at sentence ends. A long timetable column becomes several pieces, each with the same top lines. A heading has at most 8 words, does not start with a lower-case letter or a list mark such as "•", and does not end with ".", "?", "!", ":", "," or ";". A line with that shape, alone between blank lines, is a heading. These rules for lines are for plain text. PaddleOCR-VL marks the headings itself; a caption with that shape also counts as one when text follows it and no table, chart or picture is right before it. The plain text of a PDF has no blank lines, so a whole page arrives as one paragraph. Inside a paragraph, a line with that shape is also a heading when more lines follow it, the next line does not start with a lower-case letter, and it is the first line of the paragraph or the line before it ends with ".", "?" or "!". Without this, a whole circular became one long piece and a single rule in it scored too low to be found: "I forgot my ID card, what can I show instead?" found the right circular only at 0.51, under the 0.55 cut-off. When the text before the first heading of a page has fewer than 20 words in all, it joins the front of that heading's section, because a few words alone make a useless piece.
 3. Suggest labels (section 6).
-4. The reviewer sees the page beside the text, corrects the labels and picks Replace, Update (merge) or Add. Nothing is live before approval.
+4. The reviewer sees the page beside the text, corrects the labels and picks Replace, Update (merge) or Add. Nothing is live before approval. The reviewer also gets every table with a mark on each cell that needs a look (below).
 5. Update the cache (section 9).
 6. Delete the open `unanswered` questions that the document now answers (below).
 
 Labels belong to each piece, not to the file. One timetable PDF can hold CS, EC and ME.
+
+### Fixing a table
+
+A cell gets a mark when the reader was not sure of it, when it is blank, or when it was joined in a table without printed lines. In a timetable a blank counts only in the date column, because the other blanks mean "no exam". A mark never blocks an approval, because a blank can be right.
+
+The reviewer can type a value, confirm a cell or split a wrongly joined cell. The fix is stored in the table, and the search text is made again from the table. So the text of a piece from a table is never edited by hand; its labels are. A piece keeps its labels when its text changes, because the reviewer may have corrected them.
+
+After Update (merge) the piece also holds older text, which the table does not have. From then on the text is edited and the table is not. A table of which a newer document replaced a part cannot be edited either, because its old rows would come back.
+
+Two limits:
+
+- In a list, a piece keeps its labels while rows can move to the next piece. A reviewer who gave the pieces of one list different labels must check them after an edit.
+- Another scheme or semester in the header of a timetable makes a new piece, so its valid-until date must be set again.
 
 ### Sample documents
 
@@ -239,13 +252,13 @@ An unneeded block costs one extra Nemotron call. A missed block is the real risk
 
 `documents → chunks → answer_sources ← answers → question_variants`
 
-`documents → blocks ← chunks`: a chunk made from a table or chart points to its block.
+`documents → blocks ← chunks`: a chunk made from a table or chart points to its block, until Update merges one of the block's chunks with older text.
 
 | Table | Holds | Columns |
 |---|---|---|
 | `documents` | Uploaded files | id, title, file_path, uploaded_by, uploaded_at, issued_on, status, is_sample (set at upload; answers show "Sample") |
-| `chunks` | Pieces of a file | id, document_id, scheme, semester, branch, category, text, page_no, block_id (the table or chart it was made from; null for other text), embedding, embedding_model, valid_until, status (pending / approved / replaced / withdrawn) |
-| `blocks` | What was found on a page | id, document_id, page_no, position (from 1 on each page), kind (heading / text / caption / table / chart / image), title (tables, charts and images only), area (left, top, right, bottom in thousandths of the page), text, content (the table as JSON, with a mark `grid` for a timetable grid), image_key (file key of the crop), to_check; unique on (document_id, page_no, position) |
+| `chunks` | Pieces of a file | id, document_id, scheme, semester, branch, category, text, page_no, block_id (the table or chart it was made from; null for other text and after a merge), embedding, embedding_model, valid_until, status (pending / approved / replaced / withdrawn) |
+| `blocks` | What was found on a page | id, document_id, page_no, position (from 1 on each page), kind (heading / text / caption / table / chart / image), title (tables, charts and images only), area (left, top, right, bottom in thousandths of the page), text, content (the table as JSON, with a mark `grid` for a timetable grid; an edited cell keeps the first text in `read`, and `checked` marks a cell the admin confirmed), image_key (file key of the crop), to_check (how many cells need a look); unique on (document_id, page_no, position) |
 | `answers` | One row per answer | id, scheme, semester, branch, category, answer_text, is_valid, expires_at, hit_count, is_manual, created_at |
 | `question_variants` | Ways to ask | id, answer_id, scheme, semester, branch, question_text, cleaned_text, embedding, embedding_model, status (original / reviewed) |
 | `answer_sources` | Pieces behind an answer | answer_id, chunk_id |
