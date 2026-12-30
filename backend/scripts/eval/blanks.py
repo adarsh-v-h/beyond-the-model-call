@@ -29,7 +29,8 @@ def verdict(expect: str, events: list[tuple[str, dict]]) -> str:
         return "failed"
     answer = data.get("answer", "").lower()
     if BLANK in answer:
-        return "right" if expect == NOT_GIVEN else "missed"
+        sent_on = "exam section" in answer
+        return "right" if sent_on and expect == NOT_GIVEN else "missed"
     if expect == NOT_GIVEN:
         return "READ"
     return "right" if any(text.lower() in answer for text in expect.split("|")) else "READ"
