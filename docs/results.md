@@ -78,7 +78,7 @@ The prompt was chosen with the help of 37 of the 38 questions in `topics.csv`, s
 
 The prompt was rewritten on 30 December for blank cells (below) and both sets were run again through the app, on Nemotron 3 Ultra: 40 of 40 and 39 of 40. The one miss now is "What is the phone number of the exam section?". The set expects no answer, but a page of the timetable prints the number, so the reply was right. The search rows did not change.
 
-The same day Super VL became the main model and Ultra the backup, and all 100 questions were asked again: 40 of 40, 39 of 40 with the same miss, and 19 of 20 blank-cell questions. Super VL refused 45 of the 83 calls with error 429 ("Too Many Requests"), at about 10 questions a minute, and Ultra answered those. A refusal takes about 0.1 seconds, so the student hardly notices it. Ultra refused none.
+The same day all 100 questions were asked again with Super VL as the main model and Ultra as the backup: 40 of 40, 39 of 40 with the same miss, and 19 of 20 blank-cell questions. Super VL refused 45 of the 83 calls with error 429 ("Too Many Requests"), at about 10 questions a minute, and Ultra answered those. A refusal takes about 0.1 seconds, so the student hardly notices it. Ultra refused none, so it stays the main model.
 
 ## Blank cells
 

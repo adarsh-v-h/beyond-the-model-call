@@ -373,7 +373,7 @@ A question holds one of `ask_slots` (200) places from its first step to its last
 | Nothing relevant in the documents | 0 |
 | Many students ask the same new question at once | 1 for all |
 | New wording or new question | 1 |
-| Nemotron 3.5 Super VL fails or is silent for 4 seconds | 1 more, to Nemotron 3 Ultra |
+| The main model fails or is silent for 4 seconds | 1 more, to the backup model |
 | Document approved, answers become invalid | 0. Each is rewritten only when a student asks again |
 | Labelling an uploaded document | 0 |
 

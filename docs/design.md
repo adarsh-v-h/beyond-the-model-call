@@ -22,7 +22,7 @@ It is a prototype for a college project, with clean, swappable parts.
 | Nemotron calls | As few as possible: one for a new question, none for a repeat |
 | Student profile | Scheme, semester and branch, from dropdowns. No USN |
 | Embedding model | `bge-small-en-v1.5`, runs locally |
-| Answer model | Nemotron 3.5 Super VL through the NVIDIA API, reasoning off; Nemotron 3 Ultra if it fails or is silent for 4 seconds |
+| Answer model | Nemotron through the NVIDIA API, reasoning off: a main model, and a backup if it fails or is silent for 4 seconds (section 13) |
 
 ## 2. Words used here
 
@@ -97,7 +97,7 @@ A question names exams when its cleaned text holds one of the `exam_words` in `c
 | Nothing relevant in the documents | 0 |
 | Many students ask the same new question at once | 1 for all |
 | New wording or new question | 1 |
-| Nemotron 3.5 Super VL fails or is silent for 4 seconds | 1 more, to Nemotron 3 Ultra |
+| The main model fails or is silent for 4 seconds | 1 more, to the backup model |
 | Document approved, answers become invalid | 0. Each is rewritten only when a student asks again |
 | Labelling an uploaded document | 0 |
 
@@ -286,8 +286,8 @@ Each sits behind one small interface and is chosen in one place: embedder, answe
 - If two pieces disagree, follow the narrower one, then the newer one.
 - Whole documents, chat history and other students' questions are not sent.
 - The free key is for prototypes and testing, not for real users. About 40 requests a minute is reported by users; NVIDIA publishes no number.
-- Main model: `nvidia/nemotron-3.5-super-vl-120b-a12b`. If it fails, or sends nothing for 4 seconds at the start or halfway, its text is dropped and the fallback model `nvidia/nemotron-3-ultra-550b-a55b` gets the same request once, with 20 seconds.
-- `.env` holds both IDs (`NVIDIA_MODEL`, `NVIDIA_FALLBACK_MODEL`) and the key (`NVIDIA_API_KEY`), and stays out of Git.
+- Main model: `nvidia/nemotron-3-ultra-550b-a55b`. If it fails, or sends nothing for 4 seconds at the start or halfway, its text is dropped and the fallback model `nvidia/nemotron-3.5-super-vl-120b-a12b` gets the same request once, with 20 seconds.
+- `.env` holds both IDs (`NVIDIA_MODEL`, `NVIDIA_FALLBACK_MODEL`) and the key (`NVIDIA_API_KEY`), and stays out of Git. To swap the two models, exchange the two IDs in `.env` and restart the backend. No code changes, and saved answers stay. In the repository, only this section and `.env.example` have to change with them.
 
 Links: [bge-small](https://huggingface.co/BAAI/bge-small-en-v1.5), [NVIDIA key and models](https://build.nvidia.com).
 
