@@ -10,7 +10,17 @@ from app.documents.errors import DocumentError, Problem
 MATCH_LIMIT = 3
 SIMILARITY_DECIMALS = 3
 END_OF_DAY_INDIA = time(23, 59, 59, tzinfo=INDIA)
-PIECE_KEYS = ("id", "page_no", "text", "scheme", "semester", "branch", "category", "status")
+PIECE_KEYS = (
+    "id",
+    "page_no",
+    "text",
+    "scheme",
+    "semester",
+    "branch",
+    "category",
+    "status",
+    "block_id",
+)
 MATCH_KEYS = ("id", "document_title", "text", "scheme", "semester", "branch", "similarity")
 
 
@@ -33,18 +43,17 @@ def _matches(conn: Connection, config: Config, piece_ids: list[int]) -> dict[int
     return matches
 
 
-def _with_matches(conn: Connection, config: Config, rows: list[tuple]) -> list[dict]:
+def _read_pieces(conn: Connection, config: Config, where: str, value: int) -> list[dict]:
+    rows = conn.execute(
+        f"select {', '.join(PIECE_KEYS)} from chunks where {where} order by page_no, id", (value,)
+    ).fetchall()
     pieces = [dict(zip(PIECE_KEYS, row, strict=True)) for row in rows]
     matches = _matches(conn, config, [piece["id"] for piece in pieces])
     return [{**piece, "matches": matches.get(piece["id"], [])} for piece in pieces]
 
 
 def document_pieces(conn: Connection, config: Config, document_id: int) -> list[dict]:
-    rows = conn.execute(
-        f"select {', '.join(PIECE_KEYS)} from chunks where document_id = %s order by page_no, id",
-        (document_id,),
-    ).fetchall()
-    return _with_matches(conn, config, rows)
+    return _read_pieces(conn, config, "document_id = %s", document_id)
 
 
 def _check_editable(conn: Connection, piece_id: int) -> None:
@@ -84,7 +93,4 @@ def edit_piece(
     if changes:
         columns = ", ".join(f"{column} = %s" for column in changes)
         conn.execute(f"update chunks set {columns} where id = %s", (*changes.values(), piece_id))
-    rows = conn.execute(
-        f"select {', '.join(PIECE_KEYS)} from chunks where id = %s", (piece_id,)
-    ).fetchall()
-    return _with_matches(conn, config, rows)[0]
+    return _read_pieces(conn, config, "id = %s", piece_id)[0]

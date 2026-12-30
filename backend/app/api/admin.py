@@ -15,6 +15,7 @@ from app.adapters.ports import UnsupportedFile
 from app.api.audience import check_audience
 from app.documents import review
 from app.documents.approve import Action, ApproveResult, approve, restore, withdraw
+from app.documents.blocks import document_blocks, load_image
 from app.documents.errors import DocumentError, Problem
 from app.documents.ingest import ingest
 
@@ -162,11 +163,12 @@ def upload(
 def list_documents(request: Request) -> list[dict]:
     with request.app.state.pool.connection() as conn:
         rows = conn.execute(
-            "select d.id, d.title, d.issued_on, d.uploaded_at, d.status, count(c.id) "
-            "from documents d left join chunks c on c.document_id = d.id "
-            "group by d.id order by d.uploaded_at desc, d.id desc"
+            "select d.id, d.title, d.issued_on, d.uploaded_at, d.status, "
+            "(select count(*) from chunks c where c.document_id = d.id), "
+            "(select coalesce(sum(b.to_check), 0) from blocks b where b.document_id = d.id) "
+            "from documents d order by d.uploaded_at desc, d.id desc"
         ).fetchall()
-    keys = ("id", "title", "issued_on", "uploaded_at", "status", "pieces")
+    keys = ("id", "title", "issued_on", "uploaded_at", "status", "pieces", "to_check")
     return [dict(zip(keys, row, strict=True)) for row in rows]
 
 
@@ -183,6 +185,7 @@ def get_document(request: Request, document_id: int) -> dict:
         return {
             **dict(zip(("id", "title", "issued_on", "status", "pages"), document, strict=True)),
             "pieces": review.document_pieces(conn, request.app.state.config, document_id),
+            "blocks": document_blocks(conn, document_id),
         }
 
 
@@ -195,6 +198,14 @@ def get_page(request: Request, document_id: int, number: int) -> Response:
         )
     except KeyError as error:
         raise DocumentError(Problem.NOT_FOUND, "page not found") from error
+    return Response(image, media_type="image/png")
+
+
+@router.get("/blocks/{block_id}/image")
+@_problems_as_http()
+def get_block_image(request: Request, block_id: int) -> Response:
+    with request.app.state.pool.connection() as conn:
+        image = load_image(conn, request.app.state.parts.file_store, block_id)
     return Response(image, media_type="image/png")
 
 
