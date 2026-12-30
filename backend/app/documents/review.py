@@ -60,12 +60,15 @@ def block_pieces(conn: Connection, config: Config, block_id: int) -> list[dict]:
     return _read_pieces(conn, config, "block_id = %s", block_id)
 
 
-def _check_editable(conn: Connection, piece_id: int) -> None:
-    row = conn.execute("select status from chunks where id = %s", (piece_id,)).fetchone()
+def _check_editable(conn: Connection, piece_id: int) -> int | None:
+    row = conn.execute(
+        "select status, block_id from chunks where id = %s for update", (piece_id,)
+    ).fetchone()
     if row is None:
         raise DocumentError(Problem.NOT_FOUND, "piece not found")
     if row[0] != "pending":
         raise DocumentError(Problem.CONFLICT, "only pending pieces can be edited")
+    return row[1]
 
 
 def _check_category(conn: Connection, category: str | None) -> None:
@@ -84,7 +87,7 @@ def edit_piece(
     values: dict[str, object],
     now: datetime,
 ) -> dict:
-    _check_editable(conn, piece_id)
+    block_id = _check_editable(conn, piece_id)
     _check_category(conn, values.get("category"))
     changes = dict(values)
     if changes.get("valid_until") is not None:
@@ -92,6 +95,8 @@ def edit_piece(
         if changes["valid_until"] <= now:
             raise DocumentError(Problem.INVALID, "valid_until is in the past")
     if "text" in changes:
+        if block_id is not None:
+            raise DocumentError(Problem.CONFLICT, "edit the table instead")
         changes["embedding"] = embedder.embed_passages([changes["text"]])[0]
         changes["embedding_model"] = embedder.model_name
     if changes:

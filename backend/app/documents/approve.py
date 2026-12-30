@@ -205,6 +205,18 @@ def _delete_answered(
     return tuple(sorted((row[0], row[1]) for row in rows))
 
 
+def _detach_block(conn: Connection, piece_id: int) -> None:
+    conn.execute(
+        "update blocks set to_check = 0 where id = (select block_id from chunks where id = %s)",
+        (piece_id,),
+    )
+    conn.execute(
+        "update chunks set block_id = null "
+        "where block_id = (select block_id from chunks where id = %s)",
+        (piece_id,),
+    )
+
+
 def approve(
     conn: Connection,
     embedder: Embedder,
@@ -230,6 +242,7 @@ def approve(
                     "where id = %s",
                     (text, embedder.embed_passages([text])[0], embedder.model_name, piece.id),
                 )
+                _detach_block(conn, piece.id)
             conn.execute("update chunks set status = 'approved' where id = %s", (piece.id,))
             if action.action in TARGET_ACTIONS:
                 _replace(conn, piece, targets[action.target_id], invalidated, blocked)
