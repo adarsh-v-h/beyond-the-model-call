@@ -22,7 +22,7 @@ It is a prototype for a college project, with clean, swappable parts.
 | Nemotron calls | As few as possible: one for a new question, none for a repeat |
 | Student profile | Scheme, semester and branch, from dropdowns. No USN |
 | Embedding model | `bge-small-en-v1.5`, runs locally |
-| Answer model | Nemotron 3 Ultra through the NVIDIA API, reasoning off; Nemotron 3.5 Super VL if it fails or is silent for 4 seconds |
+| Answer model | Nemotron 3.5 Super VL through the NVIDIA API, reasoning off; Nemotron 3 Ultra if it fails or is silent for 4 seconds |
 
 ## 2. Words used here
 
@@ -97,7 +97,7 @@ A question names exams when its cleaned text holds one of the `exam_words` in `c
 | Nothing relevant in the documents | 0 |
 | Many students ask the same new question at once | 1 for all |
 | New wording or new question | 1 |
-| Nemotron 3 Ultra fails or is silent for 4 seconds | 1 more, to Super VL |
+| Nemotron 3.5 Super VL fails or is silent for 4 seconds | 1 more, to Nemotron 3 Ultra |
 | Document approved, answers become invalid | 0. Each is rewritten only when a student asks again |
 | Labelling an uploaded document | 0 |
 
@@ -281,12 +281,12 @@ Each sits behind one small interface and is chosen in one place: embedder, answe
 
 - `row`, `value` and the rules about tables are sent only when a piece has a blank. Other questions do not need them, so they get the shorter instructions and a reply without these two fields.
 - The reply is checked again on our side: the types, an answer that is not blank, and at least one source among the numbers that were sent. A copied value counts only when a copied row is a line with a blank in a piece that was sent.
-- The model copies the row and the value before it decides `found`. So a blank in another row of the same piece is not taken for the value the student wants. With the earlier prompt, which copied only the row, 79 of 80 answers of the real model were right and none was wrong.
+- The model copies the row and the value before it decides `found`. So a blank in another row of the same piece is not taken for the value the student wants. On the 20 questions of `eval/blanks.csv` no value was wrong (`results.md`, "Blank cells").
 - Reasoning is off. The temperature is 0, so the same question gets the same reply as far as possible. The reply is streamed to the server, only so that silence is noticed. The student gets it whole.
 - If two pieces disagree, follow the narrower one, then the newer one.
 - Whole documents, chat history and other students' questions are not sent.
 - The free key is for prototypes and testing, not for real users. About 40 requests a minute is reported by users; NVIDIA publishes no number.
-- Main model: `nvidia/nemotron-3-ultra-550b-a55b`. If it fails, or sends nothing for 4 seconds at the start or halfway, its text is dropped and the fallback model `nvidia/nemotron-3.5-super-vl-120b-a12b` gets the same request once, with 20 seconds.
+- Main model: `nvidia/nemotron-3.5-super-vl-120b-a12b`. If it fails, or sends nothing for 4 seconds at the start or halfway, its text is dropped and the fallback model `nvidia/nemotron-3-ultra-550b-a55b` gets the same request once, with 20 seconds.
 - `.env` holds both IDs (`NVIDIA_MODEL`, `NVIDIA_FALLBACK_MODEL`) and the key (`NVIDIA_API_KEY`), and stays out of Git.
 
 Links: [bge-small](https://huggingface.co/BAAI/bge-small-en-v1.5), [NVIDIA key and models](https://build.nvidia.com).
