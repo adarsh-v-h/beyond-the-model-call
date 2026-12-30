@@ -74,7 +74,46 @@ The three search rows were measured again on 28 December 2026. On 19 December th
 
 Measured once more on 29 December, after text PDFs started to go through the same reader as scans (`design.md`, section 5): the three search rows are the same. All 13 documents were uploaded again for this, which took 2 minutes and 9 seconds. A page of a text PDF now takes 4.5 seconds at the median and up to 8 seconds, because a model reads it.
 
-The prompt was chosen with the help of 37 of the 38 questions in `topics.csv`, so that score proves little. The 40 in `topics-unseen.csv` were written and committed afterwards, before they were asked once. The one miss: "Which chapters are important for the DBMS paper?" was taken for a question that is not about exams. So this one was not recorded as a missing document. We did not change the prompt after seeing it.
+The prompt was chosen with the help of 37 of the 38 questions in `topics.csv`, so that score proves little. The 40 in `topics-unseen.csv` were written and committed afterwards, before they were asked once. The one miss then: "Which chapters are important for the DBMS paper?" was taken for a question that is not about exams. We did not change the prompt after seeing it.
+
+The prompt was rewritten on 30 December for blank cells (below) and both sets were run again through the app, on Nemotron 3 Ultra: 40 of 40 and 39 of 40. The one miss now is "What is the phone number of the exam section?". The set expects no answer, but a page of the timetable prints the number, so the reply was right. The search rows did not change.
+
+The same day Super VL became the main model and Ultra the backup, and all 100 questions were asked again: 40 of 40, 39 of 40 with the same miss, and 19 of 20 blank-cell questions. Super VL refused 45 of the 83 calls with error 429 ("Too Many Requests"), at about 10 questions a minute, and Ultra answered those. A refusal takes about 0.1 seconds, so the student hardly notices it. Ultra refused none.
+
+## Blank cells
+
+`eval/blanks.csv` holds 20 questions about three made-up tables of `eval/tables/`: 8 ask for a value that the table leaves blank, 12 for a value that is there. A blank must send the student to the exam section, and no value may be made up.
+
+| 20 questions, real model | Before blanks were written | 30 December, Ultra as the main model | 30 December, Super VL as the main model |
+|---|---|---|---|
+| Right | 7 | 20 | 19 |
+| No useful answer | 10 | 0 | 1 |
+| Unclear by script, read by hand | 3, one of them a wrong time | 0 | 0 |
+
+No value was wrong in either run, and all 8 blanks sent the student to the exam section. With Ultra, 7 got the fixed message and 1 got the known time and the added sentence. The script counted that last one as "READ", because a person must compare it with the table.
+
+The one miss with Super VL is "What is the exam time of BXX506?". The student got "Sorry, I am not sure about this. Please ask the exam section." Asked 30 times, Super VL copied the row wrongly 4 times: it wrote "Date: not given" although the row has a date. The app does not accept a row that is not in the document, so the fixed message was not used.
+
+A first version had also scored 20, but the students read "The date is not given." without the exam section. So now the model copies the value and the app decides (`design.md`, section 4).
+
+How the prompt was chosen, on 32 new questions that are in no `eval/` file, each asked twice on the backup model, with the right table at a random place among ten pieces:
+
+| Prompt | Right |
+|---|---|
+| The old text with the copied value | 59 of 64, 2 of the misses with a wrong date |
+| Clear steps, three examples, temperature 0 | 64 of 64 |
+| The same, with the table rules only when a piece has a blank | 64 of 64 |
+
+The last one is in use. It is not slower than the old text. On 30 December, 16 questions about tables, each asked with both prompts, straight to the model:
+
+| Middle time (slowest) | Old prompt | New prompt |
+|---|---|---|
+| Nemotron 3 Ultra | 0.69 s (1.06 s) | 0.68 s (0.78 s) |
+| Nemotron 3.5 Super VL | 1.46 s (5.43 s) | 1.24 s (4.27 s) |
+
+The new prompt is about 290 tokens longer.
+
+Run the 20 questions on a test database, because it uploads its tables: `cd backend && .venv/bin/python -m scripts.eval.blanks`.
 
 ## Scans and photos
 
