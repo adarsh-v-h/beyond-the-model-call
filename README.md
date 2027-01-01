@@ -92,7 +92,7 @@ SGD is by Rastogi, Zang, Sunkara, Gupta and Khaitan ([Towards Scalable Multi-dom
 | Part | Tool |
 |---|---|
 | Server | Python 3.13, FastAPI, psycopg 3, plain SQL |
-| Database and search | PostgreSQL with pgvector |
+| Database and search | PostgreSQL with pgvector and pg_trgm |
 | Embeddings | bge-small-en-v1.5, run on the laptop with FastEmbed |
 | Answers | Two Nemotron models on the NVIDIA API, a main one and a backup |
 | Page reader, for scans and PDFs with text | PaddleOCR-VL-1.8 on Apple chips, RapidOCR elsewhere |
@@ -120,7 +120,7 @@ You need:
 | Python | 3.13 | installed by `uv` |
 | [uv](https://docs.astral.sh/uv/) | any recent | `brew install uv` |
 | Node | 22.22 or later | `brew install node` |
-| PostgreSQL with [pgvector](https://github.com/pgvector/pgvector) | 15 or later | `brew install postgresql@17 pgvector` |
+| PostgreSQL with [pgvector](https://github.com/pgvector/pgvector) | 15 or later; version 17 must be 17.11 or newer, for a security fix in `pg_trgm` | `brew install postgresql@17 pgvector` |
 | NVIDIA API key | free | [build.nvidia.com](https://build.nvidia.com) |
 
 **1. Get the code and install both parts.**
@@ -148,6 +148,8 @@ create extension vector;
 \c exam_faq_test
 create extension vector;
 ```
+
+The search by words also needs the extension `pg_trgm`. It comes with PostgreSQL, and a migration switches it on at the first start, so there is nothing to type.
 
 **3. Fill in `.env`.** Only two values are empty: `NVIDIA_API_KEY` and `DB_PASSWORD`.
 

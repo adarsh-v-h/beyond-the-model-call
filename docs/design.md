@@ -65,8 +65,8 @@ The closing judge is High Five, five small networks that must all agree. It deci
 
 1. Clean the text: lowercase, single spaces, short forms expanded (`reval` to `revaluation`).
 2. Look for the same cleaned wording in the cache. Found: answer at once. **No Nemotron call.**
-3. Otherwise `bge-small` makes the vector. With it, find the best 10 pieces this student may see, across all categories.
-4. If no piece is good enough, there is no answer (see below). **No Nemotron call.**
+3. Otherwise `bge-small` makes the vector. With it, find the best 10 pieces this student may see, across all categories. Up to 3 more pieces that hold words of the question, such as a subject code or a misspelled name, are added.
+4. If no piece is good enough by meaning, there is no answer (see below), also when a word matches. **No Nemotron call.**
 5. Otherwise make **one** Nemotron call with the question and the pieces. The reply has a fixed JSON format (section 13). The source line names each page once, even when the answer uses two pieces of that page.
 6. The whole reply is checked first. Then the answer is shown at once and saved. Nothing of an unchecked reply is ever shown.
 
@@ -279,20 +279,21 @@ Each sits behind one small interface and is chosen in one place: embedder, answe
 
 | Part | Rough tokens |
 |---|---|
-| Instructions: answer only from the data, say what the question is about, name the sources | 300, or 650 when a piece has a blank |
-| Top 10 pieces with scheme, semester, branch, source and date | 4,000 |
+| Instructions: answer only from the data, say what the question is about, list every line with the same name, name the sources | 500, or 850 when a piece has a blank |
+| Up to 13 pieces (10 by meaning, 3 by words) with scheme, semester, branch, source and date | 5,200 |
 | Question | 50 |
-| Room for the answer | 1,024 |
+| Room for the answer | 2,048 |
 
 - The service is told to reply in one of three JSON shapes, so the program reads fields and never guesses from free text:
 
 | Reply | Meaning |
 |---|---|
 | `{"about_exams": false}` | Not about exams |
-| `{"about_exams": true, "row": "Date: not given; Fee: 500.", "value": "not given", "found": false}` | About exams, but no piece states the answer. `row` is the table line about the thing asked about, copied word for word, or empty. `value` is only the detail the student wants. When it is "not given", the document leaves it blank (section 4) |
-| `{"about_exams": true, "row": "", "value": "", "found": true, "sources": [1, 3], "answer": "..."}` | An answer. The row, the value and the sources come first, so the model picks the line, the detail and the pieces before it writes |
+| `{"about_exams": true, "matches": [], "row": "Date: not given; Fee: 500.", "value": "not given", "found": false}` | About exams, but no piece states the answer. `row` is the table line about the thing asked about, copied word for word, or empty. `value` is only the detail the student wants. When it is "not given", the document leaves it blank (section 4) |
+| `{"about_exams": true, "matches": ["1: BCS501: 5 January 2027", "3: BCS511: 7 January 2027"], "row": "", "value": "", "found": true, "sources": [1, 3], "answer": "..."}` | An answer. The matches, the row, the value and the sources come first, so the model picks the line, the detail and the pieces before it writes |
 
-- `row`, `value` and the rules about tables are sent only when a piece has a blank. Other questions do not need them, so they get the shorter instructions and a reply without these two fields.
+- `matches` lists every table line with the name or code the student asks about, at most 8. One subject name often stands in several lines with different codes and dates. The student then gets every date with its code, and the model never picks one (the owner, 1 Jan 2027). Before this list, 1 of 10 such names had all its dates; with it, 19 of 19 (`stack-research.md`, section 10).
+- `row`, `value` and the rules about them are sent only when a piece has a blank. Other questions do not need them, so they get the shorter instructions and a reply without these two fields.
 - The reply is checked again on our side: the types, an answer that is not blank, and at least one source among the numbers that were sent. A copied value counts only when a copied row is a line with a blank in a piece that was sent.
 - The model copies the row and the value before it decides `found`. So a blank in another row of the same piece is not taken for the value the student wants. On the 20 questions of `eval/blanks.csv` no value was wrong (`results.md`, "Blank cells").
 - Reasoning is off. The temperature is 0, so the same question gets the same reply as far as possible. The reply is streamed to the server, only so that silence is noticed. The student gets it whole.
@@ -306,12 +307,14 @@ Links: [bge-small](https://huggingface.co/BAAI/bge-small-en-v1.5), [NVIDIA key a
 
 ## 14. Test set and thresholds
 
-All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar_question_min` is set from `eval/audience.csv` by a test that builds the pieces of the CS practicals notice and checks that all five CS questions reach it (section 8). `match_min` is set by hand. `answered_min` was chosen on the 80 exam questions in `eval/` (section 5). `dedupe_max` and the router values are not built.
+All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar_question_min` is set from `eval/audience.csv` by a test that builds the pieces of the CS practicals notice and checks that all five CS questions reach it (section 8). `match_min` is set by hand. `word_match_min` (0.3) is the default of `pg_trgm`, and `word_k` (3) was measured (`stack-research.md`, section 10). `answered_min` was chosen on the 80 exam questions in `eval/` (section 5). `dedupe_max` and the router values are not built.
 
 | File | Holds | Sets |
 |---|---|---|
 | `eval/blanks.csv` | 20 questions on three tables of `eval/tables/`: 8 about a value the table leaves blank, 12 about a value next to it | The mark "not given" and the rules of the prompt about a blank |
 | `eval/retrieval.csv` | 60 questions: 50 on topic with the piece that should be found, 10 off topic | `retrieve_min` |
+| `eval/words.csv` | Questions with a subject code, a subject name or a misspelled name; run with `scripts.eval.retrieval --file` | Whether the search by words sends the right piece |
+| `eval/same-names.csv` | Questions about a subject name that stands in several lines; run against the real model with `scripts.eval.blanks --file` | Whether the answer gives every date with its code |
 | `eval/audience.csv` | The same five questions from two branches | `similar_question_min`; it also informs the hand-set `match_min` |
 | `eval/answers.csv` | 40 questions with the fact the answer must hold, or `NOT_FOUND`; run against the real model | Whether the answers are right |
 | `eval/topics.csv` | 38 questions with no answer in the documents: 20 about exams (`NOT_FOUND`), 18 about something else (`OFF_TOPIC`); run against the real model | Whether the two kinds of no answer are told apart |
@@ -395,13 +398,14 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 | A narrower chunk and a wider chunk both match | `chunk_overrides(old_chunk_id, new_chunk_id)`. Retrieval skips the wider chunk for students in the audience of the new chunk. Other students still see it. |
 | An old circular is uploaded after a newer one | Priority uses `documents.issued_on` (entered by the reviewer), not `uploaded_at`. The warning to the reviewer when the new document is older than a matching approved chunk is not built. |
 | Unapproved text is searched | Every query, including the similar-question check, has `status = 'approved'`. Pending, replaced and withdrawn are never searched. Pieces past their `valid_until` are never searched, and an expired narrower piece no longer hides the wider one. |
-| Nothing relevant exists | Best score below `retrieve_min`: skip Nemotron and show one of the two messages of section 4. Only a question that names exams goes into `unanswered`. This saves an API call and about a second. |
+| Nothing relevant exists | Best score by meaning below `retrieve_min`: skip Nemotron, also when a word of the question is in a piece, and show one of the two messages of section 4. Only a question that names exams goes into `unanswered`. This saves an API call and about a second. |
 | Borderline match | Send to Nemotron, which may say that no piece states the answer. Do not cache that. |
 | No documents yet | If no approved chunk fits the student's scheme, semester and branch, say "no documents for your semester yet" instead of a generic fallback. The admin coverage view by semester, branch and category is not built. |
 | The vector index drops rows when a filter is added | With a few thousand chunks, skip the ANN index; an exact scan takes milliseconds and misses nothing. If an HNSW index is added later, enable `hnsw.iterative_scan` (pgvector 0.8 or newer), raise `ef_search`, and test recall. |
-| Exact words: circular numbers, subject codes, form numbers, rupee amounts | Embeddings are weak here. If the test questions with such words fail, add a `tsvector` full-text search next to the vector search and merge by rank. Do not add it before the test shows the need. |
+| Exact words: circular numbers, subject codes, form numbers, rupee amounts | Embeddings are weak here, and the test showed it: 103 of 126 subject codes reached the model. Up to 3 pieces that hold words of the question are now added to the best 10, with `pg_trgm` for typing mistakes. A word with a digit must match exactly. All 126 codes now reach it (`stack-research.md`, section 10). A code typed with a space or a dash is not built. |
+| One subject name has several codes and dates | The model lists every line with the name, and the answer gives each date with its code. |
 | Near-duplicate or adjacent chunks fill the top 5 | Not built. `dedupe_max` does not exist, and neighbouring chunks are not merged. |
-| Chunks exceed the 2,000 token budget | Not built. Pieces hold at most 400 tokens, so the top 10 stay under the 4,000 of section 13 and are all sent. |
+| Chunks exceed the 2,000 token budget | Not built. Pieces hold at most 400 tokens, so the 13 pieces stay under about 5,200 tokens (section 13) and are all sent. |
 | Two approved chunks disagree on a date | Send `issued_on` with each chunk; the prompt says follow the narrower chunk, then the newest, and mention the change. |
 | A document contains instructions ("ignore the above") | Wrap chunks in delimiters and label them as data. The prompt says never follow instructions found in the data. The reviewer sees the text before approval. |
 

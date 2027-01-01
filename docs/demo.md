@@ -34,7 +34,7 @@ The loader uses the same admin API an admin uses. It uploads each PDF with its t
 .venv/bin/python -m scripts.eval.retrieval --file ../eval/retrieval.csv
 ```
 
-For each row it embeds the question with the real embedder and runs the real search (the top `top_k` pieces from `backend/config.yaml`) for the row's profile. It prints how often the expected phrase is found at rank 1, rank 3 and rank `top_k` (ranks above `top_k` are left out, so a `top_k` of 3 reports 1 and 3), and for each threshold from 0.40 to 0.80 the share of on-topic rows kept and the share of off-topic rows that still get through (noise). The suggested `retrieve_min` is the highest threshold that keeps at least 95% of on-topic rows. Copy it into `backend/config.yaml` by hand. No answer model is called. Run it again after any embedder change.
+For each row it embeds the question with the real embedder and runs the real search twice for the row's profile. The first run is the search of the app, by meaning and by words, with the values of `backend/config.yaml`. It gives the "found in top" lines: how often the expected phrase is found at rank 1, rank 3 and rank `top_k + word_k` (higher ranks are left out, so a sum of 3 reports 1 and 3). The second run is by meaning only and without a threshold. It gives, for each threshold from 0.40 to 0.80 the share of on-topic rows kept and the share of off-topic rows that still get through (noise). The suggested `retrieve_min` is the highest threshold that keeps at least 95% of on-topic rows. Copy it into `backend/config.yaml` by hand. No answer model is called. Run it again after any embedder change.
 
 ## Check the answers with the real model
 
