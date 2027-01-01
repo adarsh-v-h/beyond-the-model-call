@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import { useRef, useState } from "react";
 import { editPiece, type Action, type Match, type Piece, type PieceChanges } from "../../api/admin";
 import type { Options } from "../../api/client";
@@ -101,6 +102,18 @@ function Matches({
   );
 }
 
+function SearchText({ text }: { text: string }) {
+  return (
+    <details className="search-text">
+      <summary>
+        <ChevronRight aria-hidden="true" />
+        Text for search
+      </summary>
+      <p>{text}</p>
+    </details>
+  );
+}
+
 export function PieceCard({
   index,
   piece,
@@ -111,9 +124,11 @@ export function PieceCard({
   onChoice,
   onSaved,
   onActivate,
+  inBlock,
 }: {
   index: number;
   piece: Piece;
+  inBlock: boolean;
   options: Options;
   draft: PieceChanges;
   choice: ActionChoice;
@@ -175,17 +190,21 @@ export function PieceCard({
         {piece.page_no !== null && <span className="soft">Page {piece.page_no}</span>}
         {dirty && <span className="soft">Not saved</span>}
       </div>
-      <div className="field">
-        <label className="label" htmlFor={`${id}-text`}>
-          Text
-        </label>
-        <textarea
-          id={`${id}-text`}
-          className="input"
-          value={value("text")}
-          onChange={(event) => set("text", event.target.value)}
-        />
-      </div>
+      {inBlock ? (
+        <SearchText text={piece.text} />
+      ) : (
+        <div className="field">
+          <label className="label" htmlFor={`${id}-text`}>
+            Text
+          </label>
+          <textarea
+            id={`${id}-text`}
+            className="input"
+            value={value("text")}
+            onChange={(event) => set("text", event.target.value)}
+          />
+        </div>
+      )}
       <div className="field-row">
         {fields.map(({ key, label, choices }) => (
           <SelectField
@@ -259,18 +278,27 @@ export function ReadOnlyPiece({
   index,
   piece,
   documentStatus,
+  onActivate,
+  inBlock,
 }: {
   index: number;
   piece: Piece;
   documentStatus: string;
+  onActivate: () => void;
+  inBlock: boolean;
 }) {
   return (
-    <article className="card card-tight piece stack" aria-label={`Piece ${index}`}>
+    <article
+      className="card card-tight piece stack"
+      aria-label={`Piece ${index}`}
+      onFocus={onActivate}
+      onClick={onActivate}
+    >
       <div className="piece-meta">
         {piece.page_no !== null && <span className="soft">Page {piece.page_no}</span>}
         {piece.status !== documentStatus && <StatusBadge status={piece.status} />}
       </div>
-      <p>{piece.text}</p>
+      {inBlock ? <SearchText text={piece.text} /> : <p>{piece.text}</p>}
       {piece.scheme !== null && piece.semester !== null && piece.branch !== null && (
         <p className="soft">
           {audienceLine({ scheme: piece.scheme, semester: piece.semester, branch: piece.branch })}

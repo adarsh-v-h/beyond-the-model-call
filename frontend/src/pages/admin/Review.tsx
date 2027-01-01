@@ -8,6 +8,7 @@ import {
   withdrawDocument,
   type Action,
   type ApproveResult,
+  type Block,
   type DocumentDetail,
   type Piece,
   type PieceChanges,
@@ -20,6 +21,16 @@ import {
   takesTarget,
   type ActionChoice,
 } from "../../components/admin/PieceCard";
+import { BlockCard } from "../../components/admin/BlockCard";
+import {
+  cellsToCheck,
+  emptyCellCount,
+  firstPage,
+  orderItems,
+  plural,
+  type NumberedPiece,
+} from "../../components/admin/blocks";
+import { CELL_FIELD_ID, useCellEditing } from "../../components/admin/useCellEditing";
 import { Waiting } from "../../components/Waiting";
 import { AdminPage, StatusBadge, dateInWords } from "../../components/admin/shared";
 import { ChoicesError } from "../../components/ChoicesError";
@@ -30,12 +41,33 @@ const isPending = (piece: Piece) => piece.status === "pending";
 const updatedCount = (result: ApproveResult) =>
   new Set([...result.invalidated, ...result.blocked]).size;
 
-const approvedNotice = (count: number) =>
-  count === 0
-    ? "Approved."
-    : `Approved. ${count} saved ${count === 1 ? "answer" : "answers"} cleared.`;
+const approvedNotice = (cleared: number, empty: number) =>
+  [
+    "Approved.",
+    cleared > 0 && `${plural(cleared, "saved answer", "saved answers")} cleared.`,
+    empty > 0 &&
+      `${plural(empty, "empty cell", "empty cells")}. Students who ask about ${
+        empty === 1 ? "it" : "them"
+      } are sent to the exam section.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
-const focusPiece = (id: number) => document.getElementById(`piece-${id}`)?.focus();
+function BarLink({ target, children }: { target: string; children: string }) {
+  return (
+    <p className="hint">
+      <a
+        href={`#${target}`}
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById(target)?.focus();
+        }}
+      >
+        {children}
+      </a>
+    </p>
+  );
+}
 
 export function Review() {
   const id = Number(useParams().id);
@@ -50,6 +82,21 @@ export function Review() {
   const [notice, setNotice] = useState("");
   const [failure, setFailure] = useState("");
   const [reloadFailed, setReloadFailed] = useState(false);
+  const [activeBlock, setActiveBlock] = useState<number | null>(null);
+
+  const replaceBlock = ({ block, pieces }: { block: Block; pieces: Piece[] }) =>
+    setDoc((current) => {
+      if (!current) return current;
+      const first = current.pieces.findIndex((piece) => piece.block_id === block.id);
+      const others = current.pieces.filter((piece) => piece.block_id !== block.id);
+      others.splice(first < 0 ? others.length : first, 0, ...pieces);
+      return {
+        ...current,
+        pieces: others,
+        blocks: current.blocks.map((old) => (old.id === block.id ? block : old)),
+      };
+    });
+  const editing = useCellEditing(replaceBlock);
 
   useEffect(() => {
     getDocument(id).then(setDoc, (error: Error) => setLoadError(error.message));
@@ -72,15 +119,36 @@ export function Review() {
     );
   }
 
-  const shown = page ?? doc.pieces[0]?.page_no ?? 1;
+  const items = orderItems(doc);
+  const shown = page ?? firstPage(items);
   const choiceOf = (piece: Piece) => choices[piece.id] ?? startChoice(piece);
-  const toFix = doc.pieces
+  const toFix = items
+    .flatMap((item) => ("block" in item ? item.pieces : [item]))
+    .map(({ piece }) => piece)
     .filter(isPending)
     .filter((piece) => needsFix(piece, drafts[piece.id] ?? {}, choiceOf(piece)));
   const blocked = toFix.length > 0;
+  const toCheck = cellsToCheck(items);
+  const { open } = editing;
+  const openText = doc.blocks
+    .find((block) => block.id === open?.blockId)
+    ?.table?.cells.find((cell) => cell.row === open?.row && cell.column === open.column)?.text;
+  const unsaved = open !== null && openText !== undefined && open.draft !== openText;
+  const marked = doc.blocks.find((block) => block.id === activeBlock && block.page_no === shown);
+
+  const showPiece = (piece: Piece) => {
+    setActiveBlock(null);
+    if (piece.page_no !== null) setPage(piece.page_no);
+  };
 
   const replacePiece = (saved: Piece) => {
-    setDoc({ ...doc, pieces: doc.pieces.map((piece) => (piece.id === saved.id ? saved : piece)) });
+    setDoc(
+      (current) =>
+        current && {
+          ...current,
+          pieces: current.pieces.map((piece) => (piece.id === saved.id ? saved : piece)),
+        },
+    );
     setDrafts((all) => ({ ...all, [saved.id]: {} }));
   };
 
@@ -115,7 +183,8 @@ export function Review() {
           : [{ chunk_id: piece.id, action }];
       });
       const result = await approveDocument(id, actions);
-      return approvedNotice(updatedCount(result));
+      editing.close();
+      return approvedNotice(updatedCount(result), emptyCellCount(doc.blocks));
     });
 
   const restore = () =>
@@ -136,6 +205,32 @@ export function Review() {
   const canApprove = pending && !reloadFailed;
   const canWithdraw = doc.status === "approved" && !reloadFailed;
   const canRestore = doc.status === "withdrawn" && !reloadFailed;
+
+  const pieceCard = ({ piece, number }: NumberedPiece, inBlock: boolean) =>
+    pending && isPending(piece) ? (
+      <PieceCard
+        key={piece.id}
+        index={number}
+        piece={piece}
+        inBlock={inBlock}
+        options={options}
+        draft={drafts[piece.id] ?? {}}
+        choice={choiceOf(piece)}
+        onDraft={(draft) => setDrafts((all) => ({ ...all, [piece.id]: draft }))}
+        onChoice={(choice) => setChoices((all) => ({ ...all, [piece.id]: choice }))}
+        onSaved={replacePiece}
+        onActivate={() => showPiece(piece)}
+      />
+    ) : (
+      <ReadOnlyPiece
+        key={piece.id}
+        index={number}
+        piece={piece}
+        inBlock={inBlock}
+        documentStatus={doc.status}
+        onActivate={() => showPiece(piece)}
+      />
+    );
 
   return (
     <AdminPage title={doc.title}>
@@ -161,42 +256,52 @@ export function Review() {
                         name="page"
                         value={n}
                         checked={shown === n}
-                        onChange={() => setPage(n)}
+                        onChange={() => {
+                          setPage(n);
+                          setActiveBlock(null);
+                        }}
                       />
                       {n}
                     </label>
                   ))}
                 </div>
               </fieldset>
-              <div className="frame">
+              <div className="frame sheet">
                 <img src={pageUrl(id, shown)} alt={`Page ${shown} of ${doc.title}`} />
+                {marked?.area && (
+                  <div
+                    className="page-mark"
+                    aria-hidden="true"
+                    style={{
+                      left: `${marked.area[0] / 10}%`,
+                      top: `${marked.area[1] / 10}%`,
+                      width: `${(marked.area[2] - marked.area[0]) / 10}%`,
+                      height: `${(marked.area[3] - marked.area[1]) / 10}%`,
+                    }}
+                  />
+                )}
               </div>
             </>
           )}
         </div>
         <div className="stack">
           {failed && <ChoicesError />}
-          {doc.pieces.map((piece, i) =>
-            pending && isPending(piece) ? (
-              <PieceCard
-                key={piece.id}
-                index={i + 1}
-                piece={piece}
-                options={options}
-                draft={drafts[piece.id] ?? {}}
-                choice={choiceOf(piece)}
-                onDraft={(draft) => setDrafts((all) => ({ ...all, [piece.id]: draft }))}
-                onChoice={(choice) => setChoices((all) => ({ ...all, [piece.id]: choice }))}
-                onSaved={replacePiece}
-                onActivate={() => piece.page_no !== null && setPage(piece.page_no)}
-              />
+          {items.map((item) =>
+            "block" in item ? (
+              <BlockCard
+                key={`block-${item.block.id}`}
+                item={item}
+                pending={pending}
+                editing={editing}
+                onActivate={() => {
+                  setActiveBlock(item.block.id);
+                  setPage(item.block.page_no);
+                }}
+              >
+                {item.pieces.map((piece) => pieceCard(piece, true))}
+              </BlockCard>
             ) : (
-              <ReadOnlyPiece
-                key={piece.id}
-                index={i + 1}
-                piece={piece}
-                documentStatus={doc.status}
-              />
+              pieceCard(item, false)
             ),
           )}
         </div>
@@ -205,18 +310,16 @@ export function Review() {
         <div className="approve-bar">
           <div className="approve-bar-text">
             {canApprove && blocked && (
-              <p className="hint">
-                <a
-                  href={`#piece-${toFix[0].id}`}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    focusPiece(toFix[0].id);
-                  }}
-                >
-                  {toFix.length === 1 ? "1 piece to fix" : `${toFix.length} pieces to fix`}
-                </a>
-              </p>
+              <BarLink target={`piece-${toFix[0].id}`}>
+                {`${plural(toFix.length, "piece", "pieces")} to fix`}
+              </BarLink>
             )}
+            {canApprove && toCheck.length > 0 && (
+              <BarLink target={toCheck[0]}>
+                {`${plural(toCheck.length, "cell", "cells")} to check`}
+              </BarLink>
+            )}
+            {canApprove && unsaved && <BarLink target={CELL_FIELD_ID}>1 cell not saved</BarLink>}
             {canWithdraw && confirming && (
               <p>Students will stop getting answers from this document.</p>
             )}
@@ -237,7 +340,7 @@ export function Review() {
               <button
                 type="button"
                 className="pill"
-                disabled={blocked || busy}
+                disabled={blocked || busy || unsaved || editing.running}
                 onClick={() => void approve()}
               >
                 Approve

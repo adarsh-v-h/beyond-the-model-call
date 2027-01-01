@@ -9,6 +9,7 @@
   --line: #ddd7cc;
   --field: #857e73;
   --red: #d0201f;
+  --red-wash: color-mix(in srgb, var(--red) 7%, var(--card));
 
   --font-text: system-ui, sans-serif;
   --font-dots: "Doto Variable", monospace;
