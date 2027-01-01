@@ -7,7 +7,42 @@ export type DocumentRow = {
   uploaded_at: string;
   status: string;
   pieces: number;
+  to_check: number;
 };
+export type Check = "unsure" | "empty" | "joined";
+export type Cell = {
+  row: number;
+  column: number;
+  rows: number;
+  columns: number;
+  text: string;
+  read: string | null;
+  checked: boolean;
+  check: Check | null;
+};
+export type BlockTable = {
+  header_rows: number;
+  rows: number;
+  columns: number;
+  grid: boolean;
+  cells: Cell[];
+};
+export type Block = {
+  id: number;
+  page_no: number;
+  position: number;
+  kind: "table" | "chart" | "image";
+  title: string | null;
+  area: [number, number, number, number] | null;
+  has_image: boolean;
+  to_check: number;
+  table: BlockTable | null;
+};
+export type CellEdit = { row: number; column: number } & (
+  | { text: string }
+  | { checked: true }
+  | { split: true }
+);
 export type Match = {
   id: number;
   document_title: string;
@@ -27,6 +62,7 @@ export type Piece = {
   category: string | null;
   status: string;
   matches: Match[];
+  block_id: number | null;
 };
 export type DocumentDetail = {
   id: number;
@@ -35,6 +71,7 @@ export type DocumentDetail = {
   status: string;
   pages: number;
   pieces: Piece[];
+  blocks: Block[];
 };
 export type PieceChanges = Partial<Pick<Piece, "text" | "scheme" | "semester" | "branch" | "category">>;
 export type Action = {
@@ -90,6 +127,14 @@ export const pageUrl = (id: number, page: number) => `/api/admin/documents/${id}
 
 export const editPiece = (id: number, changes: PieceChanges) =>
   request<Piece>(`/api/admin/chunks/${id}`, jsonInit("PATCH", changes));
+
+export const editBlock = (id: number, edits: CellEdit[]) =>
+  request<{ block: Block; pieces: Piece[] }>(
+    `/api/admin/blocks/${id}`,
+    jsonInit("PATCH", { edits }),
+  );
+
+export const blockImageUrl = (id: number) => `/api/admin/blocks/${id}/image`;
 
 export const approveDocument = (id: number, actions: Action[]) =>
   request<ApproveResult>(`/api/admin/documents/${id}/approve`, jsonInit("POST", { actions }));

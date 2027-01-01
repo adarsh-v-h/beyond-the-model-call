@@ -1,4 +1,4 @@
-import { UploadCloud } from "lucide-react";
+import { AlertCircle, UploadCloud } from "lucide-react";
 import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { listDocuments, uploadDocument, type DocumentRow } from "../../api/admin";
@@ -10,6 +10,7 @@ import {
   schemeChoices,
   semesterChoices,
 } from "../../components/admin/shared";
+import { plural } from "../../components/admin/blocks";
 import { Waiting } from "../../components/Waiting";
 import { ChoicesError } from "../../components/ChoicesError";
 import { FieldError, SelectField } from "../../components/fields";
@@ -251,6 +252,7 @@ export function Documents() {
                 <th scope="col" className="num">
                   Pieces
                 </th>
+                <th scope="col">To check</th>
               </tr>
             </thead>
             <tbody>
@@ -266,6 +268,18 @@ export function Documents() {
                   <td className="num" data-label="Pieces">
                     {document.pieces}
                   </td>
+                  {document.to_check > 0 ? (
+                    <td data-label="To check">
+                      <span className="todo">
+                        <AlertCircle aria-hidden="true" />
+                        {plural(document.to_check, "cell", "cells")}
+                      </span>
+                    </td>
+                  ) : (
+                    <td className="soft" data-label="To check">
+                      None
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

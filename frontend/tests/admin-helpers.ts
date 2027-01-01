@@ -45,10 +45,12 @@ export const PENDING = {
   issued_on: "2026-12-01",
   status: "pending",
   pages: 2,
+  blocks: [],
   pieces: [
     {
       id: 11,
       page_no: 1,
+      block_id: null,
       text: "Phones are not allowed in the hall.",
       scheme: "2022",
       semester: "5",
@@ -60,6 +62,7 @@ export const PENDING = {
     {
       id: 12,
       page_no: 2,
+      block_id: null,
       text: "Late fee is Rs 500.",
       scheme: "2022",
       semester: "5",
