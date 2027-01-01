@@ -20,10 +20,10 @@ The code is in `backend/app/documents/`. An admin uploads a file with `POST /api
 
 ### The flow of `ingest`
 
-1. The PDF reader turns the file into pages: the text layer and a picture at 200 dpi. A file that is not a readable PDF, PNG or JPEG makes the reader raise `UnsupportedFile`, which the upload route turns into 415. Any other error passes through, and nothing is saved.
+1. The PDF reader turns the file into pages: the text, the words with their places, and a picture at 200 dpi. A file that is not a readable PDF, PNG or JPEG makes the reader raise `UnsupportedFile`, which the upload route turns into 415. Any other error passes through, and nothing is saved.
 2. In one database transaction, the document row is written as pending. The branches and the subject names are read once per document and passed down.
-3. A page with at least 30 characters of text is digital: its text is split into pieces.
-4. Any other page is a scan. `straighten` has already made its picture flat and level, right after step 1. The scan reader turns the straight picture into blocks. `save_blocks` writes them to the `blocks` table, and `scan_pieces` turns them into pieces. A page without pieces still keeps its blocks. A digital page has no blocks.
+3. A page with at least 30 characters of text is a text page. Any other page is a scan, and `straighten` makes its picture flat and level right after step 1.
+4. The scan reader turns the picture of every page into blocks. On a text page, `with_letters` then corrects the blocks with the letters of the PDF, or the page falls back to its own text (see "Reading a text page"). From there on, all pages take the same path: `save_blocks` writes the blocks to the `blocks` table, and `scan_pieces` turns them into pieces. A page without pieces still keeps its blocks.
 5. All pieces are embedded in one call and saved as pending chunks with their labels. The chunk of a table or chart has the id of its block in `block_id`; for any other chunk it is null. The document row keeps `is_sample` from the upload form's optional `is_sample` field (default false). All pieces except timetable pieces get scheme and semester from the upload form, a branch from word matching and a category from the closest sample question. Timetable pieces get their labels from the table itself.
 
 6. Last, still inside the transaction, the original file, a PNG of each page and the crops of the blocks go to the file store under `documents/<id>/`. The original file is kept as it came. The PNG of a scan is the straight picture. If reading, embedding or a row fails, no file is written. If a file cannot be written, the error passes through and the rows are rolled back.
@@ -47,11 +47,11 @@ The endpoint commits; `ingest` never does, so an error leaves nothing in the dat
 
 A tilt under 0.3 degrees, a level page and a page without ink come back unchanged. A tilt of more than 8 degrees is not handled. The numbers were proven on 27 test pages.
 
-### Reading a scan
+### Reading a page into blocks
 
-A reader returns blocks in reading order. A `Block` has a kind (heading, text, caption, table, chart or image) and its text. Tables and charts have a `Table`, and their text is empty. `area` is the place on the page as `(left, top, right, bottom)`, in thousandths of the page width and height. Only `PaddleOcrReader` gives it.
+A reader returns blocks in reading order. A `Block` has a kind (heading, text, caption, table, chart or image) and its text. Tables and charts have a `Table`, and their text is empty. `area` is the place on the page as `(left, top, right, bottom)`, in thousandths of the page width and height. `PaddleOcrReader` gives it; `RapidOcrReader` does not. A text page that falls back to its own text has no areas either.
 
-A `Table` has the number of header rows, rows and columns, and its cells in row order, then column order. The number of rows includes the header rows. Two more fields say how the table looks: `lined` (it has printed lines) and `grid`. A `Cell` has its row and column, both counted from 0 with the header rows included, its text, and its size in `rows` and `columns`. It also has `read`, `checked` and `unsure`. Nothing sets `grid`, `read` or `checked`; they are only stored.
+A `Table` has the number of header rows, rows and columns, and its cells in row order, then column order. The number of rows includes the header rows. Two more fields say how the table looks: `lined` (it has printed lines) and `grid`. A `Cell` has its row and column, both counted from 0 with the header rows included, its text, and its size in `rows` and `columns`. It also has `read`, `checked` and `unsure`. `with_letters` sets `unsure` on a text page. Nothing sets `grid`, `read` or `checked`; they are only stored.
 
 - A merged cell is stored once, at its top left place, with its size.
 - A blank cell is stored with an empty text, so a blank on the page stays a blank.
@@ -76,25 +76,59 @@ A chart has one header row and no merged cells.
 
 `has_lines` in `tables.py` sets `lined`. It counts the horizontal lines that cover at least 50% of the width of the crop of the table. Lines that touch or nearly touch count once. The table is lined when there are more than 3 lines, or at least one more than its rows. On real crops, tables without printed lines had 0 such lines and tables with them had 5 to 14. The second rule is for small tables: two rows have only three lines. `has_lines` does not use `find_grid`, because a table without vertical lines has no grid.
 
-Both models come from Hugging Face, pinned by revision, and are kept in `data/models`. The first scan loads them, and downloads them when they are missing. The `mlx` libraries are imported only then, because other machines do not have them. `mlx` is declared directly in `requirements.in` because the reader imports it. `mlx-vlm` pulls in `opencv-python` on Apple silicon, and `opencv-python-headless` is pinned too; both install the `cv2` folder, so their two pins must stay at the same version.
+Both models come from Hugging Face, pinned by revision, and are kept in `data/models`. The first page that is read loads them, and downloads them when they are missing. The `mlx` libraries are imported only then, because other machines do not have them. `mlx` is declared directly in `requirements.in` because the reader imports it. `mlx-vlm` pulls in `opencv-python` on Apple silicon, and `opencv-python-headless` is pinned too; both install the `cv2` folder, so their two pins must stay at the same version.
 
-All loading and reading runs in one thread that belongs to the reader. MLX works only in the thread that loaded the model, and FastAPI serves requests from many threads. So scans are read one at a time, and a second upload waits. An error in that thread reaches the caller.
+All loading and reading runs in one thread that belongs to the reader. MLX works only in the thread that loaded the model, and FastAPI serves requests from many threads. So pages are read one at a time, and a second upload waits. This is true for text PDFs too. An error in that thread reaches the caller.
 
 `fix_codes` repairs two mistakes in subject codes. It runs on all text that PaddleOCR-VL reads.
 
 - A capital I right before a code that starts with B becomes 1: `IBPLC105B` gives `1BPLC105B`. Some codes start with 1, and the model can read that 1 as I.
 - Two codes joined by an I are separated: `1BPLC105B/205BIBPLC105E/205E` gives `1BPLC105B/205B 1BPLC105E/205E`. A cell with several lines loses its line breaks, so two codes can run together, with the 1 of the second one read as I. This is done only in a run that starts with `1B`. Codes of the 2022 scheme can end with I, so `BETCK105IBETCK105J` stays as it is.
 
-`RapidOcrReader` finds words and their boxes. `to_blocks` makes blocks from them. A page with a ruled table gives one table block with one header row. On any other page the words are joined in reading order, and `find_sections` finds the headings and paragraphs by the same rules as for digital text: each heading gives a heading block and each paragraph a text block. A page without words gives no block.
+`RapidOcrReader` finds words and their boxes. `to_blocks` makes blocks from them. A page with a ruled table gives one table block with one header row. On any other page the words are joined in reading order, and `text_blocks` in `pieces.py` makes the blocks: each heading gives a heading block and each paragraph a text block. A text page that falls back to its own text uses the same function. A page without words gives no block.
+
+### Reading a text page: `letters.py`
+
+A text page is read from its picture, like a scan. The plain text of a PDF does not show which value belongs to which row, or which cell is blank, and answers then gave wrong dates and fees. The reader keeps the rows and the blank cells, but it can misspell a word. The letters in the PDF are exact, so `with_letters` corrects the reader with them. It never changes the kind, the area or the order of a block, or the shape of a table.
+
+**The words of a page.** `Page.words` holds each word of the PDF text with its box, in the order of the text. A word is a run of characters without white space.
+
+- The box is the tight box around the characters, in pixels of `Page.image`, so `y0` is the top. pdfium itself converts the page points to pixels, so turned pages are right too.
+- pdfium gives a hyphen at the end of a line as U+0002, with no white space after it. It becomes `-` and ends its word. Without this, the two halves would be one word with one box over two lines.
+- Other characters that cannot be printed are skipped.
+- A word whose centre lies outside the picture is left out, because nobody can see it.
+- An uploaded picture has no words.
+
+**The block of a word.** A word belongs to the block whose area holds the centre of the word. When several blocks hold it, the smallest one gets it; of equal ones, the first. An image holds no words, because the text of an image is not kept in its block. A block without any word stays as the reader gave it, for example a stamp that is a picture.
+
+**The matching steps.** A token is a run of characters without white space in the text of the reader. The tokens of a block are matched to its words; all cells of a table or chart are matched together. The letters of a text are its letters and digits, in lower case. A word is used once. Each step runs over all tokens that are still open before the next step starts, so a sure match always comes before a guess.
+
+1. The token equals a word. It stays.
+2. The token has the same letters as a word. It becomes the word, because only signs or capitals differ: `9:30` becomes `9.30`.
+3. Words that are broken or run together. A run of open words that stand one after the other has, joined, the same letters as one open token, or a run of open tokens has the same letters as one open word. The joined letters must be at least 4, because shorter ones would fit by chance. The tokens stay, and all words and tokens of the run are used up. In a table or chart, a run of tokens must lie inside one cell, because a value that the reader divided over two cells is wrong in both. A token that is only a part of a word does not match: `2027` in place of `12-01-2027` is a loss, and it must get a mark.
+4. The token is at least 0.8 like a word (`difflib`). It becomes the closest word, because the reader misread a letter: `KBKKK107/207` becomes `BKBKK107/207`. A token that equals any word of the block skips this step, also when that word is already used. When the reader copies one date into two rows and drops another date, the copy must not turn into the dropped date. It stays and is unmatched. The match is doubtful when the digits of the token, in order, are not all found in the digits of the word. The reader then saw another digit, and two dates on one page are so alike that the closest one can be the wrong one: `18-12-2025` for `17-12-2025` is doubtful. A lost digit, as in `12-01-202` for `12-01-2027`, or a letter in place of a digit is not. The match is also doubtful when more than one different open word is at least 0.8 like the token: `1-12-2025` can be `11-12-2025` or `21-12-2025`. This looks at all words that were open when the step began, so two rows that both lost a digit are both marked.
+5. Any other token stays and is unmatched. A token without letters or digits, such as `•`, is never unmatched.
+
+White space between the tokens stays as the reader gave it.
+
+**Headings, texts and captions.** After the matching, the letters of the block are compared with the letters of its words, in any order. When they are the same, no token is unmatched and no match was doubtful, the corrected text is kept, with its line breaks. The letters alone are not enough: `21 January` has the same letters as `12 January`. Else the reader added, dropped or misread something, so the words of the PDF, joined with spaces, replace the text. A list mark (`•`, `-`, `–` or `*`) at the start of the reader's text stays in front when the words have none, because a list mark can be a drawing and not a letter.
+
+**Tables and charts.** A cell with an unmatched token gets `unsure`, because that text is not in the PDF at that place. A cell with a doubtful match gets the word of the PDF and `unsure`, because the word can belong to another row. A cell that was unsure stays unsure. Numbers that the reader estimates from the bars of a chart are therefore unsure when they are not printed.
+
+**Words left over.** No word may get lost. Two kinds are left over: words that no block holds, and words of a table or chart that no step used. Words without letters or digits do not count. All words left over become one text block at the end of the page, in the order of the PDF text, with the box around them as its area. A number alone that no block holds is a page number and is dropped.
+
+**The fallback.** The page uses its own text when the reader gives no blocks, or a block without an area, as RapidOCR does. Without areas nobody knows which word belongs to which block. `text_blocks` makes heading and text blocks from the text, so the tables of such a page lose their rows, and its blocks have no area.
+
+**Known limits.** Two values that the reader swaps between rows are not noticed, because all cells of a table are matched together and both values are words of the PDF. A scanned PDF with a hidden text layer counts as a text page. Its picture is not straightened, and its hidden text corrects the reader, although that text comes from another reader and can be wrong.
 
 ### Keeping the blocks: `blocks.py`
 
-Every block of a scanned page is one row in `blocks`, so the page can be shown again as it was read. `position` is its place in the reading order and starts at 1 on each page.
+Every block of a page is one row in `blocks`, so the page can be shown again as it was read. `position` is its place in the reading order and starts at 1 on each page.
 
 - `to_json` turns a `Table` into the JSON kept in `content`, and `from_json` gives the same `Table` back. A block without a table has no `content`.
 - `title` is set for tables, charts and images. The rule is `block_title`, below.
 - `crop` cuts a block out of the page picture as a PNG, with 8 pixels more on each side, never past the edge of the page. Tables, charts and images with an `area` get one. It is cut from the picture that is saved as the page.
-- `crop_key` makes the file key of the crop, `documents/<id>/page-<n>-block-<position>.png`. The row keeps it in `image_key`, and `ingest` saves the file under it. It is null when there is no crop, as for every block from RapidOCR.
+- `crop_key` makes the file key of the crop, `documents/<id>/page-<n>-block-<position>.png`. The row keeps it in `image_key`, and `ingest` saves the file under it. It is null when there is no crop, as for every block without an area.
 - `to_check` is 0.
 
 ### From blocks to pieces: `scan_pieces`
@@ -116,17 +150,18 @@ Only RapidOCR uses this method, in `scan_reader.py`. PaddleOCR-VL reads tables i
 
 `place` puts each word box in the cell that holds its centre. A run of joined cells is one `Cell` with its number of columns. `Table.filled` repeats its text, so the scheme header reaches every column under it.
 
-### Splitting text: `split_text`
+### Splitting text: `find_sections` and `split_sections`
+
+`find_sections` finds the headings and paragraphs in plain text. `text_blocks` makes blocks from them, for a page read by RapidOCR without a table and for a text page that falls back to its own text. On any other page the blocks already say what is a heading. `split_sections` cuts the sections of every page into pieces.
 
 - Lines are trimmed and blank lines end a paragraph.
 - A line has the heading shape when it has at most 8 words (`HEADING_MAX_WORDS`), does not start with a lower-case letter or a list mark (`BULLETS`), and does not end with `.`, `?`, `!`, `:`, `,` or `;` (`HEADING_BAD_ENDINGS`). It may start with a digit.
 - A line alone between blank lines is a heading when it has that shape.
 - Inside a paragraph, a line is a heading when it has that shape and all of these hold: more lines follow it in the paragraph; the next line does not start with a lower-case letter; and it is the first line of the paragraph, or the line before it ends with `.`, `?` or `!` (`SENTENCE_ENDINGS`).
 - A heading starts a new piece and is repeated at the top of each of its pieces.
-- `split_text` runs once for each page, so the next rule is about one page. Text before the page's first heading is counted as a whole. With fewer than 20 words (`MIN_LEADING_WORDS`), it moves to the front of the first heading's text, and each of its paragraphs stays a paragraph, in the same order. With 20 words or more, or with no heading on the page, it stays in pieces of its own.
+- `split_sections` runs once for the text of each page, so the next rule is about one page. Text before the page's first heading is counted as a whole. With fewer than 20 words (`MIN_LEADING_WORDS`), it moves to the front of the first heading's text, and each of its paragraphs stays a paragraph, in the same order. With 20 words or more, or with no heading on the page, it stays in pieces of its own.
 - Paragraphs are packed into pieces of at most 400 tokens (`MAX_PIECE_TOKENS`), title and heading included, counted with `count_tokens` of the embedder. `bge-small` reads at most 512 tokens, so the end of a longer piece could never be found. A longer paragraph is cut at sentence ends, and a very long sentence at word ends, by the same test.
 - Each piece starts with the document title and the current heading, then a blank line, then the text.
-- `split_text` finds the headings and paragraphs with `find_sections`, and `split_sections` does the rest: the short leading text and the cutting. Scans call `split_sections` directly, because their blocks already say what is a heading.
 
 ### Timetable pieces: `table_pieces`
 

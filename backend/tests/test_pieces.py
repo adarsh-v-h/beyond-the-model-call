@@ -3,10 +3,10 @@ import pytest
 from app.documents.pieces import (
     PieceDraft,
     split_sections,
-    split_text,
     suggest_branch,
     table_pieces,
 )
+from tests.sections import split_text
 
 SPELLINGS = {
     "CS": ["cse", "cs", "computer science", "computer science and engineering"],

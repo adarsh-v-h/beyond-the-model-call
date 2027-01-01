@@ -59,8 +59,11 @@ class FakeAnswerModel:
 class FakeScanReader:
     def __init__(self, pages: list[list[Block]]) -> None:
         self._pages = list(pages)
+        self._always_empty = not pages
 
     def read(self, image: np.ndarray) -> list[Block]:
+        if self._always_empty:
+            return []
         if not self._pages:
             raise AssertionError("no fake scan page left")
         return self._pages.pop(0)

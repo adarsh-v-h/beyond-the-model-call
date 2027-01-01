@@ -4,11 +4,12 @@ from pathlib import PurePath
 
 from psycopg import Connection
 
-from app.adapters.ports import Block, Page, Parts
+from app.adapters.ports import Block, Page, Parts, ScanReader
 from app.config import Config
 from app.documents.blocks import crop, crop_key, save_blocks, to_png
 from app.documents.categories import suggest_category
-from app.documents.pieces import PieceDraft, label_pieces, split_text
+from app.documents.letters import with_letters
+from app.documents.pieces import PieceDraft, text_blocks
 from app.documents.scan_pieces import scan_pieces
 from app.documents.straighten import straighten
 from app.documents.subjects import load_subjects
@@ -24,32 +25,21 @@ def _straighten_scan(page: Page) -> Page:
     return page if _is_digital(page) else replace(page, image=straighten(page.image))
 
 
+def _read_blocks(reader: ScanReader, page: Page) -> list[Block]:
+    blocks = reader.read(page.image)
+    if not _is_digital(page):
+        return blocks
+    if not blocks or any(block.area is None for block in blocks):
+        return text_blocks(page.text)
+    return with_letters(blocks, page)
+
+
 def _crop_files(document_id: int, page: Page, blocks: list[Block]) -> list[tuple[str, bytes]]:
     return [
         (key, crop(page.image, block.area))
         for position, block in enumerate(blocks, start=1)
         if (key := crop_key(document_id, page.number, position, block))
     ]
-
-
-def _page_pieces(
-    parts: Parts,
-    config: Config,
-    title: str,
-    page: Page,
-    blocks: list[Block],
-    scheme: str,
-    semester: str,
-    spellings: dict[str, list[str]],
-    subjects: dict[tuple[str, str], str],
-) -> list[PieceDraft]:
-    count = parts.embedder.count_tokens
-    if _is_digital(page):
-        texts = split_text(title, page.text, count)
-        return label_pieces(texts, page.number, scheme, semester, spellings)
-    return scan_pieces(
-        title, blocks, page.number, scheme, semester, spellings, subjects, config.schemes, count
-    )
 
 
 def ingest(
@@ -82,13 +72,21 @@ def ingest(
         block_ids: dict[tuple[int, int], int] = {}
         for page in pages:
             files.append((f"documents/{document_id}/page-{page.number}.png", to_png(page.image)))
-            blocks = [] if _is_digital(page) else parts.scan_reader.read(page.image)
+            blocks = _read_blocks(parts.scan_reader, page)
             saved = save_blocks(conn, document_id, page.number, blocks)
             for position, block_id in enumerate(saved, start=1):
                 block_ids[page.number, position] = block_id
             files += _crop_files(document_id, page, blocks)
-            pieces += _page_pieces(
-                parts, config, title, page, blocks, scheme, semester, spellings, subjects
+            pieces += scan_pieces(
+                title,
+                blocks,
+                page.number,
+                scheme,
+                semester,
+                spellings,
+                subjects,
+                config.schemes,
+                parts.embedder.count_tokens,
             )
         vectors = parts.embedder.embed_passages([piece.text for piece in pieces]) if pieces else []
         with conn.cursor() as cursor:

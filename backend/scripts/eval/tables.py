@@ -16,6 +16,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 from reportlab.platypus import Table as DrawnTable
 
 from app.adapters.ports import Block, Cell, Page, Table
+from app.documents.letters import with_letters
 from app.documents.straighten import straighten
 from app.parts import build_parts
 from app.settings import Settings
@@ -174,7 +175,11 @@ def main() -> None:
     def page_of(layout: Layout) -> Page:
         return parts.pdf_reader.pages(draw(layout))[0]
 
-    _score_all("PDF", layouts, lambda layout: parts.scan_reader.read(page_of(layout).image))
+    def read_pdf(layout: Layout) -> list[Block]:
+        page = page_of(layout)
+        return with_letters(parts.scan_reader.read(page.image), page)
+
+    _score_all("PDF, with the letters of the file", layouts, read_pdf)
     _score_all(
         "Scan",
         layouts,
