@@ -69,8 +69,9 @@ def test_the_table_rules_are_sent_only_with_a_blank():
         assert part in full
         assert part not in plain
     fields = ("about_exams", "matches", "row", "value", "found", "sources", "answer")
-    order = [full.index(f" {field}: ") for field in fields]
-    assert order == sorted(order)
+    for system, left_out in ((full, ()), (plain, ("row", "value"))):
+        order = [system.index(f" {field}: ") for field in fields if field not in left_out]
+        assert order == sorted(order)
     for system in (plain, full):
         assert "2026-12-18" in system
         assert "scheme 2022, semester 5, branch CS" in system
@@ -94,7 +95,8 @@ def test_a_name_with_several_lines_gets_every_line_with_and_without_a_blank():
             'such as "ABC101A to ABC101J".',
             "Leave the list empty when the answer is in normal text.",
             "- When matches has several lines with the same name, give every one of them with its "
-            "subject code and its detail, written as in matches. Never pick one for the student.",
+            "subject code and its detail, written as in matches. Never pick one for the student. "
+            "The student does not see the pieces, so never mention a piece or its number.",
         ):
             assert system.count(rule) == 1
 

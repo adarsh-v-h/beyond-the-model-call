@@ -198,7 +198,8 @@ Two faults of `pg_trgm` were published in 2026. CVE-2026-2007 is only in Postgre
 | Rules, real model, 19 names | Every date | No wrong date | Codes right |
 |---|---|---|---|
 | List, then answer, in the order by meaning | 16 | 14 | 19 |
-| **List, then answer, in the order by both scores** | **18** | **17** | **19** |
+| List, then answer, in the order by both scores | 18 | 17 | 19 |
+| **The same, and never mention a piece** | **19** | **18** | **19** |
 
 Some lines hold ten codes and ten names, and the model counted wrong when it had to give one code. It now gives the first and the last code of such a line. Two replies were cut off at 1,024 tokens, so the limit is 2,048.
 

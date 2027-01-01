@@ -117,6 +117,7 @@ def test_the_search_by_meaning_stays_as_it_was(put, ask):
     assert ids(ask("qqqq")) == parts[:10]
     assert ids(ask("")) == parts[:10]
     assert ids(ask("", top_k=2)) == parts[:2]
+    assert ids(ask("", retrieve_min=0.855)) == parts[:5]
 
 
 def test_at_most_word_k_parts_are_added(put, ask):
@@ -134,7 +135,9 @@ def test_a_part_found_both_ways_is_sent_once_and_takes_no_extra_place(put, ask):
     assert sorted(ids(ask("sundial"))) == sorted([both, *closer, *worded])
 
 
-@pytest.mark.parametrize("text", ["BCS502 Networks", "BCS5010 Networks", "XBCS501 Networks"])
+@pytest.mark.parametrize(
+    "text", ["BCS502 Networks", "BCS5010 Networks", "XBCS501 Networks", "BCS Networks"]
+)
 def test_a_code_matches_only_the_same_code(put, ask, text):
     closer = crowd(put)
     put(text, 0.6)
@@ -179,7 +182,7 @@ def test_a_rare_word_counts_more_than_common_ones(put, ask):
 
 def test_a_better_match_of_a_word_comes_first(put, ask):
     closer = crowd(put)
-    put("Subject: Communication", 0.7)
+    put("Subject: Communication communicating communicator", 0.7)
     exact = put("Subject: Communicative", 0.6)
     assert set(ids(ask("communicative", word_k=1))) == {*closer, exact}
 
@@ -256,6 +259,18 @@ def test_hidden_parts_do_not_change_how_rare_a_word_is(put, ask):
     assert set(ids(ask("quokka numbat", word_k=1))) == {*closer, rare}
 
 
+@pytest.mark.parametrize(("close", "hidden", "winner"), [(10, 0, "echidna"), (1, 30, "quokka")])
+def test_points_follow_the_visible_parts_and_add_up(put, ask, close, hidden, winner):
+    closer = crowd(put, close)
+    parts = {"quokka": put("The quokka paper", 0.5)}
+    parts["echidna"] = put("The echidna wallaby paper 0", 0.5)
+    for n in range(1, 4):
+        put(f"The echidna wallaby paper {n}", 0.5)
+    for n in range(hidden):
+        put(f"Hidden hall {n}", 0.5, EC5)
+    assert set(ids(ask("quokka echidna wallaby", word_k=1))) == {*closer, parts[winner]}
+
+
 def test_rows_with_the_same_name_come_first_and_together(put, ask):
     closer = crowd(put, 8, 0.7)
     lowest = put("Fee list", 0.56)
@@ -265,11 +280,15 @@ def test_rows_with_the_same_name_come_first_and_together(put, ask):
     assert order == [first, second, *closer, lowest]
 
 
-def test_the_order_weighs_meaning_and_words_the_same(put, ask):
-    meaning = put("Hall rules", 0.9)
-    words = put("The sundial room", 0.6)
+@pytest.mark.parametrize("words_first", [False, True])
+def test_the_order_weighs_meaning_and_words_the_same(put, ask, words_first):
+    texts = [("Hall rules", 0.9), ("The sundial room", 0.6)]
+    outer = [put(*text) for text in (reversed(texts) if words_first else texts)]
     middle = put("The sundial hall", 0.8)
-    assert ids(ask("sundial")) == [middle, meaning, words]
+    put("Old notes", 0.1)
+    result = ask("sundial")
+    assert ids(result) == [middle, *outer]
+    assert result.best_score == pytest.approx(0.9, abs=1e-3)
 
 
 def test_equal_parts_come_in_the_order_they_were_stored(put, ask):
@@ -323,6 +342,15 @@ def test_odd_questions_do_no_harm(put, ask, conn, question):
     found_ids = ids(ask(question))
     assert close in found_ids
     assert (worded in found_ids) == ("sundial" in question)
+    stored = conn.execute("select count(*) from chunks where embedding_model = %s", (MODEL,))
+    assert stored.fetchone()[0] == 2
+
+
+def test_words_are_data_and_never_part_of_the_query(put, conn, config):
+    parts = [put("Hall rules", 0.8), put("The sundial room", 0.2)]
+    words = ["x'); drop table chunks; --", "%s", "%(now)s", "a\\b", "{}", "", "sundial"]
+    result = search(conn, QUESTION, words, CS5, MODEL, config, NOW)
+    assert ids(result) == parts
     stored = conn.execute("select count(*) from chunks where embedding_model = %s", (MODEL,))
     assert stored.fetchone()[0] == 2
 
@@ -391,11 +419,14 @@ def test_a_matching_word_alone_costs_no_model_call(pool, settings, config):
 
 def test_the_log_keeps_the_best_score_by_meaning(pool, settings, config):
     embedder = FakeEmbedder()
-    question = "burbled tove hall rules"
-    close, worded = "burbled tove hall rules today", "burbled"
+    question = "what is the burbled tove rule for"
+    close = "what is the rule for"
     seed(pool, close, SEM5)
-    seed(pool, worded, SEM5)
-    run(make_asker(pool, settings, config, FakeAnswerModel([found("Yes.", 1)])), question, CS5)
+    seed(pool, "burbled tove is the", SEM5, title="Most points")
+    seed(pool, "burbled " + " ".join(f"filler{n}" for n in range(15)), SEM5)
+    model = FakeAnswerModel([found("Yes.", 1)])
+    run(make_asker(pool, settings, config, model), question, CS5)
+    assert 'title="Most points"' in model.calls[0]["user"].split("</piece>")[0]
     wanted = float(embedder.embed_query(question) @ embedder.embed_passages([close])[0])
     with pool.connection() as c:
         best = c.execute(
@@ -409,7 +440,16 @@ def test_the_config_file_holds_the_new_limits():
     assert (config.top_k, config.word_k, config.word_match_min) == (10, 3, 0.3)
 
 
-@pytest.mark.parametrize("wrong", [{"word_k": -1}, {"word_match_min": 1.1}])
+@pytest.mark.parametrize("edge", [{"word_k": 0, "word_match_min": 0}, {"word_match_min": 1}])
+def test_the_lowest_and_highest_limits_are_allowed(edge):
+    values = yaml.safe_load(DEFAULT_PATH.read_text())
+    config = Config.model_validate({**values, **edge})
+    assert {name: getattr(config, name) for name in edge} == edge
+
+
+@pytest.mark.parametrize(
+    "wrong", [{"word_k": -1}, {"word_match_min": 1.1}, {"word_match_min": -0.1}]
+)
 def test_wrong_limits_are_refused(wrong):
     values = yaml.safe_load(DEFAULT_PATH.read_text())
     with pytest.raises(ValidationError):

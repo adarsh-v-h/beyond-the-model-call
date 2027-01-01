@@ -14,6 +14,7 @@ def fresh_database(settings: Settings) -> tuple[ConnectionPool, list[str]]:
         ).fetchall()
         for (name,) in tables:
             conn.execute(f'drop table if exists "{name}" cascade')
+        conn.execute("drop extension if exists pg_trgm")
         conn.commit()
         applied = migrate(conn)
     return pool, applied
