@@ -138,12 +138,12 @@ No made-up row has a question mark. So each network learns that a closing with a
 
 ### Chat messages from Google's SGD data
 
-The [Schema-Guided Dialogue data set](https://github.com/google-research-datasets/dstc8-schema-guided-dialogue) (SGD) holds 22,825 conversations between a user and an assistant, with 231,642 user messages. Each user message carries labels for what the user does in it, such as thanking, saying goodbye, asking for something or giving a detail. Those labels are not enough alone: a message that thanks the assistant and then asks for a hotel carries a thanks label and still needs a reply. So every message we use was also read by people.
+The [Schema-Guided Dialogue data set](https://github.com/google-research-datasets/dstc8-schema-guided-dialogue) (SGD) holds 22,825 conversations between a user and an assistant, with 231,642 user messages. Each user message carries labels for what the user does in it, such as thanking, saying goodbye, asking for something or giving a detail. Those labels are not enough alone: a message that thanks the assistant and then asks for a hotel carries a thanks label and still needs a reply. So every message we use was also read by AI readers, which are Claude models working under our rules. No person read all of them.
 
 How the labelled sets were made:
 
 1. **Pick.** From each of SGD's own three parts (train, dev, test) we picked candidates: messages labelled only as thanks or goodbye, messages labelled as thanks or goodbye together with something else, and messages that ask for something or give a detail. There were 7,500 candidates from the train part and 840 each from dev and test.
-2. **Label.** Each candidate was labelled `none` (no reply needed) or `reply` by two readers who did not see each other's labels. A reader could also say "unsure".
+2. **Label.** Each candidate was labelled `none` (no reply needed) or `reply` by two AI readers who did not see each other's labels. A reader could also say "unsure".
 3. **Agree.** A message is used only when both readers gave the same label. They differed on 420 of the 7,500 train candidates, mostly because one was unsure. Those were read again by the first reader and a third reader, and used only when these two agreed. 58 messages stayed out.
 4. **One rule from the project owner.** A message that only accepts what was offered, such as "that one is fine" or "yes, that should be okay", needs no reply. A message that picks something to be done ("I'll take it"), asks, or rejects still needs a reply.
 5. **Split.** A text that appears in one set never appears in another, and the sets follow SGD's own parts, so no conversation is split across them.
@@ -231,7 +231,7 @@ Next to the two versions before it. The first was trained on 294 hand-written ex
 
 The four complaints that the second version gave a thumbs-up are "that didn't help", "that did not help", "this didn't help me at all" and "that was no help".
 
-**The 17,261 SGD requests.** These are all messages of SGD's test part that ask for something or give a detail and are in none of our sets. They were not read by people before the count. Of the 44 thumbs-ups of the first version we read 40, and all 40 are real requests, such as a thanks followed by a request for a hotel. We read all 73 of this version:
+**The 17,261 SGD requests.** These are all messages of SGD's test part that ask for something or give a detail and are in none of our sets. They were not read before the count. Of the 44 thumbs-ups of the first version we read 40, and all 40 are real requests, such as a thanks followed by a request for a hotel. We read all 73 of this version:
 
 | Kind | Count | Example, described |
 |---|---|---|
@@ -347,7 +347,7 @@ The first trained head was one layer on the embedding. It gave a thumbs-up to "t
 - The SGD messages without the made-up rows from their closings. Two requests on the check set got a thumbs-up: long polite messages that gave a detail, such as the length of a stay.
 - The SGD messages with only about 20 complaints in the examples. "that didn't help" got a thumbs-up, with a lowest score of 0.79, and so did 3 more of the 60 test complaints. The 260 complaints and their 64 opposites in the examples fixed that: the score is now 0.10.
 - The cut-off kept at 0.8 with the SGD messages. No wrong thumbs-up, but 57 to 60 of the 70 test closings, depending on the seed.
-- WildChat-1M messages added to the training rows. We sampled 1,575 messages that people sent to an AI assistant, and two readers agreed on 1,511 of them. Only 57 were closings. With the 1,160 training messages added, the result moved by one message in either direction, and at a cut-off of 0.6 "thanks noted, results" got a thumbs-up. So the weights here did not see WildChat.
+- WildChat-1M messages added to the training rows. We sampled 1,575 messages that people sent to an AI assistant, and two AI readers agreed on 1,511 of them. Only 57 were closings. With the 1,160 training messages added, the result moved by one message in either direction, and at a cut-off of 0.6 "thanks noted, results" got a thumbs-up. So the weights here did not see WildChat.
 - A character model in place of the embedding: one network of 196,705 numbers on counts of short character pieces. It took 0.11 ms a message, but it gave "tq sir kt" a thumbs-up, and at a stricter cut-off it caught only 51 of the 70 test closings.
 
 ## 12. How to change it
