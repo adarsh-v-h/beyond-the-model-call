@@ -20,7 +20,7 @@ from app.asking.prompt import (
     reply_schema,
     unescaped,
 )
-from app.asking.retrieve import Hit, live, search
+from app.asking.retrieve import Hit, live, question_words, search
 from app.asking.screen import screen
 from app.asking.store import Asked, Store, Trace
 from app.audience import Audience, audience_params, fits, within
@@ -156,9 +156,10 @@ class Asker:
             if self._reported(conn, cleaned, student):
                 return NOT_IN_DOCUMENTS
             vector = embedder.embed_query(question)
-            hits = search(conn, vector, student, embedder.model_name, self._config.top_k, now)
-            trace.best_score = hits[0].score if hits else None
-            sent = [hit for hit in hits if hit.score >= self._config.retrieve_min]
+            words = question_words(question)
+            found = search(conn, vector, words, student, embedder.model_name, self._config, now)
+            trace.best_score = found.best_score
+            sent = found.hits
             has_documents = bool(sent) or self._has_documents(conn, student, now)
         asked = Asked(question, cleaned, vector, student, sent, blockers)
         if sent:

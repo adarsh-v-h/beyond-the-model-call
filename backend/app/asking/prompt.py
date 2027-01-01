@@ -18,6 +18,14 @@ about_exams: true when the question has anything to do with exams, papers, halls
 fees or certificates, even when no piece mentions it. When you are not sure, it is true.
 
 """
+MATCHES = """matches: read every piece to the end and list each table line that holds the name or \
+code the student asks about, as "piece number: subject code: the detail the student wants". One \
+name often stands in several lines with different codes and dates, so list every such line. A \
+line with another name does not count, unless the student made a spelling mistake and no line has \
+the exact name. When one line holds several codes and several names, write its first and last \
+code, such as "ABC101A to ABC101J". Leave the list empty when the answer is in normal text.
+
+"""
 FOUND = """found: true only when a piece states the answer.
 
 """
@@ -40,7 +48,11 @@ ANSWER = """sources: the numbers of the pieces that state the answer.
 
 answer: plain, short English, in full sentences, with complete dates including the year.
 - Say only what a piece states. Never combine rules to reach a conclusion that no piece states.
+- When matches has several lines with the same name, give every one of them with its subject code \
+and its detail, written as in matches. Never pick one for the student. The student does not see \
+the pieces, so never mention a piece or its number.
 """
+FILL_MATCHES = "Fill matches from all pieces, first to last."
 PARTLY_BLANK = """- When only a part is "not given", give the other part and say which detail the \
 document does not give.
 """
@@ -57,8 +69,8 @@ Examples, with a made-up line "Room: 12; Course: Pottery; Teacher: not given; Pr
 "Pottery costs Rs 40. The document does not give the teacher."
 - "When does Pottery start?" gives that row, an empty value and found false, because no column \
 holds it."""
-PLAIN_SYSTEM = OPENING + FOUND + ANSWER + CLOSING
-BLANK_SYSTEM = OPENING + COPY_THEN_FOUND + ANSWER + PARTLY_BLANK + CLOSING + EXAMPLES
+PLAIN_SYSTEM = OPENING + MATCHES + FOUND + ANSWER + CLOSING
+BLANK_SYSTEM = OPENING + MATCHES + COPY_THEN_FOUND + ANSWER + PARTLY_BLANK + CLOSING + EXAMPLES
 
 
 @dataclass(frozen=True)
@@ -95,7 +107,7 @@ def build_prompt(question: str, hits: list[Hit], student: Audience, today: date)
         branch=student.branch,
     )
     pieces = "\n".join(_piece(number, hit) for number, hit in enumerate(hits, start=1))
-    return system, f"{pieces}\n\nQuestion: {question}"
+    return system, f"{pieces}\n\nQuestion: {question}\n\n{FILL_MATCHES}"
 
 
 def _shape(properties: dict) -> dict:
@@ -113,15 +125,17 @@ def reply_schema(count: int, blanks: bool = False) -> dict:
         "items": {"type": "integer", "enum": list(range(1, count + 1))},
         "minItems": 1,
     }
+    matches = {"type": "array", "items": {"type": "string"}, "maxItems": 8}
     copied = {"row": {"type": "string"}, "value": {"type": "string"}} if blanks else {}
+    listed = {"matches": matches, **copied}
     return {
         "anyOf": [
             _shape({"about_exams": {"const": False}}),
-            _shape({"about_exams": {"const": True}, **copied, "found": {"const": False}}),
+            _shape({"about_exams": {"const": True}, **listed, "found": {"const": False}}),
             _shape(
                 {
                     "about_exams": {"const": True},
-                    **copied,
+                    **listed,
                     "found": {"const": True},
                     "sources": sources,
                     "answer": {"type": "string", "minLength": 1},

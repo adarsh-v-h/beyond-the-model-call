@@ -33,7 +33,8 @@ def verdict(expect: str, events: list[tuple[str, dict]]) -> str:
         return "right" if sent_on and expect == NOT_GIVEN else "missed"
     if expect == NOT_GIVEN:
         return "READ"
-    return "right" if any(text.lower() in answer for text in expect.split("|")) else "READ"
+    groups = (group.strip().lower().split("|") for group in expect.split("&"))
+    return "right" if all(any(text in answer for text in group) for group in groups) else "READ"
 
 
 def add_layout(client: httpx.Client, path: Path) -> None:

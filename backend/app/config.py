@@ -18,6 +18,8 @@ class Config(BaseModel):
     cache_size: int = Field(ge=1)
     report_limit: int = Field(ge=1)
     top_k: int = Field(ge=1)
+    word_k: int = Field(ge=0)
+    word_match_min: float = Field(ge=0, le=1)
     flight_wait_seconds: float = Field(gt=0)
     ask_slots: int = Field(ge=1)
     exam_words: list[str] = Field(min_length=1)
