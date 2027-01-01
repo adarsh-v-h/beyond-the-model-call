@@ -25,6 +25,7 @@ const DOCUMENTS = [
     uploaded_at: "2026-12-18T04:00:00+00:00",
     status: "pending",
     pieces: 2,
+    to_check: 4,
   },
   {
     id: 4,
@@ -33,6 +34,7 @@ const DOCUMENTS = [
     uploaded_at: "2026-12-17T04:00:00+00:00",
     status: "approved",
     pieces: 6,
+    to_check: 0,
   },
 ];
 
@@ -70,6 +72,28 @@ describe("documents view", () => {
     const nav = screen.getByRole("link", { name: "Documents" });
     expect(nav.getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "Questions" }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("says how many cells of each document need a look", async () => {
+    const one = { ...DOCUMENTS[0]!, id: 11, title: "Late fee notice", to_check: 1 };
+    routeFetch({ "GET /api/admin/documents": json([DOCUMENTS[0], DOCUMENTS[1], one]) });
+    renderAt("/admin");
+    const table = await screen.findByRole("region", { name: "Uploaded documents" });
+    const heads = within(table).getAllByRole("columnheader");
+    expect(heads[heads.length - 1]!.textContent).toBe("To check");
+    const last = (title: string) => {
+      const row = within(table).getByRole("link", { name: title }).closest("tr")!;
+      return row.cells[row.cells.length - 1]!;
+    };
+    const many = last("Revised exam day rules");
+    expect(many.textContent).toBe("4 cells");
+    expect(many.querySelector("svg")).toBeTruthy();
+    expect(many.getAttribute("data-label")).toBe("To check");
+    expect(last("Late fee notice").textContent).toBe("1 cell");
+    const none = last("Fees circular");
+    expect(none.textContent).toBe("None");
+    expect(none.querySelector("svg")).toBeNull();
+    expect(none.getAttribute("data-label")).toBe("To check");
   });
 
   it("says so when the scheme and semester choices cannot be loaded", async () => {

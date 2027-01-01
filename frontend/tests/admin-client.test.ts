@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   approveDocument,
+  blockImageUrl,
   editAnswer,
+  editBlock,
   editPiece,
   listReported,
   pageUrl,
@@ -66,7 +68,22 @@ describe("admin client", () => {
     await expect(listReported()).rejects.toThrow("Request failed");
   });
 
-  it("builds the page image path", () => {
+  it("sends the edits of a table in one call and returns its reply", async () => {
+    const reply = { block: { id: 21 }, pieces: [{ id: 32 }] };
+    const fetchMock = routeFetch({ "PATCH /api/admin/blocks/21": json(reply) });
+    const edits = [
+      { row: 1, column: 0, split: true as const },
+      { row: 2, column: 0, text: "12-01-2027" },
+      { row: 3, column: 0, checked: true as const },
+    ];
+    await expect(editBlock(21, edits)).resolves.toEqual(reply);
+    const patch = callsTo(fetchMock, "PATCH", "/api/admin/blocks/21")[0]?.[1] as RequestInit;
+    expect(JSON.parse(String(patch.body))).toEqual({ edits });
+    expect(new Headers(patch.headers).get("Content-Type")).toBe("application/json");
+  });
+
+  it("builds the image paths", () => {
     expect(pageUrl(9, 2)).toBe("/api/admin/documents/9/pages/2");
+    expect(blockImageUrl(21)).toBe("/api/admin/blocks/21/image");
   });
 });
