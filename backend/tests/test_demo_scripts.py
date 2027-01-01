@@ -306,6 +306,13 @@ def test_score():
     assert report["thresholds"][0.75] == {"kept": 0.0, "noise": 0.0}
 
 
+def test_the_noise_comes_from_the_highest_score_wherever_it_stands():
+    rows = [Row("q", "2022", "5", "CS", "")]
+    report = score(rows, [[("cricket", 0.42), ("hall", 0.61), ("fee", 0.5)]], (1, 3))
+    assert report["thresholds"][0.6] == {"kept": 0.0, "noise": 1.0}
+    assert report["thresholds"][0.65] == {"kept": 0.0, "noise": 0.0}
+
+
 def test_score_with_no_rows_of_a_kind():
     report = score([Row("q", "2022", "5", "CS", "")], [[]], (1, 7))
     assert report["hit_at"] == {1: 0.0, 7: 0.0}

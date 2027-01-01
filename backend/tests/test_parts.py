@@ -154,7 +154,7 @@ def test_nvidia_model_forces_the_format_and_returns_the_whole_reply():
     assert sent["model"] == "primary-model"
     assert sent["stream"] is True
     assert sent["temperature"] == 0
-    assert sent["max_tokens"] == 1024
+    assert sent["max_tokens"] == 2048
     assert sent["chat_template_kwargs"] == {"enable_thinking": False}
     assert sent["response_format"] == {
         "type": "json_schema",
