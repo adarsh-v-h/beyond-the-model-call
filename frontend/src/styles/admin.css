@@ -119,6 +119,12 @@
 }
 
 @media (width >= 44rem) {
+  .approve-bar-text a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--target);
+  }
+
   .split-sticky {
     inset-block-start: calc(var(--space-8) + var(--space-5));
   }
@@ -173,6 +179,10 @@
 
 .page-picker legend {
   float: inline-start;
+}
+
+.page-picker .segmented label {
+  min-inline-size: var(--target);
 }
 
 .page-picker .segmented {
@@ -270,7 +280,9 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--text-m);
+  font-size: var(--text-body);
+  letter-spacing: var(--tracking-subheading);
+  line-height: var(--leading-subheading);
 }
 
 .todo {
@@ -475,7 +487,11 @@ html:has(.approve-bar) {
 }
 
 .approve-bar-text {
+  display: flex;
   flex: 1 1 12rem;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-4);
 }
 
 .approve-bar .piece-actions {

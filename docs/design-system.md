@@ -147,7 +147,7 @@ A control turns red after a wrong entry (`:user-invalid`) or when it has `aria-i
 | `.piece` | One reviewed text piece or reported answer, on a `.card-tight`. `.piece-meta` is its top row (page, status, notes) and `.piece-actions` its row of buttons. |
 | `.match-list`, `.match`, `.match-head`, `.match-pick`, `.match-title`, `.match-text` | The similar approved pieces under a piece. `.match-head` is the title row with the similarity at its end. `.match-pick` wraps the radio that chooses the target of Replace or Update. |
 | `.file-name` | The chosen file's name inside `.file-drop`. |
-| `.block`, `.block-head`, `.block-title` | The card of one table, chart or picture, its top row and its title with the kind's icon. A `.piece` inside it is set off by a hairline, not a second card. |
+| `.block`, `.block-head`, `.block-title` | The card of one table, chart or picture, its top row and its title with the kind's icon. A `.piece` inside it is set off by a hairline, not a second card, and has no "Page 1" line, because the outline shows the place. |
 | `.todo`, `.todo-done` | A count of things to check with a red alert icon. Add `.todo-done` for the soft state with nothing to do. |
 | `.crop` | The picture of a block as cut from the page, at most 15rem high. |
 | `.read-wrap`, `.read` | The table as read, in a region that scrolls sideways inside the card. |

@@ -186,10 +186,14 @@ export function PieceCard({
       onFocus={onActivate}
       onClick={onActivate}
     >
-      <div className="piece-meta">
-        {piece.page_no !== null && <span className="soft">Page {piece.page_no}</span>}
-        {dirty && <span className="soft">Not saved</span>}
-      </div>
+      {(!inBlock || dirty) && (
+        <div className="piece-meta">
+          {!inBlock && piece.page_no !== null && (
+            <span className="soft">Page {piece.page_no}</span>
+          )}
+          {dirty && <span className="soft">Not saved</span>}
+        </div>
+      )}
       {inBlock ? (
         <SearchText text={piece.text} />
       ) : (
@@ -294,10 +298,14 @@ export function ReadOnlyPiece({
       onFocus={onActivate}
       onClick={onActivate}
     >
-      <div className="piece-meta">
-        {piece.page_no !== null && <span className="soft">Page {piece.page_no}</span>}
-        {piece.status !== documentStatus && <StatusBadge status={piece.status} />}
-      </div>
+      {(!inBlock || piece.status !== documentStatus) && (
+        <div className="piece-meta">
+          {!inBlock && piece.page_no !== null && (
+            <span className="soft">Page {piece.page_no}</span>
+          )}
+          {piece.status !== documentStatus && <StatusBadge status={piece.status} />}
+        </div>
+      )}
       {inBlock ? <SearchText text={piece.text} /> : <p>{piece.text}</p>}
       {piece.scheme !== null && piece.semester !== null && piece.branch !== null && (
         <p className="soft">
