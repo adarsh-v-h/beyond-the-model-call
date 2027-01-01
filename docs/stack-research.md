@@ -201,12 +201,14 @@ Two faults of `pg_trgm` were published in 2026. CVE-2026-2007 is only in Postgre
 | List, then answer, in the order by both scores | 18 | 17 | 19 |
 | **The same, and never mention a piece** | **19** | **18** | **19** |
 
+These 19 names were also used to choose the rule. On all 56 names of the finished build the numbers are lower; they are in `results.md`.
+
 Some lines hold ten codes and ten names, and the model counted wrong when it had to give one code. It now gives the first and the last code of such a line. Two replies were cut off at 1,024 tokens, so the limit is 2,048.
 
 ## Limits of this research
 
 - The question sets are small and written by the same author as the design. They show clear failures well and small differences badly.
-- No call was made to Nemotron.
+- No call was made to Nemotron, except for section 10.
 - Several sources are vendor posts.
 
 ## Sources

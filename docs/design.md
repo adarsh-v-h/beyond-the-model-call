@@ -313,8 +313,8 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 |---|---|---|
 | `eval/blanks.csv` | 20 questions on three tables of `eval/tables/`: 8 about a value the table leaves blank, 12 about a value next to it | The mark "not given" and the rules of the prompt about a blank |
 | `eval/retrieval.csv` | 60 questions: 50 on topic with the piece that should be found, 10 off topic | `retrieve_min` |
-| `eval/words.csv` | Questions with a subject code, a subject name or a misspelled name; run with `scripts.eval.retrieval --file` | Whether the search by words sends the right piece |
-| `eval/same-names.csv` | Questions about a subject name that stands in several lines; run against the real model with `scripts.eval.blanks --file` | Whether the answer gives every date with its code |
+| `eval/words.csv` | 30 questions with a subject code, a subject name or a misspelled name; run with `scripts.eval.retrieval --file` | Whether the search by words sends the right piece |
+| `eval/same-names.csv` | 12 questions about a subject name that stands in several lines; run against the real model with `scripts.eval.blanks --file` | Whether the answer gives every date with its code |
 | `eval/audience.csv` | The same five questions from two branches | `similar_question_min`; it also informs the hand-set `match_min` |
 | `eval/answers.csv` | 40 questions with the fact the answer must hold, or `NOT_FOUND`; run against the real model | Whether the answers are right |
 | `eval/topics.csv` | 38 questions with no answer in the documents: 20 about exams (`NOT_FOUND`), 18 about something else (`OFF_TOPIC`); run against the real model | Whether the two kinds of no answer are told apart |
