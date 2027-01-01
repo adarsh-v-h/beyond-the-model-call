@@ -13,7 +13,7 @@ async function picture(page: Page, width: number, height: number) {
 async function openReview(page: Page, scratch: Page) {
   const sheet = await picture(scratch, 800, 1131);
   const crop = await picture(scratch, 600, 200);
-  await page.route("**/api/**", (route) => {
+  await page.route((url) => url.pathname.startsWith("/api/"), (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/options") return route.fulfill({ json: OPTIONS });
     if (path.includes("/pages/")) return route.fulfill({ contentType: "image/png", body: sheet });
