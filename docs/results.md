@@ -117,6 +117,19 @@ What it gets wrong:
 
 So a person still checks every piece next to the page before a student can see it.
 
+**Other table layouts, 29 Dec.** The count of 156 of 157 comes from one real timetable, so it says little about other layouts. `eval/tables/` holds 12 made-up tables: the date first or last, a branch by date grid, two and three header rows, cells merged down and across, blank cells, a fully blank row, a table of two rows, and tables with only row lines, only a header line or no lines. Each was read as a PDF page and as a scan of it (tilted 2 degrees, softened, with noise).
+
+| 12 layouts, 308 cells | Right | Wrong and marked for the admin | Wrong without a mark |
+|---|---|---|---|
+| PDF page | 303 | 4 | 1 |
+| Scan | 303 | 4 | 1 |
+
+- All 4 marked mistakes are blank cells in the two tables without lines between the rows. The model joined each one to the date or time next to it. Nothing on such a page shows whether a gap is a blank or a merged cell, so the app marks every merged cell of a table without lines.
+- The mistake without a mark is `--` read as `-`. Both mean that there is no exam.
+- With lines between the rows, every blank cell stayed blank.
+
+These pages are drawn by a program, so real photos can be harder. A layout file says `^` for "same cell as above" and `<` for "same cell as on the left". Run it with `cd backend && .venv/bin/python -m scripts.eval.tables` (about 45 seconds, Apple chip).
+
 All 14 pages of the timetable, uploaded through the app, took 122 seconds, because its pages are dense. Scans are read one at a time, so a second upload waits. Other requests did not slow down: listing the documents took 2 ms at the median and 9 ms at the slowest while the long scan ran.
 
 ## Closing messages

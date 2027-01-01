@@ -1,0 +1,11 @@
+{
+  "lines": "all",
+  "header_rows": 1,
+  "rows": [
+    ["Exam day", "<", "Subject code", "Fee"],
+    ["Tuesday 12-01-2027, 9.30 am", "<", "BXX501", "Rs 500"],
+    ["^", "<", "BXX502", "Rs 500"],
+    ["Wednesday 13-01-2027", "2.00 pm", "BXX503", ""],
+    ["To be announced", "<", "BXX504", "Rs 750"]
+  ]
+}

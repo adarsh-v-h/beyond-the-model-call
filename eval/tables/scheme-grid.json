@@ -1,0 +1,13 @@
+{
+  "lines": "all",
+  "header_rows": 3,
+  "rows": [
+    ["Date, Day", "2022 Scheme", "<", "2025 Scheme"],
+    ["^", "III Semester", "V Semester", "I Semester"],
+    ["^", "9.30 am to 12.30 pm", "2.00 pm to 5.00 pm", "9.30 am to 12.30 pm"],
+    ["12-01-2027, Tuesday", "BXX301", "BXX501", "1BXXA101"],
+    ["13-01-2027, Wednesday", "", "BXX502", ""],
+    ["15-01-2027, Friday", "BXX303", "", "1BXXB103"],
+    ["18-01-2027, Monday", "BXX304", "BXX504", "--"]
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "lines": "header",
+  "header_rows": 1,
+  "rows": [
+    ["Date", "Time", "Subject code", "Subject"],
+    ["12-01-2027 Tuesday", "9.30 am", "BXX501", "Bridge Design"],
+    ["^", "^", "BXX502", "River Mapping"],
+    ["^", "2.00 pm", "BXX503", "Kite Theory"],
+    ["", "9.30 am", "BXX504", "Lamp Systems"],
+    ["13-01-2027 Wednesday", "9.30 am", "BXX505", "Stone Testing"],
+    ["^", "", "BXX506", "Cloud Watching"],
+    ["15-01-2027 Friday", "2.00 pm", "BXX507", "Clock Repair"]
+  ]
+}
