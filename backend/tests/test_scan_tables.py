@@ -1,6 +1,7 @@
 import pytest
 
 from app.adapters.paddle_text import fix_codes, read_table
+from app.adapters.ports import Cell
 from app.documents.pieces import row_sentences
 
 FEES = (
@@ -17,67 +18,143 @@ SEATS = (
 )
 
 
+def sentences(text):
+    table = read_table(text)
+    return row_sentences(table.filled(), table.header_rows)
+
+
 def test_a_plain_table_has_one_header_row():
-    rows, header_rows = read_table(FEES)
-    assert rows == [
+    table = read_table(FEES)
+    assert table.filled() == [
         ["Service", "Regular", "Late", "Last date"],
         ["Lab registration", "Rs 340", "Rs 515", "18 December 2026"],
         ["Repeat slot", "Rs 265", "Not allowed", "4 January 2027"],
     ]
-    assert header_rows == 1
+    assert (table.header_rows, table.rows, table.columns) == (1, 3, 4)
+    assert table.cells[5] == Cell(1, 1, "Rs 340")
+    assert len(table.cells) == 12
 
 
 def test_merged_cells_are_filled_and_a_merged_first_cell_extends_the_header():
-    rows, header_rows = read_table(SEATS)
-    assert rows == [
+    table = read_table(SEATS)
+    assert table.filled() == [
         ["Block", "Room", *["Morning, 9.30 am"] * 2, *["Afternoon, 2.00 pm"] * 2],
         ["Block", "Room", "Semester", "Seats", "Semester", "Seats"],
         ["A", "A101", "3", "48", "5", "46"],
         ["A", "A102", "3", "52", "7", "38"],
         ["B", "B214", "Closed for repair", "Closed for repair", "1", "62"],
     ]
-    assert header_rows == 2
+    assert (table.header_rows, table.rows, table.columns) == (2, 5, 6)
+
+
+def test_a_merged_cell_is_kept_once_with_its_size():
+    joined = [cell for cell in read_table(SEATS).cells if (cell.rows, cell.columns) != (1, 1)]
+    assert joined == [
+        Cell(0, 0, "Block", rows=2),
+        Cell(0, 1, "Room", rows=2),
+        Cell(0, 2, "Morning, 9.30 am", columns=2),
+        Cell(0, 4, "Afternoon, 2.00 pm", columns=2),
+        Cell(2, 0, "A", rows=2),
+        Cell(4, 2, "Closed for repair", columns=2),
+    ]
+
+
+def test_cells_come_row_by_row_and_nothing_is_marked():
+    cells = read_table(SEATS).cells
+    assert [(cell.row, cell.column) for cell in cells] == sorted(
+        (cell.row, cell.column) for cell in cells
+    )
+    assert not any(cell.unsure or cell.checked or cell.read is not None for cell in cells)
 
 
 def test_empty_cells_stay_empty_and_short_rows_are_filled_up():
-    rows, header_rows = read_table("<fcel>A<fcel>B<fcel>C<nl><fcel>1<ecel><nl>")
-    assert rows == [["A", "B", "C"], ["1", "", ""]]
-    assert header_rows == 1
+    table = read_table("<fcel>A<fcel>B<fcel>C<nl><fcel>1<ecel><nl>")
+    assert table.filled() == [["A", "B", "C"], ["1", "", ""]]
+    assert table.header_rows == 1
+    assert table.cells[-2:] == (Cell(1, 1, ""), Cell(1, 2, ""))
 
 
 def test_a_cell_merged_both_ways_takes_the_text_of_its_corner():
     table = read_table("<fcel>A<fcel>B<lcel><nl><fcel>1<ucel><xcel><nl>")
-    assert table == ([["A", "B", "B"], ["1", "B", "B"]], 1)
+    assert table.filled() == [["A", "B", "B"], ["1", "B", "B"]]
+    assert table.cells == (Cell(0, 0, "A"), Cell(0, 1, "B", rows=2, columns=2), Cell(1, 0, "1"))
+
+
+def test_an_empty_cell_can_be_merged_too():
+    table = read_table("<fcel>A<fcel>B<nl><ecel><fcel>x<nl><ucel><fcel>y<nl>")
+    assert table.filled() == [["A", "B"], ["", "x"], ["", "y"]]
+    assert table.cells[2] == Cell(1, 0, "", rows=2)
+
+
+@pytest.mark.parametrize(
+    ("text", "row", "column"),
+    [
+        ("<lcel><fcel>B<nl><fcel>1<fcel>2<nl>", 0, 0),
+        ("<fcel>A<ucel><nl><fcel>1<fcel>2<nl>", 0, 1),
+        ("<fcel>A<xcel><nl><fcel>1<fcel>2<nl>", 0, 1),
+        ("<fcel>A<nl><fcel>1<ucel><nl>", 1, 1),
+    ],
+)
+def test_a_merge_with_nothing_to_join_is_an_empty_cell(text, row, column):
+    assert Cell(row, column, "") in read_table(text).cells
+
+
+def test_a_merge_that_is_no_rectangle_becomes_single_cells_to_check():
+    table = read_table("<fcel>A<fcel>B<nl><ucel><lcel><nl><fcel>1<fcel>2<nl>")
+    assert table.filled() == [["A", "B"], ["A", "A"], ["1", "2"]]
+    assert table.cells == (
+        Cell(0, 0, "A", unsure=True),
+        Cell(0, 1, "B"),
+        Cell(1, 0, "A", unsure=True),
+        Cell(1, 1, "A", unsure=True),
+        Cell(2, 0, "1"),
+        Cell(2, 1, "2"),
+    )
+
+
+def test_a_merge_with_a_hole_is_not_a_rectangle_either():
+    table = read_table("<fcel>A<lcel><lcel><nl><ucel><fcel>x<ucel><nl>")
+    assert table.filled() == [["A", "A", "A"], ["A", "x", "A"]]
+    assert [cell.unsure for cell in table.cells] == [True, True, True, True, False, True]
+
+
+def test_a_merge_both_ways_between_two_cells_joins_the_one_above():
+    table = read_table("<fcel>A<fcel>B<nl><fcel>C<xcel><nl>")
+    assert table.cells == (Cell(0, 0, "A"), Cell(0, 1, "B", rows=2), Cell(1, 0, "C"))
 
 
 def test_an_empty_first_cell_does_not_extend_the_header():
-    assert read_table("<fcel>A<fcel>B<nl><ecel><fcel>x<nl>") == ([["A", "B"], ["", "x"]], 1)
+    table = read_table("<fcel>A<fcel>B<nl><ecel><fcel>x<nl>")
+    assert table.filled() == [["A", "B"], ["", "x"]]
+    assert table.header_rows == 1
 
 
 def test_a_merged_first_cell_further_down_is_no_header():
-    rows, header_rows = read_table("<fcel>A<fcel>B<nl><fcel>1<fcel>x<nl><ucel><fcel>y<nl>")
-    assert rows == [["A", "B"], ["1", "x"], ["1", "y"]]
-    assert header_rows == 1
+    table = read_table("<fcel>A<fcel>B<nl><fcel>1<fcel>x<nl><ucel><fcel>y<nl>")
+    assert table.filled() == [["A", "B"], ["1", "x"], ["1", "y"]]
+    assert table.header_rows == 1
 
 
 def test_space_around_a_cell_is_dropped():
-    assert read_table("<fcel> A <fcel>B<nl>") == ([["A", "B"]], 1)
+    table = read_table("<fcel> A <fcel>B<nl>")
+    assert table.filled() == [["A", "B"]]
+    assert table.header_rows == 1
 
 
 def test_text_without_cells_is_no_table():
-    assert read_table("Registrar (Evaluation)") == ([], 0)
-    assert read_table("") == ([], 0)
+    assert read_table("Registrar (Evaluation)") is None
+    assert read_table("") is None
 
 
 def test_each_row_becomes_a_sentence_with_its_column_names():
-    assert row_sentences(*read_table(FEES)) == [
+    assert sentences(FEES) == [
         "Service: Lab registration; Regular: Rs 340; Late: Rs 515; Last date: 18 December 2026.",
         "Service: Repeat slot; Regular: Rs 265; Late: Not allowed; Last date: 4 January 2027.",
     ]
 
 
 def test_two_header_rows_are_joined_and_not_repeated():
-    assert row_sentences(*read_table(SEATS))[0] == (
+    assert sentences(SEATS)[0] == (
         "Block: A; Room: A101; Morning, 9.30 am, Semester: 3; Morning, 9.30 am, Seats: 48; "
         "Afternoon, 2.00 pm, Semester: 5; Afternoon, 2.00 pm, Seats: 46."
     )

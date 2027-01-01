@@ -14,6 +14,7 @@ from app.adapters.ports import Block, TextBox
 from app.adapters.scan_reader import RapidOcrReader, to_blocks
 from app.parts import build_parts
 from app.settings import PROJECT_DIR
+from tests.grids import table
 
 
 def ruled_page():
@@ -35,7 +36,7 @@ def test_rapidocr_words_in_a_ruled_table_become_a_table_block():
         TextBox("Rs 85", 260, 175, 420, 205),
     ]
     rows = [["Service", "Fee"], ["Slot change", "Rs 175"], ["Duplicate card", "Rs 85"]]
-    assert to_blocks(ruled_page(), boxes) == [Block("table", "", rows, 1)]
+    assert to_blocks(ruled_page(), boxes) == [Block("table", "", table(rows))]
 
 
 def test_rapidocr_words_without_a_table_become_text_in_reading_order():
@@ -169,6 +170,40 @@ def test_paddle_regions_come_in_reading_order_with_their_place_on_the_page(tmp_p
     assert part.getpixel((18, 18)) == (255, 255, 255)
 
 
+class PageOfParts:
+    def detect(self, page, conf, img_size):
+        found = [
+            ("paragraph_title", [20.4, 100.6, 80, 900]),
+            ("table", [100, 100, 450, 900]),
+            ("table", [500, 100, 900, 900]),
+            ("number", [950, 400, 980, 600]),
+            ("image", [910, 100, 940, 200]),
+        ]
+        return [
+            {"label": label, "bbox": box, "score": 0.9, "reading_order": order}
+            for order, (label, box) in enumerate(found)
+        ]
+
+
+def test_paddle_blocks_carry_their_area_and_whether_their_table_has_lines(tmp_path, monkeypatch):
+    reader = PaddleOcrReader(tmp_path)
+    reader._layout = PageOfParts()
+    rows = "<fcel>Room<fcel>Seats<nl>" + "<fcel>A101<fcel>48<nl>" * 2
+    said = {"paragraph_title": "Rooms", "table": rows, "number": "3", "image": ""}
+    monkeypatch.setattr(reader, "_read_region", lambda page, region: said[region.label])
+    page = np.full((1000, 1000, 3), 255, dtype=np.uint8)
+    for y in range(110, 450, 66):
+        cv2.line(page, (110, y), (890, y), (0, 0, 0), 2)
+    for y in (600, 700, 800):
+        cv2.line(page, (110, y), (890, y), (0, 0, 0), 2)
+    heading, ruled, plain, image = reader.read(page)
+    assert (heading.kind, heading.area) == ("heading", (101, 20, 900, 80))
+    assert (ruled.area, ruled.table.lined) == ((100, 100, 900, 450), True)
+    assert (plain.area, plain.table.lined) == ((100, 500, 900, 900), False)
+    assert ruled.table.filled() == plain.table.filled()
+    assert (image.kind, image.area) == ("image", (100, 910, 200, 940))
+
+
 @pytest.mark.model
 @pytest.mark.skipif(
     (platform.system(), platform.machine()) != ("Darwin", "arm64"), reason="needs Apple silicon"
@@ -189,4 +224,8 @@ def test_the_real_paddle_reader_reads_a_heading_and_a_table(settings):
     blocks = build_parts(settings, fake=False).scan_reader.read(page)
     assert [b.kind for b in blocks] == ["heading", "text", "table"]
     assert "Fees for the laboratory" in [b.text for b in blocks if b.kind == "heading"]
-    assert [b.rows for b in blocks if b.kind == "table"] == [cells]
+    assert [b.table.filled() for b in blocks if b.kind == "table"] == [cells]
+    assert all(b.table.lined for b in blocks if b.kind == "table")
+    left, top, right, bottom = next(b.area for b in blocks if b.kind == "table")
+    assert abs(left - 90) <= 15 and abs(right - 890) <= 15
+    assert abs(top - 214) <= 15 and abs(bottom - 386) <= 15

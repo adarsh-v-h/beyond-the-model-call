@@ -1,23 +1,29 @@
 from app.adapters.fakes import FakeEmbedder
 from app.adapters.ports import Block
-from app.documents.scan_pieces import scan_pieces
+from app.documents.scan_pieces import scan_pieces, table_drafts
+from tests.grids import table
 
 SPELLINGS = {"CS": ["cse", "cs"], "EC": ["ece", "ec"]}
 SCHEMES = ["2022", "2025"]
 SUBJECTS = {("2022", "BCS501"): "Software Engineering"}
-FEES = Block("table", "", [["Service", "Late"], ["Repeat slot", "Rs 515"], ["Slot", "Rs 290"]], 1)
+FEES = Block(
+    "table", "", table([["Service", "Late"], ["Repeat slot", "Rs 515"], ["Slot", "Rs 290"]])
+)
 TIMES = Block(
     "table",
     "",
-    [
-        ["Date, Day", "B.E. (2022 Scheme)"],
-        ["Date, Day", "V"],
-        ["Date, Day", "2.00pm to 5.00pm"],
-        ["12-01-2027, Tuesday", "B**501"],
-    ],
-    3,
+    table(
+        [
+            ["Date, Day", "B.E. (2022 Scheme)"],
+            ["Date, Day", "V"],
+            ["Date, Day", "2.00pm to 5.00pm"],
+            ["12-01-2027, Tuesday", "B**501"],
+        ],
+        3,
+    ),
 )
-CHART = Block("chart", "", [["Year", "Passed"], ["2023", "71%"], ["2024", "78%"]], 1)
+CHART = Block("chart", "", table([["Year", "Passed"], ["2023", "71%"], ["2024", "78%"]]))
+FEE_ROWS = "Service: Repeat slot; Late: Rs 515.\n\nService: Slot; Late: Rs 290."
 
 
 def read(*blocks, semester="5"):
@@ -60,21 +66,110 @@ def test_lines_of_one_block_are_joined():
     ]
 
 
-def test_a_table_stands_under_its_heading_in_page_order():
+def test_a_table_is_its_own_piece_under_its_heading():
     assert texts(
         Block("heading", "Fees"),
         Block("text", "All fees:"),
         FEES,
         Block("text", "No fee is returned."),
     ) == [
-        "Notice\nFees\n\nAll fees:\n\nService: Repeat slot; Late: Rs 515.\n\n"
-        "Service: Slot; Late: Rs 290.\n\nNo fee is returned."
+        "Notice\nFees\n\nAll fees:\n\nNo fee is returned.",
+        f"Notice\nFees\n\n{FEE_ROWS}",
+    ]
+
+
+def test_a_table_takes_the_caption_after_it_then_the_one_before_then_the_heading():
+    heading, before, after = (
+        Block("heading", "Fees"),
+        Block("caption", "Table 1. Regular"),
+        Block("caption", "Table 2. Late"),
+    )
+    assert texts(heading, before, FEES, after)[-1] == f"Notice\nTable 2. Late\n\n{FEE_ROWS}"
+    assert texts(heading, before, FEES)[-1] == f"Notice\nTable 1. Regular\n\n{FEE_ROWS}"
+    assert texts(heading, FEES)[-1] == f"Notice\nFees\n\n{FEE_ROWS}"
+    assert texts(FEES) == [f"Notice\n\n{FEE_ROWS}"]
+
+
+def test_pieces_of_tables_and_charts_name_their_place_on_the_page():
+    text = Block("text", "The office is open.")
+    pieces = read(text, CHART, text, FEES, TIMES)
+    assert [piece.block for piece in pieces] == [None, 4, 5, 5, 2]
+
+
+def test_a_table_in_two_pieces_names_the_same_place_twice():
+    rows = [["Room", "Note"], *[[f"R{i}", "word " * 48 + "end"] for i in range(8)]]
+    pieces = read(Block("heading", "Rooms"), Block("table", "", table(rows)))
+    assert [piece.block for piece in pieces] == [2, 2]
+
+
+def test_a_caption_before_text_is_a_heading_when_it_has_the_shape_of_one():
+    late = Block("text", "Pay the late fee online.")
+    rules = Block("text", "Carry the hall ticket.")
+    heading = Block("heading", "Hall rules")
+    assert texts(heading, rules, Block("caption", "Late fee"), late) == [
+        "Notice\nHall rules\n\nCarry the hall ticket.",
+        "Notice\nLate fee\n\nPay the late fee online.",
+    ]
+    assert texts(heading, rules, Block("caption", "Fees are due soon."), late) == [
+        "Notice\nHall rules\n\nCarry the hall ticket.\n\nFees are due soon.\n\n"
+        "Pay the late fee online."
+    ]
+
+
+def test_a_caption_beside_a_table_a_chart_or_an_image_stays_a_caption():
+    rules = Block("text", "Carry the hall ticket.")
+    heading = Block("heading", "Hall rules")
+    for block in (FEES, CHART, Block("image", "")):
+        found = texts(heading, block, Block("caption", "Late fee"), rules)
+        assert found[0] == "Notice\nHall rules\n\nLate fee\n\nCarry the hall ticket."
+
+
+def test_a_caption_before_a_heading_or_another_caption_stays_a_caption():
+    rules = Block("text", "Carry the hall ticket.")
+    late = Block("caption", "Late fee")
+    top = Block("heading", "Hall rules")
+    assert texts(top, rules, late, Block("heading", "Steps"), Block("text", "Pay online.")) == [
+        "Notice\nHall rules\n\nCarry the hall ticket.\n\nLate fee",
+        "Notice\nSteps\n\nPay online.",
+    ]
+    assert texts(rules, late, Block("caption", "Fees are due soon."), rules) == [
+        "Notice\n\nCarry the hall ticket.\n\nLate fee\n\nFees are due soon.\n\n"
+        "Carry the hall ticket."
+    ]
+
+
+def test_a_caption_that_became_a_heading_names_the_table_further_down():
+    found = texts(Block("caption", "Late fee"), Block("text", "Pay online."), FEES)
+    assert found == ["Notice\nLate fee\n\nPay online.", f"Notice\nLate fee\n\n{FEE_ROWS}"]
+
+
+def test_a_chart_with_dates_is_never_read_as_a_timetable():
+    chart = Block("chart", "", table([["Date", "Passed"], ["12-01-2027", "71%"]]))
+    assert texts(chart) == ["Notice\n\nDate: 12-01-2027; Passed: 71%."]
+
+
+def test_the_pieces_of_one_table_can_be_made_without_the_page():
+    count = FakeEmbedder().count_tokens
+    page = read(Block("heading", "Fees"), Block("text", "All fees:"), FEES, TIMES, CHART)
+    rest = (4, "2022", "5", SPELLINGS, SUBJECTS, SCHEMES, count)
+    alone = [
+        *table_drafts("Notice", "table", FEES.table, "Fees", 3, *rest),
+        *table_drafts("Notice", "table", TIMES.table, "Fees", 4, *rest),
+        *table_drafts("Notice", "chart", CHART.table, "Fees", 5, *rest),
+    ]
+    assert alone == page[1:]
+
+
+def test_a_caption_without_text_after_it_is_never_lost():
+    rules = Block("text", "Carry the hall ticket.")
+    assert texts(rules, Block("caption", "Late fee")) == [
+        "Notice\n\nCarry the hall ticket.\n\nLate fee"
     ]
 
 
 def test_a_long_table_is_cut_between_rows_and_repeats_the_heading():
     rows = [["Room", "Note"], *[[f"R{i}", "word " * 48 + "end"] for i in range(8)]]
-    pieces = texts(Block("heading", "Rooms"), Block("table", "", rows, 1))
+    pieces = texts(Block("heading", "Rooms"), Block("table", "", table(rows)))
     assert len(pieces) == 2
     assert all(piece.startswith("Notice\nRooms\n\nRoom: R") for piece in pieces)
     assert all(piece.endswith("end.") for piece in pieces)
@@ -137,7 +232,9 @@ def test_a_caption_further_away_does_not_name_a_chart():
 
 def test_a_table_with_two_header_rows_names_both():
     rows = [["Room", "Morning"], ["Room", "Seats"], ["A101", "48"]]
-    assert texts(Block("table", "", rows, 2)) == ["Notice\n\nRoom: A101; Morning, Seats: 48."]
+    assert texts(Block("table", "", table(rows, 2))) == [
+        "Notice\n\nRoom: A101; Morning, Seats: 48."
+    ]
 
 
 def test_text_then_timetables_then_charts_each_with_its_own_labels():

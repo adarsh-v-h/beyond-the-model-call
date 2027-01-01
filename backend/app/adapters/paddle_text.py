@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass
 
-from app.adapters.ports import Block, BlockKind
+from app.adapters.ports import Block, BlockKind, Cell, Table
 
 MISREAD_FIRST_DIGIT = re.compile(r"(?<![A-Za-z0-9])I(?=B[A-Z*]{2,6}\d{3})")
 CODE_RUN = re.compile(r"(?<![A-Za-z0-9])1B[A-Z0-9/]*")
@@ -14,6 +14,8 @@ LABEL_KINDS: dict[str, BlockKind] = {
 }
 CHART_HEADER_ROWS = 1
 COVERED_SHARE = 0.8
+
+type Place = tuple[int, int]
 
 
 @dataclass(frozen=True)
@@ -28,11 +30,6 @@ def fix_codes(text: str) -> str:
     return CODE_RUN.sub(lambda run: JOINED_CODES.sub(r"\1 1", run.group()), text)
 
 
-def _fill_rows(rows: list[list[str]]) -> list[list[str]]:
-    width = max((len(row) for row in rows), default=0)
-    return [row + [""] * (width - len(row)) for row in rows]
-
-
 def _marked_rows(text: str) -> list[list[tuple[str, str]]]:
     parts = TABLE_MARK.split(text)
     rows: list[list[tuple[str, str]]] = [[]]
@@ -44,14 +41,35 @@ def _marked_rows(text: str) -> list[list[tuple[str, str]]]:
     return [row for row in rows if row]
 
 
-def _cell_text(mark: str, content: str, left: list[str], above: list[str]) -> str:
-    if mark == "fcel":
-        return content
+def _start_of(mark: str, place: Place, left: list[Place], above: list[Place]) -> Place:
+    column = place[1]
     if mark == "lcel" and left:
         return left[-1]
-    if mark in ("ucel", "xcel") and len(left) < len(above):
-        return above[len(left)]
-    return ""
+    if mark in ("ucel", "xcel") and column < len(above):
+        return above[column]
+    return place
+
+
+def _join(marked_rows: list[list[tuple[str, str]]]) -> dict[Place, list[Place]]:
+    groups: dict[Place, list[Place]] = {}
+    above: list[Place] = []
+    for row, marked_row in enumerate(marked_rows):
+        starts: list[Place] = []
+        for column, (mark, _) in enumerate(marked_row):
+            start = _start_of(mark, (row, column), starts, above)
+            groups.setdefault(start, []).append((row, column))
+            starts.append(start)
+        above = starts
+    return groups
+
+
+def _group_cells(places: list[Place], text: str) -> list[Cell]:
+    row, column = places[0]
+    rows = places[-1][0] - row + 1
+    columns = max(place[1] for place in places) - column + 1
+    if len(places) == rows * columns:
+        return [Cell(row, column, text, rows, columns)]
+    return [Cell(*place, text, unsure=True) for place in places]
 
 
 def _count_header_rows(marked_rows: list[list[tuple[str, str]]]) -> int:
@@ -61,21 +79,32 @@ def _count_header_rows(marked_rows: list[list[tuple[str, str]]]) -> int:
     return len(marked_rows)
 
 
-def read_table(text: str) -> tuple[list[list[str]], int]:
+def read_table(text: str) -> Table | None:
     marked_rows = _marked_rows(text)
-    rows: list[list[str]] = []
-    for marked_row in marked_rows:
-        above = rows[-1] if rows else []
-        row: list[str] = []
-        for mark, content in marked_row:
-            row.append(_cell_text(mark, content, row, above))
-        rows.append(row)
-    return _fill_rows(rows), _count_header_rows(marked_rows)
+    if not marked_rows:
+        return None
+    width = max(len(row) for row in marked_rows)
+    cells = [
+        Cell(row, column, "")
+        for row, marked_row in enumerate(marked_rows)
+        for column in range(len(marked_row), width)
+    ]
+    for (row, column), places in _join(marked_rows).items():
+        mark, content = marked_rows[row][column]
+        cells += _group_cells(places, content if mark == "fcel" else "")
+    cells.sort(key=lambda cell: (cell.row, cell.column))
+    return Table(_count_header_rows(marked_rows), len(marked_rows), width, tuple(cells))
 
 
-def _read_chart(text: str) -> list[list[str]]:
-    lines = [line for line in text.splitlines() if line.strip()]
-    return _fill_rows([[cell.strip() for cell in line.split("|")] for line in lines])
+def _read_chart(text: str) -> Table:
+    lines = [line.split("|") for line in text.splitlines() if line.strip()]
+    width = max(len(line) for line in lines)
+    cells = tuple(
+        Cell(row, column, content.strip())
+        for row, line in enumerate(lines)
+        for column, content in enumerate(line + [""] * (width - len(line)))
+    )
+    return Table(CHART_HEADER_ROWS, len(lines), width, cells)
 
 
 def to_block(label: str, text: str) -> Block | None:
@@ -85,11 +114,9 @@ def to_block(label: str, text: str) -> Block | None:
     if label == "number" or not text:
         return None
     if label == "chart":
-        return Block("chart", "", _read_chart(text), CHART_HEADER_ROWS)
-    if label == "table":
-        rows, header_rows = read_table(text)
-        if rows:
-            return Block("table", "", rows, header_rows)
+        return Block("chart", "", _read_chart(text))
+    if label == "table" and (table := read_table(text)):
+        return Block("table", "", table)
     return Block(LABEL_KINDS.get(label, "text"), text)
 
 

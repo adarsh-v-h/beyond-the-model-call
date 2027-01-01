@@ -25,7 +25,7 @@ def to_blocks(image: np.ndarray, boxes: list[TextBox]) -> list[Block]:
         return []
     grid = find_grid(image)
     if grid is not None:
-        return [Block("table", "", place(boxes, grid), TABLE_HEADER_ROWS)]
+        return [Block("table", "", place(boxes, grid, TABLE_HEADER_ROWS))]
     blocks = []
     for heading, paragraphs in find_sections(_reading_order(boxes)):
         if heading:

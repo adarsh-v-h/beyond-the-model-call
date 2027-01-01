@@ -19,6 +19,7 @@ from app.documents.ingest import ingest
 from app.documents.subjects import load_subjects
 from app.parts import build_parts
 from app.settings import PROJECT_DIR
+from tests.grids import table
 
 
 def pdf_bytes(*pages):
@@ -189,7 +190,7 @@ def timetable_scan():
         ["Date, Day", "2.00pm to 5.00pm"],
         ["12-01-2027, Tuesday", "B**501"],
     ]
-    return image, [Block("table", "", rows, 3)]
+    return image, [Block("table", "", table(rows, 3))]
 
 
 def test_ingest_a_scanned_timetable_gives_one_piece_per_branch(conn, settings):

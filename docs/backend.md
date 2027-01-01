@@ -5,7 +5,7 @@ All code is in `backend/app/`. It is sync Python.
 - `settings.py`: every value from `.env`, all required.
 - `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` (0.65) and `match_min` (0.75), `retrieve_min` (0.55) and `answered_min` (0.72, when an approval deletes an open question that it answers), and the asking limits: `top_k` (10 pieces per search), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). `exam_words` is the list of words and phrases that mark a question as one about exams. `retrieve_min` 0.55 was confirmed with `eval/retrieval.csv` (see `docs/demo.md`). `similar_question_min` is set from `eval/audience.csv` by a test with the real embedder, and `match_min` by hand. No field has a default in the code: `config.yaml` is the one source, and a missing value stops the start-up. `INDIA` (UTC+5:30) is defined here once, for the end of a valid-until day and for asking.
 - `db.py`: `open_pool` opens the connection pool and registers the vector type. `migrate` applies the numbered files in `backend/migrations/` once each and records them in `schema_migrations`. Table changes are new numbered files.
-- `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Parts` bundle, the `Page`, `Block`, `TextBox` and `ModelCall` shapes, `ModelError`, `UnsupportedFile` and `check_key` (the file key check used by both file stores). `Embedder` also counts tokens: `count_tokens` of the real one includes the two marks the model adds and stops at 512, where the tokenizer cuts. `parts.py` imports `Parts` from there, so `documents/` and `asking/` never import `parts.py`.
+- `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Parts` bundle, the `Page`, `Block`, `Table`, `Cell`, `TextBox` and `ModelCall` shapes, `ModelError`, `UnsupportedFile` and `check_key` (the file key check used by both file stores). `Embedder` also counts tokens: `count_tokens` of the real one includes the two marks the model adds and stops at 512, where the tokenizer cuts. `parts.py` imports `Parts` from there, so `documents/` and `asking/` never import `parts.py`.
 - Another `EMBEDDING_MODEL` needs a new migration for the vector size, a new `EMBEDDING_DIM` in `adapters/ports.py`, and its own query prefix.
 - `adapters/clock.py`, `embedder.py`, `answer_model.py`, `pdf_reader.py`, `paddle_reader.py`, `scan_reader.py`, `file_store.py`: the real parts. The embedder and the scan readers load their models on first use. The answer model is described under "The answer model". The PDF reader is local and fast, so tests use the real one; it also takes a PNG or JPEG upload as one page.
 - `adapters/paddle_reader.py` (PaddleOCR-VL) and `adapters/scan_reader.py` (RapidOCR): the two scan readers. Both return a list of `Block`. `adapters/paddle_text.py` turns the text of PaddleOCR-VL into blocks; it needs no model. See "Reading a scan".
@@ -23,10 +23,10 @@ The code is in `backend/app/documents/`. An admin uploads a file with `POST /api
 1. The PDF reader turns the file into pages: the text layer and a picture at 200 dpi. A file that is not a readable PDF, PNG or JPEG makes the reader raise `UnsupportedFile`, which the upload route turns into 415. Any other error passes through, and nothing is saved.
 2. In one database transaction, the document row is written as pending. The branches and the subject names are read once per document and passed down.
 3. A page with at least 30 characters of text is digital: its text is split into pieces.
-4. Any other page is a scan. `straighten` has already made its picture flat and level, right after step 1. The scan reader turns the straight picture into blocks, and `scan_pieces` turns the blocks into pieces.
-5. All pieces are embedded in one call and saved as pending chunks with their labels. The document row keeps `is_sample` from the upload form's optional `is_sample` field (default false). Text and chart pieces get scheme and semester from the upload form, a branch from word matching and a category from the closest sample question. Timetable pieces get their labels from the table itself.
+4. Any other page is a scan. `straighten` has already made its picture flat and level, right after step 1. The scan reader turns the straight picture into blocks. `save_blocks` writes them to the `blocks` table, and `scan_pieces` turns them into pieces. A page without pieces still keeps its blocks. A digital page has no blocks.
+5. All pieces are embedded in one call and saved as pending chunks with their labels. The chunk of a table or chart has the id of its block in `block_id`; for any other chunk it is null. The document row keeps `is_sample` from the upload form's optional `is_sample` field (default false). All pieces except timetable pieces get scheme and semester from the upload form, a branch from word matching and a category from the closest sample question. Timetable pieces get their labels from the table itself.
 
-6. Last, still inside the transaction, the original file and a PNG of each page go to the file store under `documents/<id>/`. The original file is kept as it came. The PNG of a scan is the straight picture. If reading, embedding or a row fails, no file is written. If a file cannot be written, the error passes through and the rows are rolled back.
+6. Last, still inside the transaction, the original file, a PNG of each page and the crops of the blocks go to the file store under `documents/<id>/`. The original file is kept as it came. The PNG of a scan is the straight picture. If reading, embedding or a row fails, no file is written. If a file cannot be written, the error passes through and the rows are rolled back.
 
 The endpoint commits; `ingest` never does, so an error leaves nothing in the database.
 
@@ -49,13 +49,32 @@ A tilt under 0.3 degrees, a level page and a page without ink come back unchange
 
 ### Reading a scan
 
-A reader returns blocks in reading order. A `Block` has a kind (heading, text, caption, table, chart or image) and its text. Tables and charts have rows and a number of header rows, and their text is empty.
+A reader returns blocks in reading order. A `Block` has a kind (heading, text, caption, table, chart or image) and its text. Tables and charts have a `Table`, and their text is empty. `area` is the place on the page as `(left, top, right, bottom)`, in thousandths of the page width and height. Only `PaddleOcrReader` gives it.
+
+A `Table` has the number of header rows, rows and columns, and its cells in row order, then column order. The number of rows includes the header rows. Two more fields say how the table looks: `lined` (it has printed lines) and `grid`. A `Cell` has its row and column, both counted from 0 with the header rows included, its text, and its size in `rows` and `columns`. It also has `read`, `checked` and `unsure`. Nothing sets `grid`, `read` or `checked`; they are only stored.
+
+- A merged cell is stored once, at its top left place, with its size.
+- A blank cell is stored with an empty text, so a blank on the page stays a blank.
+- A merge that does not fill a rectangle cannot be drawn as one cell. It becomes single cells that all have the text and `unsure` set.
+- `Table.filled` gives the full rows, with the text of a merged cell in every place it covers. The pieces are made from these rows, because each row must make sense alone. No other code copies the text of a merged cell.
 
 `PaddleOcrReader` works in three steps:
 
 1. The layout model PP-DocLayoutV3 finds the regions of the page, with a label, a box and a score. `keep_regions` drops a region that lies more than 80% inside another one, so nothing is read twice. A region labelled `image` never hides what lies inside it, because a picture gives no text; it is dropped only when another region covers it. When two regions cover the same place, the one with the higher score stays; with equal scores both stay.
 2. PaddleOCR-VL-1.8 reads each region from a crop with 8 pixels more on each side. Tables, charts and other text have their own prompt. Regions with the label `image` are not read.
-3. `to_block` turns the label and the text into a block. Page numbers and empty text are left out. `read_table` reads the table marks of the model; a merged cell gets the text of the cell it belongs to.
+3. `to_block` turns the label and the text into a block. Page numbers and empty text are left out. `read_table` reads the table marks of the model. A table text without marks stays a text block. `area` is the box of the region, rounded.
+
+The marks that `read_table` knows:
+
+- `fcel` starts a cell and `ecel` is a blank cell.
+- `lcel` joins the cell on its left, `ucel` the cell above, and `xcel` both. When the two belong to different cells, `xcel` joins the one above. A blank cell can be joined too.
+- A join with nothing to join is a blank cell: `lcel` in the first column, and `ucel` or `xcel` in the first row or below a row that is too short.
+- Short rows are filled up with blank cells.
+- The header is the first row and the rows right below it that start with `ucel`.
+
+A chart has one header row and no merged cells.
+
+`has_lines` in `tables.py` sets `lined`. It counts the horizontal lines that cover at least 50% of the width of the crop of the table. Lines that touch or nearly touch count once. The table is lined when there are more than 3 lines, or at least one more than its rows. On real crops, tables without printed lines had 0 such lines and tables with them had 5 to 14. The second rule is for small tables: two rows have only three lines. `has_lines` does not use `find_grid`, because a table without vertical lines has no grid.
 
 Both models come from Hugging Face, pinned by revision, and are kept in `data/models`. The first scan loads them, and downloads them when they are missing. The `mlx` libraries are imported only then, because other machines do not have them. `mlx` is declared directly in `requirements.in` because the reader imports it. `mlx-vlm` pulls in `opencv-python` on Apple silicon, and `opencv-python-headless` is pinned too; both install the `cv2` folder, so their two pins must stay at the same version.
 
@@ -68,21 +87,34 @@ All loading and reading runs in one thread that belongs to the reader. MLX works
 
 `RapidOcrReader` finds words and their boxes. `to_blocks` makes blocks from them. A page with a ruled table gives one table block with one header row. On any other page the words are joined in reading order, and `find_sections` finds the headings and paragraphs by the same rules as for digital text: each heading gives a heading block and each paragraph a text block. A page without words gives no block.
 
+### Keeping the blocks: `blocks.py`
+
+Every block of a scanned page is one row in `blocks`, so the page can be shown again as it was read. `position` is its place in the reading order and starts at 1 on each page.
+
+- `to_json` turns a `Table` into the JSON kept in `content`, and `from_json` gives the same `Table` back. A block without a table has no `content`.
+- `title` is set for tables, charts and images. The rule is `block_title`, below.
+- `crop` cuts a block out of the page picture as a PNG, with 8 pixels more on each side, never past the edge of the page. Tables, charts and images with an `area` get one. It is cut from the picture that is saved as the page.
+- `crop_key` makes the file key of the crop, `documents/<id>/page-<n>-block-<position>.png`. The row keeps it in `image_key`, and `ingest` saves the file under it. It is null when there is no crop, as for every block from RapidOCR.
+- `to_check` is 0.
+
 ### From blocks to pieces: `scan_pieces`
 
-- A heading block starts a new section, whatever its shape. Text and captions are paragraphs of the section. Lines inside one block are joined with a space. `split_sections` cuts the sections into pieces.
-- A table goes to `table_pieces`. A table that gives no timetable piece becomes sentences in the section, one for each data row: `Day: Mon; Fee: 5.` (`row_sentences`). The names come from the header rows. Empty cells are left out.
-- A chart becomes pieces of its own, also as row sentences. Its heading is the caption right after it, else the caption right before it, else the heading of the section. The caption also stays in the section text.
-- An image gives nothing.
-- Text pieces come first, then timetable pieces, then chart pieces.
+- A heading block starts a new section, whatever its shape. Text and captions are paragraphs of the section.
+- A caption also starts a section when all of these hold: it has the heading shape (see "Splitting text"), the block right after it is a text block, and the block right before it is not a table, chart or image. The layout model labels some headings as captions, and a caption that belongs to a table or picture is next to it.
+- Lines inside one block are joined with a space. `split_sections` cuts the sections into pieces.
+- Each table and each chart gives pieces of its own, never mixed with text (`table_drafts`). `PieceDraft.block` holds the position of the block, so the chunk can point to it. `table_drafts` needs only the one table, not the other blocks of the page.
+- A table goes to `table_pieces` first. When that gives no timetable piece, the table becomes sentences, one for each data row: `Day: Mon; Fee: 5.` (`row_sentences`). The names come from the header rows. Empty cells are left out. A chart always becomes row sentences.
+- `block_title` gives the title of a table, chart or image: the caption right after it, else the caption right before it, else the heading of the section, else none. The title is the heading line of pieces made of row sentences. Timetable pieces have their own top lines. The caption also stays in the section text.
+- An image gives no piece. Its block and its crop are kept.
+- Text pieces come first, then the pieces of the tables in page order, then the pieces of the charts in page order.
 
 ### The table method
 
-Only RapidOCR uses this method, in `scan_reader.py`. PaddleOCR-VL reads tables itself.
+Only RapidOCR uses this method, in `scan_reader.py`. PaddleOCR-VL reads tables itself; it shares only the search for horizontal lines, through `has_lines`.
 
-`find_grid` looks for printed table lines in the page picture with OpenCV. It turns the picture black and white, keeps only long vertical strokes (at least 1/25 of the page height, `VERTICAL_STROKE_DIVISOR`) and long horizontal strokes (at least 1/20 of the width), and counts a position as a line when the strokes there cover more than 35% of the height (vertical) or 50% of the width (horizontal). A ruled table has at least 3 rows and 2 columns. Lines closer than 12 pixels are merged. For each row it checks every inner vertical line; where the line is missing, the two cells are joined, as in a merged header such as "B.E. (2022 Scheme)" over four columns.
+`find_grid` looks for printed table lines in the page picture with OpenCV. It turns the picture black and white, keeps only long vertical strokes (at least 1/25 of the page height, `VERTICAL_STROKE_DIVISOR`) and long horizontal strokes (at least 1/20 of the width), and counts a position as a line when the strokes there cover more than 35% of the height (vertical) or at least 50% of the width (horizontal). A ruled table has at least 3 rows and 2 columns. Lines closer than 12 pixels are merged. For each row it checks every inner vertical line; where the line is missing, the two cells are joined, as in a merged header such as "B.E. (2022 Scheme)" over four columns.
 
-`place` puts each word box in the cell that holds its centre. A run of joined cells shares one text, so the scheme header reaches every column under it.
+`place` puts each word box in the cell that holds its centre. A run of joined cells is one `Cell` with its number of columns. `Table.filled` repeats its text, so the scheme header reaches every column under it.
 
 ### Splitting text: `split_text`
 

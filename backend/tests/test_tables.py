@@ -1,8 +1,9 @@
 import cv2
 import numpy as np
+import pytest
 
-from app.adapters.ports import TextBox
-from app.documents.tables import Grid, find_grid, place
+from app.adapters.ports import Cell, TextBox
+from app.documents.tables import Grid, find_grid, has_lines, place
 
 
 def table_image(xs, ys, gaps=()):
@@ -61,13 +62,68 @@ def test_place_puts_each_box_in_its_cell_and_fills_merged_runs():
         TextBox("05-01-2027,", 10, 54, 90, 72),
         TextBox("outside", 400, 10, 410, 20),
     ]
-    assert place(boxes, grid) == [
+    table = place(boxes, grid, 1)
+    assert table.filled() == [
         ["", "B.E. (2022 Scheme)", "B.E. (2022 Scheme)"],
         ["05-01-2027, Monday", "", "V"],
     ]
+    assert (table.header_rows, table.rows, table.columns) == (1, 2, 3)
+    assert table.cells == (
+        Cell(0, 0, ""),
+        Cell(0, 1, "B.E. (2022 Scheme)", columns=2),
+        Cell(1, 0, "05-01-2027, Monday"),
+        Cell(1, 1, ""),
+        Cell(1, 2, "V"),
+    )
 
 
 def test_place_orders_boxes_on_one_line_left_to_right():
     grid = Grid(xs=[0, 300], ys=[0, 50], joined=frozenset())
     boxes = [TextBox("BBOC407", 150, 10, 250, 30), TextBox("BBOK407/", 10, 10, 120, 30)]
-    assert place(boxes, grid) == [["BBOK407/ BBOC407"]]
+    table = place(boxes, grid, 0)
+    assert table.filled() == [["BBOK407/ BBOC407"]]
+    assert table.header_rows == 0
+
+
+def test_three_merged_columns_are_one_cell():
+    grid = Grid(xs=[0, 100, 200, 300], ys=[0, 50], joined=frozenset({(0, 0), (0, 1)}))
+    table = place([TextBox("Closed", 210, 10, 290, 40)], grid, 0)
+    assert table.cells == (Cell(0, 0, "Closed", columns=3),)
+
+
+def words_on(image, rows):
+    for i in range(rows):
+        y = 40 + i * (340 // rows)
+        for x in (60, 260, 420):
+            cv2.putText(image, "Seat 12", (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 1)
+    return image
+
+
+def with_lines(*ys, rows):
+    image = words_on(np.full((400, 600, 3), 255, dtype=np.uint8), rows)
+    for y in ys:
+        cv2.line(image, (50, y), (550, y), (0, 0, 0), 2)
+    return image
+
+
+@pytest.mark.parametrize(
+    ("ys", "rows", "lined"),
+    [
+        ((), 8, False),
+        ((20, 50, 390), 8, False),
+        ((20, 180, 390), 2, True),
+        ((20, 180, 390), 3, False),
+        ((50, 390), 1, True),
+        ((20, 50, 140, 260, 390), 8, True),
+        ((50, 92, 135, 177, 220, 262, 305), 8, True),
+    ],
+)
+def test_a_table_has_lines_when_they_part_its_rows(ys, rows, lined):
+    assert has_lines(with_lines(*ys, rows=rows), rows) is lined
+
+
+def test_short_strokes_are_not_lines_of_a_table():
+    image = words_on(np.full((400, 600, 3), 255, dtype=np.uint8), 8)
+    for y in (50, 100, 150, 200, 250, 300):
+        cv2.line(image, (50, y), (250, y), (0, 0, 0), 2)
+    assert has_lines(image, 8) is False

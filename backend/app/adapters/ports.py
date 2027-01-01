@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Protocol
@@ -68,11 +68,41 @@ class TextBox:
 
 
 @dataclass(frozen=True)
+class Cell:
+    row: int
+    column: int
+    text: str
+    rows: int = 1
+    columns: int = 1
+    read: str | None = None
+    checked: bool = False
+    unsure: bool = False
+
+
+@dataclass(frozen=True)
+class Table:
+    header_rows: int
+    rows: int
+    columns: int
+    cells: tuple[Cell, ...]
+    lined: bool = True
+    grid: bool = False
+
+    def filled(self) -> list[list[str]]:
+        texts = [[""] * self.columns for _ in range(self.rows)]
+        for cell in self.cells:
+            for row in range(cell.row, cell.row + cell.rows):
+                for column in range(cell.column, cell.column + cell.columns):
+                    texts[row][column] = cell.text
+        return texts
+
+
+@dataclass(frozen=True)
 class Block:
     kind: BlockKind
     text: str
-    rows: list[list[str]] = field(default_factory=list)
-    header_rows: int = 0
+    table: Table | None = None
+    area: tuple[int, int, int, int] | None = None
 
 
 class PdfReader(Protocol):
