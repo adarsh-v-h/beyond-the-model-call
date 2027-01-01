@@ -1,4 +1,4 @@
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Any
 
 import cv2
@@ -6,11 +6,29 @@ import numpy as np
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
-from app.adapters.ports import Block, Cell, Table
+from app.adapters.ports import Block, BlockKind, Cell, FileStore, Table
+from app.documents.checks import reason, to_check
+from app.documents.errors import DocumentError, Problem
+from app.documents.pieces import is_grid
 from app.documents.scan_pieces import FIGURE_KINDS, block_title
 
 AREA_SCALE = 1000
 CROP_MARGIN = 8
+BLOCK_KEYS = (
+    "id",
+    "page_no",
+    "position",
+    "kind",
+    "title",
+    "area",
+    "has_image",
+    "to_check",
+    "table",
+)
+BLOCKS = (
+    "select id, page_no, position, kind, title, area, image_key is not null, to_check, content "
+    "from blocks"
+)
 
 
 def to_json(table: Table) -> dict[str, Any]:
@@ -19,6 +37,10 @@ def to_json(table: Table) -> dict[str, Any]:
 
 def from_json(value: dict[str, Any]) -> Table:
     return Table(**{**value, "cells": tuple(Cell(**cell) for cell in value["cells"])})
+
+
+def with_grid(kind: BlockKind, table: Table, schemes: list[str]) -> Table:
+    return replace(table, grid=kind == "table" and is_grid(table.filled(), schemes))
 
 
 def to_png(image: np.ndarray) -> bytes:
@@ -45,8 +67,9 @@ def save_blocks(conn: Connection, document_id: int, page_no: int, blocks: list[B
     return [
         conn.execute(
             "insert into blocks "
-            "(document_id, page_no, position, kind, title, area, text, content, image_key) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s) returning id",
+            "(document_id, page_no, position, kind, title, area, text, content, "
+            "image_key, to_check) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id",
             (
                 document_id,
                 page_no,
@@ -57,7 +80,60 @@ def save_blocks(conn: Connection, document_id: int, page_no: int, blocks: list[B
                 block.text,
                 Jsonb(to_json(block.table)) if block.table else None,
                 crop_key(document_id, page_no, position, block),
+                to_check(block.table),
             ),
         ).fetchone()[0]
         for position, block in enumerate(blocks, start=1)
     ]
+
+
+def _table_reply(table: Table) -> dict[str, Any]:
+    return {
+        "header_rows": table.header_rows,
+        "rows": table.rows,
+        "columns": table.columns,
+        "grid": table.grid,
+        "cells": [
+            {
+                "row": cell.row,
+                "column": cell.column,
+                "rows": cell.rows,
+                "columns": cell.columns,
+                "text": cell.text,
+                "read": cell.read,
+                "checked": cell.checked,
+                "check": reason(cell, table),
+            }
+            for cell in table.cells
+        ],
+    }
+
+
+def _block_reply(row: tuple) -> dict[str, Any]:
+    *values, content = row
+    table = _table_reply(from_json(content)) if content else None
+    return dict(zip(BLOCK_KEYS, (*values, table), strict=True))
+
+
+def document_blocks(conn: Connection, document_id: int) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        f"{BLOCKS} where document_id = %s and kind = any(%s) order by page_no, position",
+        (document_id, list(FIGURE_KINDS)),
+    ).fetchall()
+    return [_block_reply(row) for row in rows]
+
+
+def read_block(conn: Connection, block_id: int) -> dict[str, Any]:
+    return _block_reply(conn.execute(f"{BLOCKS} where id = %s", (block_id,)).fetchone())
+
+
+def load_image(conn: Connection, file_store: FileStore, block_id: int) -> bytes:
+    row = conn.execute("select image_key from blocks where id = %s", (block_id,)).fetchone()
+    if row is None:
+        raise DocumentError(Problem.NOT_FOUND, "block not found")
+    if row[0] is None:
+        raise DocumentError(Problem.NOT_FOUND, "image not found")
+    try:
+        return file_store.load(row[0])
+    except KeyError as error:
+        raise DocumentError(Problem.NOT_FOUND, "image not found") from error

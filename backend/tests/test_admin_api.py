@@ -31,7 +31,15 @@ def test_upload_then_read_it_back(client):
 
     listed = client.get("/api/admin/documents").json()
     assert listed[0]["id"] == doc_id
-    assert set(listed[0]) == {"id", "title", "issued_on", "uploaded_at", "status", "pieces"}
+    assert set(listed[0]) == {
+        "id",
+        "title",
+        "issued_on",
+        "uploaded_at",
+        "status",
+        "pieces",
+        "to_check",
+    }
     assert listed[0]["status"] == "pending"
     assert listed[0]["pieces"] == created["pieces"]
 
@@ -50,6 +58,7 @@ def test_upload_then_read_it_back(client):
         "category",
         "status",
         "matches",
+        "block_id",
     }
     assert "Phones are not allowed" in piece["text"]
     assert (piece["scheme"], piece["semester"], piece["status"]) == ("all", "all", "pending")

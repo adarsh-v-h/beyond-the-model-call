@@ -16,6 +16,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 from reportlab.platypus import Table as DrawnTable
 
 from app.adapters.ports import Block, Cell, Page, Table
+from app.documents.checks import reason
 from app.documents.letters import with_letters
 from app.documents.straighten import straighten
 from app.parts import build_parts
@@ -117,17 +118,12 @@ def _plain(text: str) -> str:
     return "".join(text.split()).lower()
 
 
-def _is_marked(cell: Cell, table: Table) -> bool:
-    joined = cell.rows * cell.columns > 1 and not table.lined
-    return cell.unsure or joined or not cell.text
-
-
 def score(wanted: Table, found: Table | None) -> Score:
     marks = {}
     for cell in found.cells if found else ():
         for row in range(cell.row, cell.row + cell.rows):
             for column in range(cell.column, cell.column + cell.columns):
-                marks[row, column] = _is_marked(cell, found)
+                marks[row, column] = reason(cell, found) is not None
     wrong = []
     rows = zip_longest(wanted.filled(), found.filled() if found else [], fillvalue=[])
     for row, (want, have) in enumerate(rows):

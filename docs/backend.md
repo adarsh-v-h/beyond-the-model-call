@@ -51,7 +51,7 @@ A tilt under 0.3 degrees, a level page and a page without ink come back unchange
 
 A reader returns blocks in reading order. A `Block` has a kind (heading, text, caption, table, chart or image) and its text. Tables and charts have a `Table`, and their text is empty. `area` is the place on the page as `(left, top, right, bottom)`, in thousandths of the page width and height. `PaddleOcrReader` gives it; `RapidOcrReader` does not. A text page that falls back to its own text has no areas either.
 
-A `Table` has the number of header rows, rows and columns, and its cells in row order, then column order. The number of rows includes the header rows. Two more fields say how the table looks: `lined` (it has printed lines) and `grid`. A `Cell` has its row and column, both counted from 0 with the header rows included, its text, and its size in `rows` and `columns`. It also has `read`, `checked` and `unsure`. `with_letters` sets `unsure` on a text page. `ingest` sets `grid` with `is_grid` before the blocks are saved, whatever the reader gave: true for a timetable grid, false for any other table and for every chart (see "Timetable pieces"). Nothing sets `read` or `checked`; they are only stored.
+A `Table` has the number of header rows, rows and columns, and its cells in row order, then column order. The number of rows includes the header rows. Two more fields say how the table looks: `lined` (it has printed lines) and `grid`. A `Cell` has its row and column, both counted from 0 with the header rows included, its text, and its size in `rows` and `columns`. It also has `read`, `checked` and `unsure`. `with_letters` sets `unsure` on a text page. `ingest` sets `grid` with `with_grid` (in `blocks.py`, which uses `is_grid`) before the blocks are saved, whatever the reader gave: true for a timetable grid, false for any other table and for every chart (see "Timetable pieces"). An edit of the admin sets `read` and `checked` (see "Editing a table").
 
 - A merged cell is stored once, at its top left place, with its size.
 - A blank cell is stored with an empty text, so a blank on the page stays a blank.
@@ -129,7 +129,19 @@ Every block of a page is one row in `blocks`, so the page can be shown again as 
 - `title` is set for tables, charts and images. The rule is `block_title`, below.
 - `crop` cuts a block out of the page picture as a PNG, with 8 pixels more on each side, never past the edge of the page. Tables, charts and images with an `area` get one. It is cut from the picture that is saved as the page.
 - `crop_key` makes the file key of the crop, `documents/<id>/page-<n>-block-<position>.png`. The row keeps it in `image_key`, and `ingest` saves the file under it. It is null when there is no crop, as for every block without an area.
-- `to_check` is 0.
+- `to_check` is the number of cells that need a look. It is counted when the block is saved and after every edit. A block that was saved before this count existed keeps 0 until its first edit.
+- `document_blocks` and `read_block` give the blocks in the shape that the admin page gets, and `load_image` gives the crop.
+
+### Cells that need a look: `checks.py`
+
+`reason` tells why the admin should look at a cell. It never blocks an approval. The first rule that fits wins:
+
+1. A cell in a header row, or a cell that the admin has checked, needs no look.
+2. `unsure`: the reader or `with_letters` was not sure of the text.
+3. `empty`: the cell is blank. In a timetable grid this counts only in the first column, because the other blanks there mean "no exam".
+4. `joined`: the cell covers more than one place and the table has no printed lines. Without lines the reader can only guess which cells belong together.
+
+`to_check` counts the cells with a reason. `scripts/eval/tables.py` uses `reason` too, so the table score measures the marks that the admin really gets.
 
 ### From blocks to pieces: `scan_pieces`
 
@@ -193,8 +205,10 @@ This is the part that decides which students see which answer; design sections 8
 
 - `audience.py`: `Audience`, `within`, `narrower` and `narrowness` (how many of the three fields are not `all`). It also holds `fits` and `audience_params`, the SQL that fits a row to a student. Documents and asking both use them from here.
 - `documents/review.py`: editing a pending piece, and the pieces of a document with their matches.
-- `documents/approve.py`: `approve`, `withdraw` and `restore`.
-- `documents/errors.py`: `DocumentError` and its `Problem`, raised by the two files above.
+- `documents/approve.py`: `approve`, `withdraw`, `restore` and `lock_document`, the lock that an approval and a table edit share.
+- `documents/cell_edits.py`: `apply_edits`, the rules for typing, confirming and splitting a cell. It works on a `Table` only and needs no database.
+- `documents/table_edits.py`: `edit_table`, which saves the edits of a block and brings its pieces in line with the table.
+- `documents/errors.py`: `DocumentError` and its `Problem`, raised by the files above and by `blocks.py`.
 - `api/admin.py`: the admin routes. They read the request, call the functions above, write the event, commit, and turn errors into HTTP statuses.
 - `api/audience.py`: `check_audience`, the one check of scheme, semester and branch.
 
@@ -206,8 +220,53 @@ An audience is a scheme, a semester and a branch; each is a real value (`2022`, 
 
 ### Before approval
 
-- `PATCH /api/admin/chunks/{id}` edits a pending piece: its text, labels or `valid_until`. The audience is checked by `check_audience` and the category against its table. New text is embedded again. `valid_until` is kept as 23:59:59 India time of that day; a day before today is a 422. The reply is the piece with its matches.
+- `GET /api/admin/documents` lists the documents. `to_check` is the sum over the blocks of the document.
+- `GET /api/admin/documents/{id}` gives one document with its `pieces` and its `blocks`: only tables, charts and images, by page and position. A block has `id`, `page_no`, `position`, `kind`, `title`, `area`, `has_image`, `to_check` and `table`. Each cell of the table has `check`, the value of `reason`. A piece has `block_id`, the table or chart it was made from, or null.
+- `GET /api/admin/blocks/{id}/image` gives the crop of a block as a PNG. It is a 404 `block not found` for an unknown block, and a 404 `image not found` when the block has no crop or the file is gone.
+- `PATCH /api/admin/blocks/{id}` edits the cells of a table or chart (see "Editing a table").
+- `PATCH /api/admin/chunks/{id}` edits a pending piece: its text, labels or `valid_until`. The audience is checked by `check_audience` and the category against its table. New text is embedded again. `valid_until` is kept as 23:59:59 India time of that day; a day before today is a 422. New text for a piece with a `block_id` is a 409 `edit the table instead`, because the next edit of the table would write over it. The piece row is locked first, because an edit of the table can delete the piece. The reply is the piece with its matches.
 - The document detail shows, for each piece, up to 3 (`MATCH_LIMIT`) approved pieces of other documents whose embedding is at least `match_min` similar, closest first. One query reads the matches of all pieces. The reviewer uses them to pick Replace or Update.
+
+### Editing a table
+
+`PATCH /api/admin/blocks/{id}` takes `{"edits": [...]}` with 1 to 500 edits. Each edit names the top left place of a cell with `row` and `column`, and has exactly one of these:
+
+- `text`: the new text, as one line of at most 500 characters. An empty text makes the cell blank. `read` keeps the first text that was read, and is null again when that text comes back. The cell becomes `checked`.
+- `checked`, always true: the admin confirms the cell as it is.
+- `split`, always true: a joined cell becomes one cell for each place it covered. The first keeps the text and the others are blank. None of them is `checked`, so a blank one shows up as `empty`.
+
+The edits run in order, each on the result of the one before. All are saved, or none. After them `grid` and `to_check` are worked out again. The reply is `{"block", "pieces"}`: the block, and every piece of the block with its matches.
+
+`edit_table` refuses in this order:
+
+1. 404 `block not found`.
+2. 422 `only a table or a chart can be edited`.
+3. 409 `document is not pending`. This check takes the lock that an approval also takes. The cells and the pieces are read only after it, so an edit and an approval cannot cross.
+4. 409 `this table was merged into other text; edit the text` (see "Merged tables").
+5. 409 `a newer document replaced part of this table; upload the table again`, when a piece of the block is no longer pending. The search text of the whole table would bring the replaced rows back next to the newer ones.
+6. 422 when no cell starts at a place, or when the cell to split is not joined.
+
+**The search text.** When no place of the table has another text than before, the pieces are not touched. Otherwise `table_drafts` makes the drafts again from the stored table, and the pieces of the block are brought in line with them. The admin may have corrected labels or picked an action for a piece, so a piece keeps its id and labels where that is possible:
+
+- A piece whose text is still the same stays as it is.
+- In a list or a chart, the other drafts and pieces are paired in order.
+- In a timetable grid, a piece is paired only with a draft for the same scheme, semester and branch. What a piece was made for is found with its text in the drafts of the table before the edit. The labels of the piece do not tell this, because the admin may have changed them. A piece whose text is not among these drafts is not paired.
+- When a timetable became a list, or a list a timetable, nothing is paired. A table counts as a timetable here when `table_pieces` made its drafts.
+- A paired piece gets the new text and vector. A piece without a draft is deleted. A draft without a piece becomes a new pending piece.
+- A new timetable piece has its own labels. A new piece of a list takes the labels and `valid_until` of the last piece of that list. Any other new piece has no scheme, semester and branch, and its category is suggested, so the admin fills the labels in.
+
+Only new and changed texts are embedded, in one call.
+
+Two limits:
+
+- In a list, a piece keeps its labels while rows can move to the next piece. An admin who gave the pieces of one list different labels must check them after an edit.
+- Another scheme or semester in the header of a timetable makes a new piece, so its `valid_until` must be set again.
+
+### Merged tables
+
+The action Update puts the text of an older piece in front of the new one. Such a piece no longer comes from the table alone, and making it again from the table would lose the older text. So `approve` sets `block_id` to null on all pieces of that block and its `to_check` to 0. After a withdraw and restore the admin edits the text of these pieces. The other actions keep `block_id`.
+
+`edit_table` knows a merged block because it has no piece although its table gives at least one draft. A table with only blank rows has no piece either, but it gives no draft, so it can be edited and then gets its first pieces.
 
 ### The actions
 
@@ -218,7 +277,7 @@ An audience is a scheme, a semester and a branch; each is a real value (`2022`, 
 - **Replace**: the piece takes the place of an approved piece of another document (the target). Its audience must be the same as the target's or narrower.
   - Same audience: the target is marked replaced, and every answer built from the target becomes invalid. The new piece also takes over what the target hid: the target's `chunk_overrides` and `answer_blocks` rows are copied to it. Example: B (for CS) hides A (for everyone), then C, also for CS, replaces B. C hides A from CS too.
   - Narrower audience: the target stays for everyone else. A row in `chunk_overrides` hides it from the narrower audience, and every answer built from the target is blocked for the new piece's audience.
-- **Update**: like Replace, but the piece's text becomes the target's text followed by the piece's own text without its title lines. The piece is embedded again.
+- **Update**: like Replace, but the piece's text becomes the target's text followed by the piece's own text without its title lines. The piece is embedded again. A piece from a table then lets go of its table (see "Merged tables").
 
 After the actions, each newly approved piece is compared with the saved questions of all answers, also hidden ones, so Mark correct or Edit cannot bring one back without its block. When a question is at least `similar_question_min` similar: a wider answer is blocked for the piece's audience, an answer for the same audience becomes invalid and loses its reports, and any other answer is left alone. Only an answer that was valid until then counts as cleared in the reply, so the page does not report an answer that an earlier approval or a withdrawal had already cleared. Then the document is approved.
 
@@ -408,6 +467,7 @@ Every admin action, every report, every model call and every closing decision wr
 | `document.withdraw` | admin | document | `cleared`, `blocked` |
 | `document.restore` | admin | document | `pieces` |
 | `piece.edit` | admin | piece | `fields`, the names of the fields sent |
+| `table.edit` | admin | block | `edits`, each as `{"row", "column", "action", "old", "new"}`: `action` is `text`, `checked` or `split`, and `old` and `new` are the text of the cell before and after |
 | `answer.edit`, `answer.mark_correct`, `answer.hide` | admin | answer | empty |
 | `answer.report` | student | answer | `reports`, the count so far |
 | `unanswered.done` | admin | question, the id in `unanswered` | `asked_count` |
@@ -415,9 +475,9 @@ Every admin action, every report, every model call and every closing decision wr
 | `closing.decision` | system | question, the id in `query_log` | `original`, `cleaned`, `rule`, `scores`, `votes`, `cut_off`, `decision`, `model_version` |
 
 - The event of an action that worked is written in the transaction of that action. If the event cannot be written, the action does not happen.
-- A refused action is rolled back, then its event is written on its own with outcome `failure` and `{"reason": <the detail of the reply>}`. This covers a refused file type and every `DocumentError` of approve, withdraw, restore and piece edit, with the id from the URL as target.
+- A refused action is rolled back, then its event is written on its own with outcome `failure` and `{"reason": <the detail of the reply>}`. This covers a refused file type and every `DocumentError` of approve, withdraw, restore, piece edit and table edit, with the id from the URL as target.
 - These write no event: a request refused by validation (pydantic or `check_audience`), a file that is too large, a 404 on an answer or an `unanswered` row, a second report from the same session, and a report on a hidden answer.
-- `closing.decision` holds the student's message, as `query_log` does, so a wrong thumbs-up can be reviewed. `document.approve` holds the open questions it answered. No other event holds the text of a question, an answer or a piece.
+- `closing.decision` holds the student's message, as `query_log` does, so a wrong thumbs-up can be reviewed. `document.approve` holds the open questions it answered. `table.edit` holds the text of the edited cells, so a wrong correction can be found. No other event holds the text of a question, an answer or a piece.
 
 ## How to swap a part
 

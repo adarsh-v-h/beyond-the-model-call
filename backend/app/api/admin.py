@@ -1,6 +1,7 @@
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import asdict
 from datetime import date
 from typing import Annotated, Literal
 
@@ -8,18 +9,22 @@ from fastapi import APIRouter, Form, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
 from psycopg import Connection
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from app import event_log
 from app.adapters.ports import UnsupportedFile
 from app.api.audience import check_audience
 from app.documents import review
 from app.documents.approve import Action, ApproveResult, approve, restore, withdraw
+from app.documents.blocks import document_blocks, load_image
+from app.documents.cell_edits import CellEdit
 from app.documents.errors import DocumentError, Problem
 from app.documents.ingest import ingest
+from app.documents.table_edits import edit_table
 
 BYTES_PER_MB = 1024 * 1024
 MAX_UPLOAD_BYTES = 20 * BYTES_PER_MB
+MAX_CELL_LENGTH = 500
 PROBLEM_STATUS = {Problem.NOT_FOUND: 404, Problem.CONFLICT: 409, Problem.INVALID: 422}
 ANSWER_KEYS = (
     "id",
@@ -58,6 +63,59 @@ class PieceEdit(BaseModel):
         if value is None:
             raise ValueError("must not be null")
         return value
+
+
+def _only_true(value: bool) -> bool:
+    if not value:
+        raise ValueError("must be true")
+    return value
+
+
+type OnlyTrue = Annotated[StrictBool, AfterValidator(_only_true)]
+
+
+class CellPlace(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    row: int = Field(ge=0, strict=True)
+    column: int = Field(ge=0, strict=True)
+
+
+class TextIn(CellPlace):
+    text: str
+
+    @field_validator("text")
+    @classmethod
+    def _one_line(cls, value: str) -> str:
+        text = " ".join(value.split())
+        if "\0" in text:
+            raise ValueError("must not have a NUL character")
+        if len(text) > MAX_CELL_LENGTH:
+            raise ValueError(f"must have at most {MAX_CELL_LENGTH} characters")
+        return text
+
+    def to_edit(self) -> CellEdit:
+        return CellEdit(self.row, self.column, "text", self.text)
+
+
+class CheckedIn(CellPlace):
+    checked: OnlyTrue
+
+    def to_edit(self) -> CellEdit:
+        return CellEdit(self.row, self.column, "checked")
+
+
+class SplitIn(CellPlace):
+    split: OnlyTrue
+
+    def to_edit(self) -> CellEdit:
+        return CellEdit(self.row, self.column, "split")
+
+
+class BlockEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    edits: list[TextIn | CheckedIn | SplitIn] = Field(min_length=1, max_length=500)
 
 
 class ActionIn(BaseModel):
@@ -162,11 +220,12 @@ def upload(
 def list_documents(request: Request) -> list[dict]:
     with request.app.state.pool.connection() as conn:
         rows = conn.execute(
-            "select d.id, d.title, d.issued_on, d.uploaded_at, d.status, count(c.id) "
-            "from documents d left join chunks c on c.document_id = d.id "
-            "group by d.id order by d.uploaded_at desc, d.id desc"
+            "select d.id, d.title, d.issued_on, d.uploaded_at, d.status, "
+            "(select count(*) from chunks c where c.document_id = d.id), "
+            "(select coalesce(sum(b.to_check), 0) from blocks b where b.document_id = d.id) "
+            "from documents d order by d.uploaded_at desc, d.id desc"
         ).fetchall()
-    keys = ("id", "title", "issued_on", "uploaded_at", "status", "pieces")
+    keys = ("id", "title", "issued_on", "uploaded_at", "status", "pieces", "to_check")
     return [dict(zip(keys, row, strict=True)) for row in rows]
 
 
@@ -183,6 +242,7 @@ def get_document(request: Request, document_id: int) -> dict:
         return {
             **dict(zip(("id", "title", "issued_on", "status", "pages"), document, strict=True)),
             "pieces": review.document_pieces(conn, request.app.state.config, document_id),
+            "blocks": document_blocks(conn, document_id),
         }
 
 
@@ -196,6 +256,25 @@ def get_page(request: Request, document_id: int, number: int) -> Response:
     except KeyError as error:
         raise DocumentError(Problem.NOT_FOUND, "page not found") from error
     return Response(image, media_type="image/png")
+
+
+@router.get("/blocks/{block_id}/image")
+@_problems_as_http()
+def get_block_image(request: Request, block_id: int) -> Response:
+    with request.app.state.pool.connection() as conn:
+        image = load_image(conn, request.app.state.parts.file_store, block_id)
+    return Response(image, media_type="image/png")
+
+
+@router.patch("/blocks/{block_id}")
+def edit_block(request: Request, block_id: int, edit: BlockEdit) -> dict:
+    edits = [item.to_edit() for item in edit.edits]
+    embedder = request.app.state.parts.embedder
+    with _logged_refusals(request, "table.edit", "block", block_id) as conn:
+        reply, changes = edit_table(conn, embedder, request.app.state.config, block_id, edits)
+        details = {"edits": [asdict(change) for change in changes]}
+        event_log.write(conn, "table.edit", "admin", "block", block_id, details)
+    return reply
 
 
 @router.patch("/chunks/{chunk_id}")

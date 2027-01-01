@@ -170,7 +170,7 @@ def test_every_block_of_a_page_is_kept_in_order(conn, parts):
     assert rows == [
         (1, 1, "heading", None, [100, 20, 500, 60], "Dates", 0),
         (1, 2, "text", None, [100, 70, 900, 90], "All dates are final.", 0),
-        (1, 3, "table", "Table 1. Dates", [100, 200, 500, 300], "", 0),
+        (1, 3, "table", "Table 1. Dates", [100, 200, 500, 300], "", 2),
         (1, 4, "caption", None, [100, 310, 500, 330], "Table 1. Dates", 0),
         (1, 5, "image", "Table 1. Dates", [700, 20, 900, 120], "", 0),
     ]
