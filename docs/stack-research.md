@@ -166,16 +166,16 @@ No VTU page came up in the search. College copies of the VTU 2022 scheme agree f
 | Way | Codes sent | Names sent | Misspelled names sent | Normal questions sent |
 |---|---|---|---|---|
 | By meaning, 10 pieces (before) | 103 of 126 | 50 of 57 | 140 of 228 | 49 of 50 |
-| By meaning, 13 pieces | 112 | 52 | 155 | 49 |
-| 10 by meaning and 3 by words, same words only | 126 | 57 | 156 | 49 |
+| By meaning, 13 pieces | 112 | 52 | 157 | 49 |
+| 10 by meaning and 3 by words, same words only | 126 | 57 | 155 | 49 |
 | **10 by meaning and 3 by words, `pg_trgm` from 0.3** | **126** | **57** | **226** | **49** |
 | The same with an edit distance (1 edit from 3 letters, 2 from 6, as in Elasticsearch) | 126 | 57 | 226 | 49 |
-| Both lists mixed by rank (RRF), 13 pieces | 126 | 57 | 218 | 49 |
-| Both lists mixed by score, 13 pieces | 126 | 57 | 219 | 50 |
+| Both lists mixed by rank (RRF), 13 pieces | 126 | 57 | 222 | 49 |
+| Both lists mixed by score, 13 pieces | 126 | 57 | 225 | 50 |
 
 What was chosen, and why:
 
-- **Add, do not mix.** A piece that is found by meaning today can never be pushed out. The pieces that are sent are then put in order by both scores, half and half, so that lines with the same subject name stand together. Bruch, Gai and Ingber [11] also find that mixing scores beats mixing ranks.
+- **Add, do not mix.** Mixing by score came very close, but adding has one promise more: a piece that is found by meaning today can never be pushed out. The pieces that are sent are then put in order by both scores, half and half, so that lines with the same subject name stand together. Bruch, Gai and Ingber [11] also find that mixing scores beats mixing ranks.
 - **`pg_trgm`.** It comes with PostgreSQL, and a role that may create objects in the database can switch it on. Its own default of 0.3 was as good as any tuned value. An edit distance was equal, but the one of PostgreSQL does not count two swapped letters as one mistake, so it would need code of our own.
 - **Codes only match exactly.** BCS501 and BCS502 are two exams.
 - **Rare words count more**, by `ln(1 + pieces / pieces with the word)`. PostgreSQL's own `ts_rank` cannot do this: it uses no information about all documents [12]. BM25 extensions can, but they have to be installed and loaded at the start of the server, and none names typing mistakes as a feature.
