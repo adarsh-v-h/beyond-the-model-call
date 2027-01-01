@@ -80,6 +80,35 @@ The prompt was rewritten on 30 December for blank cells (below) and both sets we
 
 The same day all 100 questions were asked again with Super VL as the main model and Ultra as the backup: 40 of 40, 39 of 40 with the same miss, and 19 of 20 blank-cell questions. Super VL refused 45 of the 83 calls with error 429 ("Too Many Requests"), at about 10 questions a minute, and Ultra answered those. A refusal takes about 0.1 seconds, so the student hardly notices it. Ultra refused none, so it stays the main model.
 
+### Questions with a code or a name, 1 January 2027
+
+The app now also looks for the words of a question, and gives every date when a subject name stands in several lines (`stack-research.md`, section 10). Measured on the finished build:
+
+| Check | Before | Now |
+|---|---|---|
+| `eval/words.csv`, 30 questions: the right piece reaches the model | 26 | 30 |
+| `eval/retrieval.csv`, 50 questions: the right piece reaches the model | 49 | 49 |
+| The same: right piece found first | 43 | 42 |
+| `eval/answers.csv` | 40 of 40 | 39 of 40 |
+| `eval/topics-unseen.csv` | 39 of 40 | 39 of 40 |
+| `eval/blanks.csv`: a wrong value for a blank cell | 0 of 20 | 0 of 20 |
+| `eval/same-names.csv` | not measured | 11 of 12 |
+| Time of the search, 116 pieces | 0.4 ms | 7 ms |
+
+- The new miss in `answers.csv` is "Will extra time be given if the paper is difficult?". The set expects no answer. In 3 of 6 more tries the model gave the rule for students with a scribe and added that the documents say nothing about a difficult paper. That is true, but it is not what the set asks for.
+- The miss in `same-names.csv` is "wen is ston craft exm". The limit for questions about something else stops it, as before.
+
+A harder test used the real names of 12 made-up timetables and a real one: 56 subject names, 22 of them with two or three dates. "Exact" means every date of that name and no other date.
+
+| Question, real model | Names | Exact | A date missing | Also a date of a similar subject | No answer |
+|---|---|---|---|---|---|
+| Name as written, before | 28 | 15 | 11 | 2 | 2 |
+| Name as written, now | 56 | 48 | 1 | 8 | 0 |
+| Name with typing mistakes, before | 28 | 5 | 7 | 2 | 16 |
+| Name with typing mistakes, now | 56 | 45 | 3 | 9 | 0 |
+
+One answer can count in two columns. The weak point that is left is the fifth column: for "Applied Physics for CSE Stream" the answer also lists "Quantum Physics and Applications". The subject code stands next to each date, but some of these answers call both lines by the name that was asked. Four other wordings of the rule were tried on the same names, and none was clearly better.
+
 ## Blank cells
 
 `eval/blanks.csv` holds 20 questions about three made-up tables of `eval/tables/`: 8 ask for a value that the table leaves blank, 12 for a value that is there. A blank must send the student to the exam section, and no value may be made up.

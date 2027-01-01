@@ -7,6 +7,8 @@ answered_min: 0.72
 cache_size: 5000
 report_limit: 3
 top_k: 10
+word_k: 3
+word_match_min: 0.3
 flight_wait_seconds: 60
 ask_slots: 200
 closing_min: 0.6

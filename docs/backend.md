@@ -3,8 +3,8 @@
 All code is in `backend/app/`. It is sync Python.
 
 - `settings.py`: every value from `.env`, all required.
-- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` (0.65) and `match_min` (0.75), `retrieve_min` (0.55) and `answered_min` (0.72, when an approval deletes an open question that it answers), and the asking limits: `top_k` (10 pieces per search), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). `exam_words` is the list of words and phrases that mark a question as one about exams. `retrieve_min` 0.55 was confirmed with `eval/retrieval.csv` (see `docs/demo.md`). `similar_question_min` is set from `eval/audience.csv` by a test with the real embedder, and `match_min` by hand. No field has a default in the code: `config.yaml` is the one source, and a missing value stops the start-up. `INDIA` (UTC+5:30) is defined here once, for the end of a valid-until day and for asking.
-- `db.py`: `open_pool` opens the connection pool and registers the vector type. `migrate` applies the numbered files in `backend/migrations/` once each and records them in `schema_migrations`. Table changes are new numbered files.
+- `config.py` and `backend/config.yaml`: the schemes and semesters the students can pick, the similarity thresholds `similar_question_min` (0.65) and `match_min` (0.75), `retrieve_min` (0.55) and `answered_min` (0.72, when an approval deletes an open question that it answers), and the asking limits: `top_k` (10 pieces per search by meaning), `word_k` (at most 3 more pieces that hold words of the question), `word_match_min` (0.3, how alike two words must be to count as the same word with a typing mistake), `cache_size` (5,000 answers in memory), `report_limit` (3 reports hide an answer) and `flight_wait_seconds` (60). `exam_words` is the list of words and phrases that mark a question as one about exams. `retrieve_min` 0.55 was confirmed with `eval/retrieval.csv` (see `docs/demo.md`). `similar_question_min` is set from `eval/audience.csv` by a test with the real embedder, and `match_min` by hand. No field has a default in the code: `config.yaml` is the one source, and a missing value stops the start-up. `INDIA` (UTC+5:30) is defined here once, for the end of a valid-until day and for asking.
+- `db.py`: `open_pool` opens the connection pool and registers the vector type. `migrate` applies the numbered files in `backend/migrations/` once each and records them in `schema_migrations`. Table changes are new numbered files. `011_word_search.sql` only switches on `pg_trgm`, the PostgreSQL extension that compares words.
 - `adapters/ports.py`: the small interfaces: `Clock`, `Embedder`, `AnswerModel`, `PdfReader`, `ScanReader`, `FileStore`, the `Parts` bundle, the `Page`, `Block`, `Table`, `Cell`, `TextBox` and `ModelCall` shapes, `ModelError`, `UnsupportedFile` and `check_key` (the file key check used by both file stores). `Embedder` also counts tokens: `count_tokens` of the real one includes the two marks the model adds and stops at 512, where the tokenizer cuts. `parts.py` imports `Parts` from there, so `documents/` and `asking/` never import `parts.py`.
 - Another `EMBEDDING_MODEL` needs a new migration for the vector size, a new `EMBEDDING_DIM` in `adapters/ports.py`, and its own query prefix.
 - `adapters/clock.py`, `embedder.py`, `answer_model.py`, `pdf_reader.py`, `paddle_reader.py`, `scan_reader.py`, `file_store.py`: the real parts. The embedder and the scan readers load their models on first use. The answer model is described under "The answer model". The PDF reader is local and fast, so tests use the real one; it also takes a PNG or JPEG upload as one page.
@@ -330,7 +330,7 @@ The code is in `backend/app/asking/` and the routes in `backend/app/api/ask.py` 
 - `clean.py`: the cleaned wording, used as the key everywhere.
 - `closing.py`: `QUESTION_MARKS`, `ends_asking`, `ClosingRule`, the closing rule of step 1, shared by the asker and `scripts/eval/closing.py`, and `closing_log_data`, the data of its `closing.decision` event.
 - `cache.py`: `AnswerCache`, loading saved answers and picking one for a student.
-- `retrieve.py`: the search.
+- `retrieve.py`: the search by meaning and by words. `question_words` gives the words of a question, `SEARCH` is the one SQL statement for both lists, and `search` returns a `Found`: the best score and the pieces to send.
 - `prompt.py`: the prompt, `holds_blank` (whether a piece has a blank), `reply_schema` (the JSON format the model must use) and `parse_reply`.
 - `flight.py`: `SingleFlight`, one model call for many students.
 - `store.py`: `Store`, every row written by asking: answers with their sources and blocks, hits, `unanswered`, and `query_log` with its `model.call` and `closing.decision` events. `Asked` holds one question on its way to the model and to the store.
@@ -354,13 +354,13 @@ The category router, `dedupe_max` and the token budget of the design are not bui
 2. **Clean** (`clean.py`). NFKC, lowercase, single spaces, no trailing `?`, `.` or `!`, and the short forms in `backend/glossary.json` expanded as whole words, longest first. Words such as "not" are never dropped.
 3. **Memory** (`cache.py`). The answers saved for the same cleaned wording are taken from memory, or loaded from the database and kept in memory when there are any. `pick` keeps the answers whose audience fits the student, that are not expired and not blocked for the student, and takes the narrowest; two different answers equally narrow is a miss. A hit adds 1 to `hit_count` and answers at once with path `exact`.
 4. **Reported**. If the same wording for this student belongs to an answer with `report_limit` reports or more, the student gets the not-found message. The answer stays hidden until an admin edits it or sets it valid, or until an approval or a withdrawal makes it invalid, which deletes its reports, so the next student gets a new answer.
-5. **Search** (`retrieve.py`). The question is embedded and the best `top_k` approved pieces the student may see, whose `valid_until` has not passed, are found by cosine similarity. A piece is skipped when a `chunk_overrides` row hides it behind an approved piece that fits the student and has not expired. When no piece is at `retrieve_min` or above, there are three cases:
+5. **Search** (`retrieve.py`). The question is embedded and the best `top_k` approved pieces the student may see, whose `valid_until` has not passed, are found by cosine similarity. Those at `retrieve_min` or above are sent. A piece is skipped when a `chunk_overrides` row hides it behind an approved piece that fits the student and has not expired. Up to `word_k` more pieces are added by words, under the same rules of who may see a piece (see "The search by words"). When no piece is at `retrieve_min` or above, nothing is sent, also when a word matches, and there are three cases:
    - No approved piece at all fits the student's scheme, semester and branch: the no-documents message; the question goes into `unanswered` only when it holds one of the `exam_words`.
    - The cleaned question holds one of the `exam_words` as a whole word or phrase: the not-found message, and the question goes into `unanswered`.
    - Otherwise: the off-topic message. Nothing is recorded in `unanswered`.
 
    `unanswered` counts by cleaned wording and audience, and keeps the first wording typed and the category suggested then. A question that misses again after a withdraw comes back as a new row.
-6. **One model call** (`prompt.py`). The pieces at `retrieve_min` or above go to Nemotron with today's India date and the student's profile. `&`, `<` and `>` in a piece are escaped, so its text cannot close its own tag. The rules about table rows are in the prompt only when a piece has a blank (`holds_blank`), because other questions do not need them. `parse_reply` checks the whole reply (see "The reply format") and gives one of four kinds:
+6. **One model call** (`prompt.py`). The pieces of step 5 go to Nemotron with today's India date and the student's profile. `&`, `<` and `>` in a piece are escaped, so its text cannot close its own tag. The rules about `row` and `value` are in the prompt only when a piece has a blank (`holds_blank`), because other questions do not need them. `parse_reply` checks the whole reply (see "The reply format") and gives one of four kinds:
    - `answer`: goes on to step 7, unless the value that the model copied is blank (see "A blank value").
    - `not_in_documents`: the not-found message and an `unanswered` row, unless the copied value is blank. Nothing is saved as an answer, so the model is asked again next time.
    - `not_about_exams`: the off-topic message and no `unanswered` row. When the question holds one of the `exam_words`, it is treated like `not_in_documents`.
@@ -369,19 +369,36 @@ The category router, `dedupe_max` and the token budget of the design are not bui
    The prompt also tells the model never to ask the student a question and never to offer more help, so an answer never waits for a follow-up (the owner, 21 Dec). If a reply still ends with a question mark, the closing rule gives the student's next message a text reply.
 7. **Save**. In one transaction the cited pieces are locked `for share`; if one is no longer approved, nothing is saved. The answer's audience takes the student's value for each of scheme, semester and branch where any sent piece, or any piece that blocked a cached answer for this student, is not `all`. An answer already saved for that audience and wording is rewritten in place and its reports are deleted, unless an admin wrote it (`is_manual`). Two saves of the same audience and wording run one after the other: each takes a lock on that key first, so the second finds the first's answer and rewrites it. The category is the most common one of the cited pieces. `expires_at` is the earliest `valid_until` of the cited pieces, or the coming midnight India time if the wording holds today, tomorrow, tonight, next, upcoming or this week and that is earlier. Each approved piece narrower than the answer and at least `similar_question_min` similar to the question adds a block. After the commit the wording's answers are loaded into memory again.
 
-Every question writes one `query_log` row: the text as typed, the profile, the path, the `kind` of the message (null for an answer), the number of model calls, the best score, the answer id and the time taken. It is written before the student gets the reply, so a student who leaves early is still counted.
+Every question writes one `query_log` row: the text as typed, the profile, the path, the `kind` of the message (null for an answer), the number of model calls, the best score by meaning among all pieces the student may see, the answer id and the time taken. It is written before the student gets the reply, so a student who leaves early is still counted.
+
+### The search by words
+
+Subject codes and names have little meaning for the embedding model, so their piece could be missing from the best `top_k`. Why this way was chosen, and the measurements, are in [stack-research.md](stack-research.md), section 10.
+
+1. `question_words` cleans the question and takes every run of 3 or more letters and digits, each once. The query drops grammar words such as "the" and "when" with PostgreSQL's own English list.
+2. The text of each piece the student may see is split into words in the same statement. Nothing is stored.
+3. A word with a digit matches only the same word, because BCS501 and BCS502 are two exams. Any other word matches the same word (1) or a word whose `similarity` of `pg_trgm` is at least `word_match_min` (with that number). For each piece and each asked word the best match counts.
+4. A word of the question weighs `ln(1 + visible pieces / pieces that hold a match)`, so a subject code counts more than "exam". The points of a piece are the sum of match times weight.
+5. The `word_k` pieces with the most points that are not sent by meaning are added, whatever their own score is.
+6. All pieces that are sent are put in order, half by score and half by points, each scaled from 0 to 1, so lines with the same subject name stand together at the top.
+
+Each different word is compared only once. Comparing with the whole text of each piece took seconds at 2,000 pieces. Both lists come from one statement, so they see the same moment.
+
+Not built: a code typed with a space or a dash ("BCS 501"), "supply" for supplementary, a stored list of words (worth it above about 5,000 pieces), and other languages than English.
 
 ### The reply format
 
-`reply_schema(count, blanks)` describes the three shapes a reply may have, with the source numbers limited to the pieces that were sent. `row` and `value` are in it only when `blanks` is true, which means that a piece has a blank. The service makes the model keep to it.
+`reply_schema(count, blanks)` describes the three shapes a reply may have, with the source numbers limited to the pieces that were sent. `matches` is in both shapes about exams. `row` and `value` are in it only when `blanks` is true, which means that a piece has a blank. The service makes the model keep to it.
 
 | Shape | Kind |
 |---|---|
 | `{"about_exams": false}` | `not_about_exams` |
-| `{"about_exams": true, "row": "Date: not given; Fee: 500.", "value": "not given", "found": false}` | `not_in_documents` |
-| `{"about_exams": true, "row": "", "value": "", "found": true, "sources": [1, 3], "answer": "..."}` | `answer` |
+| `{"about_exams": true, "matches": [], "row": "Date: not given; Fee: 500.", "value": "not given", "found": false}` | `not_in_documents` |
+| `{"about_exams": true, "matches": ["1: BCS501: 5 January 2027", "3: BCS511: 7 January 2027"], "row": "", "value": "", "found": true, "sources": [1, 3], "answer": "..."}` | `answer` |
 
 `parse_reply` trusts none of it and checks the reply again. Text that is not JSON, a missing field, a wrong type (`1` is not `true`, and `true` is not the number 1), a blank answer, no sources or a source outside the pieces sent gives `bad`. Sources keep their order without repeats.
+
+`matches` holds at most 8 table lines with the name or code the student asks about, each as piece number, subject code and detail. One subject name often stands in several lines with different codes and dates. The model writes this list before it answers, so the answer gives every date with its code and not only the first one. Nothing else uses the list, so `parse_reply` takes no notice of it: a missing or wrong `matches` never makes a reply `bad`.
 
 `row` is the line of a table that is about the thing asked about, copied word for word, or empty when there is none. For two subjects it holds two lines. `value` is only the detail the student wants, copied from the pieces; two details have a semicolon between them. The model copies both before it decides `found`, so it looks at the right row and does not mix it up with a blank in another row. `parse_reply` keeps them for `answer` and `not_in_documents`. A missing `row` or `value`, or one that is not a string, counts as empty and never makes the reply `bad`.
 
@@ -399,7 +416,7 @@ Known limit: the app cannot check that `value` comes from the right column. It a
 
 ### The answer model
 
-`AnswerModel.reply(system, user, schema, calls)` returns the whole reply text or raises `ModelError`. `NvidiaAnswerModel` streams from the service, so that it notices silence. The temperature is 0 (`TEMPERATURE`), so the same question gets the same reply as far as possible.
+`AnswerModel.reply(system, user, schema, calls)` returns the whole reply text or raises `ModelError`. `NvidiaAnswerModel` streams from the service, so that it notices silence. The temperature is 0 (`TEMPERATURE`), so the same question gets the same reply as far as possible. A reply may have 2,048 tokens (`MAX_ANSWER_TOKENS`), because a long list of matches was cut off at 1,024.
 
 - The main model gets 4 seconds (`MAIN_SILENCE_SECONDS`) to connect and between any two pieces of data. The backup gets 20 (`BACKUP_SILENCE_SECONDS`).
 - When the main model fails or is silent, also halfway, its text is dropped and the backup gets the same request once. When both fail, `ModelError` is raised.

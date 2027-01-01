@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.asking.retrieve import search
+from app.asking.retrieve import Found, question_words, search
 from app.audience import Audience
 from app.config import load_config
 from app.db import open_pool
@@ -75,25 +75,35 @@ def suggest(report: dict) -> float | None:
     return max(kept) if kept else None
 
 
+def _ranked(found: Found) -> list[tuple[str, float]]:
+    return [(hit.text, hit.score) for hit in found.hits]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Score retrieval and suggest retrieve_min.")
     parser.add_argument("--file", type=Path, default=Path("../eval/retrieval.csv"))
     args = parser.parse_args()
     rows = read_rows(args.file)
     settings = Settings()
-    top_k = load_config().top_k
+    config = load_config()
+    by_score = config.model_copy(update={"retrieve_min": 0})
     parts = build_parts(settings, fake=False)
     embedder = parts.embedder
-    results = []
+    sent = []
+    by_meaning = []
     with open_pool(settings, settings.db_name) as pool, pool.connection() as conn:
         for row in rows:
             vector = embedder.embed_query(row.question)
             student = Audience(row.scheme, row.semester, row.branch)
-            hits = search(conn, vector, student, embedder.model_name, top_k, parts.clock.now())
-            results.append([(hit.text, hit.score) for hit in hits])
-    report = score(rows, results, report_ranks(top_k))
+            words = question_words(row.question)
+            now = parts.clock.now()
+            model_name = embedder.model_name
+            sent.append(_ranked(search(conn, vector, words, student, model_name, config, now)))
+            by_meaning.append(_ranked(search(conn, vector, [], student, model_name, by_score, now)))
+    ranks = report_ranks(config.top_k + config.word_k)
+    report = score(rows, by_meaning, ranks)
     print(f"on-topic rows {report['on_topic']}, off-topic rows {report['off_topic']}")
-    for k, share in report["hit_at"].items():
+    for k, share in score(rows, sent, ranks)["hit_at"].items():
         print(f"found in top {k}: {share:.3f}")
     print("threshold  kept   noise")
     for t, share in report["thresholds"].items():

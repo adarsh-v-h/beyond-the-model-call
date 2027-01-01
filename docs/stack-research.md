@@ -159,10 +159,56 @@ MiniCPM-OCR was close, but it is slower and added numbers that are not on the pa
 
 No VTU page came up in the search. College copies of the VTU 2022 scheme agree for CS 5th semester: BCS501 Software Engineering and Project Management, BCS502 Computer Networks, BCS503 Theory of Computation. Names should come from these copies, with the source noted.
 
+## 10. Word search next to the search by meaning
+
+1 January 2027. Subject codes and names have little meaning for the embedding model, so their piece was often not among the 10 that are sent. Measured on 116 pieces that one student can see (the demo documents and 12 made-up timetables), with 126 subject codes, 57 subject names and the same names with four kinds of typing mistakes.
+
+| Way | Codes sent | Names sent | Misspelled names sent | Normal questions sent |
+|---|---|---|---|---|
+| By meaning, 10 pieces (before) | 103 of 126 | 50 of 57 | 140 of 228 | 49 of 50 |
+| By meaning, 13 pieces | 112 | 52 | 157 | 49 |
+| 10 by meaning and 3 by words, same words only | 126 | 57 | 155 | 49 |
+| **10 by meaning and 3 by words, `pg_trgm` from 0.3** | **126** | **57** | **226** | **49** |
+| The same with an edit distance (1 edit from 3 letters, 2 from 6, as in Elasticsearch) | 126 | 57 | 226 | 49 |
+| Both lists mixed by rank (RRF), 13 pieces | 126 | 57 | 222 | 49 |
+| Both lists mixed by score, 13 pieces | 126 | 57 | 225 | 50 |
+
+What was chosen, and why:
+
+- **Add, do not mix.** Mixing by score came very close, but adding has one promise more: a piece that is found by meaning today can never be pushed out. The pieces that are sent are then put in order by both scores, half and half, so that lines with the same subject name stand together. Bruch, Gai and Ingber [11] also find that mixing scores beats mixing ranks.
+- **`pg_trgm`.** It comes with PostgreSQL, and a role that may create objects in the database can switch it on. Its own default of 0.3 was as good as any tuned value. An edit distance was equal, but the one of PostgreSQL does not count two swapped letters as one mistake, so it would need code of our own.
+- **Codes only match exactly.** BCS501 and BCS502 are two exams.
+- **Rare words count more**, by `ln(1 + pieces / pieces with the word)`. PostgreSQL's own `ts_rank` cannot do this: it uses no information about all documents [12]. BM25 extensions can, but they have to be installed and loaded at the start of the server, and none names typing mistakes as a feature.
+- **Nothing is stored.** The words are read from the pieces at the moment of the question, so an upload, an edit or an approval costs nothing extra.
+
+| Pieces in the database | Pieces the student can see | Normal question | 125 short nonsense words |
+|---|---|---|---|
+| 162 | 116 | 5 ms | 43 ms |
+| 2,000 | 1,425 | 44 ms | 134 ms |
+| 10,000 | 7,148 | 246 ms | 539 ms |
+
+Comparing each word with the whole text of each piece, the first idea, took 4,748 ms for the nonsense words at 2,000 pieces. So each different word is compared once. A stored list of words per piece would bring 246 ms down to 145 ms and make the table about 20% larger; it is worth it only with many thousands of pieces.
+
+Two faults of `pg_trgm` were published in 2026. CVE-2026-2007 is only in PostgreSQL 18.0 and 18.1. CVE-2026-14678 is fixed in 17.11 [13]. So PostgreSQL 17 has to be 17.11 or newer.
+
+### One name with several dates
+
+19 of the 57 subject names stand in two or three lines of the timetable, with other codes and other dates. With the old rules the model gave one date and did not say that there are more: 1 of 10 names had all its dates. It now lists the matching lines before it answers.
+
+| Rules, real model, 19 names | Every date | No wrong date | Codes right |
+|---|---|---|---|
+| List, then answer, in the order by meaning | 16 | 14 | 19 |
+| List, then answer, in the order by both scores | 18 | 17 | 19 |
+| **The same, and never mention a piece** | **19** | **18** | **19** |
+
+These 19 names were also used to choose the rule. On all 56 names of the finished build the numbers are lower; they are in `results.md`.
+
+Some lines hold ten codes and ten names, and the model counted wrong when it had to give one code. It now gives the first and the last code of such a line. Two replies were cut off at 1,024 tokens, so the limit is 2,048.
+
 ## Limits of this research
 
 - The question sets are small and written by the same author as the design. They show clear failures well and small differences badly.
-- No call was made to Nemotron.
+- No call was made to Nemotron, except for section 10.
 - Several sources are vendor posts.
 
 ## Sources
@@ -177,5 +223,8 @@ No VTU page came up in the search. College copies of the VTU 2022 scheme agree f
 8. https://react.dev/learn/build-a-react-app-from-scratch
 9. https://github.com/typescript-eslint/typescript-eslint/issues/12518
 10. https://fonts.google.com/specimen/Doto/about
+11. https://arxiv.org/abs/2210.11934
+12. https://www.postgresql.org/docs/17/textsearch-controls.html
+13. https://www.postgresql.org/support/security/CVE-2026-2007/ and https://www.postgresql.org/support/security/CVE-2026-14678/
 
 Versions, sizes and licences come from the PyPI and npm registries on 18 December 2026.

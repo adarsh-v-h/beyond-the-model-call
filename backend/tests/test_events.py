@@ -68,10 +68,10 @@ def test_a_past_valid_until_is_refused_and_logged(client, pool):
 
 
 def test_approve_withdraw_and_restore_are_logged_with_the_answers_they_clear(settings, pool):
-    seed(pool, "wombat exam venue hall", SEM5)
-    doc, piece = seed(pool, "wombat exam venue hall b", CS5, "Wombat CS", "pending")
+    seed(pool, "wombat burrow cubicle plan", SEM5)
+    doc, piece = seed(pool, "wombat burrow cubicle plan b", CS5, "Wombat CS", "pending")
     with make_client(settings, pool, [found("Hall A.", 1)]) as client:
-        answer = events(ask(client, "wombat exam venue"))[-1][1]["answer_id"]
+        answer = events(ask(client, "wombat burrow cubicle"))[-1][1]["answer_id"]
         path = f"/api/admin/documents/{doc}"
         approved = client.post(f"{path}/approve", json=approve_body(piece)).json()
         assert answer in approved["blocked"]
