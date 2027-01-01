@@ -20,7 +20,7 @@ from app.config import load_config
 from app.documents.approve import Action, approve
 from app.documents.categories import fill_sample_vectors
 from app.parts import build_parts
-from tests.replies import MISSING, OTHER, found
+from tests.replies import MISSING, OTHER, blank, found, found_in_row
 
 EMB = FakeEmbedder()
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -638,3 +638,178 @@ def test_a_missing_document_question_names_its_topic(pool, settings, config, sam
             "select category from unanswered where question_text = %s", (question,)
         ).fetchone()
     assert row == ("Exam day",)
+
+
+NOT_GIVEN_MESSAGE = "The document does not give this detail. Please ask the exam section."
+
+
+@pytest.mark.parametrize("question", ["wombat lamp systems exam date", "quoll lamp systems"])
+def test_a_blank_in_the_document_is_said_and_listed_and_never_saved(
+    pool, settings, config, question
+):
+    row = "Date: not given; Code: BXX504 & BXX505."
+    top = f"{question} {question} {question}"
+    seed(pool, f"{top}\n\nDate: Monday; Code: BXX501.\n\n{row}", SEM5)
+    model = FakeAnswerModel([blank(row), blank(f" {row.replace('&', '&amp;')}\n")])
+    asker = make_asker(pool, settings, config, model)
+    for count in (1, 2):
+        (event,) = run(asker, question, CS5)
+        assert event.data == {
+            "kind": "not_given",
+            "message": NOT_GIVEN_MESSAGE,
+            "path": "fallback",
+        }
+        assert wanted(pool, question) == count
+        assert len(model.calls) == count
+    assert kinds(pool, question) == ["not_given", "not_given"]
+    assert log_rows(pool, question) == [("fallback", 1, None)] * 2
+
+
+def test_an_empty_date_of_a_timetable_is_said(pool, settings, config):
+    question = "dunnart stone testing exam date"
+    row = "Date: not given; Time: 2.00 pm; Exam: BXX502"
+    seed(pool, f"{question}\n12-01-2027: BXX501\n{row}", SEM5)
+    asker = make_asker(pool, settings, config, FakeAnswerModel([blank(row)]))
+    (event,) = run(asker, question, CS5)
+    assert event.data["kind"] == "not_given"
+
+
+@pytest.mark.parametrize("question", ["numbat kite theory exam date", "potoroo kite theory"])
+@pytest.mark.parametrize(
+    "row",
+    [
+        "",
+        "Date: Monday; Code: BXX501.",
+        "Forms are not given on Sunday.",
+        "Date: not given; Code: BXX599.",
+    ],
+)
+def test_a_row_without_a_blank_of_the_document_is_a_missing_document(
+    pool, settings, config, question, row
+):
+    text = "Date: Monday; Code: BXX501.\n\nDate: not given; Code: BXX504."
+    top = f"{question} {question} {question} {question}"
+    seed(pool, f"{top}\n\n{text}\n\nForms are not given on Sunday.", SEM5)
+    asker = make_asker(pool, settings, config, FakeAnswerModel([blank(row)]))
+    before = wanted(pool, question)
+    (event,) = run(asker, question, CS5)
+    assert event.data == {"kind": "not_found", "message": MISSING_MESSAGE, "path": "fallback"}
+    assert wanted(pool, question) == before + 1
+
+
+STARS = "Date: not given; Time: 9.30 am; Code: BXX510."
+EMPTY = "Date: not given; Time: not given; Code: BXX511."
+ASK_SECTION = "Please ask the exam section for the missing detail."
+
+
+@pytest.mark.parametrize(
+    ("number", "row", "value", "answer"),
+    [
+        (1, STARS, "not given", "The date is not given."),
+        (2, STARS, " Not given. ", "It has not been announced yet."),
+        (3, STARS, "Date: not given", "No date yet."),
+        (4, EMPTY, "not given; not given", "Neither is given."),
+        (5, EMPTY, "Date: not given; Time: not given.", "Neither is given."),
+        (6, STARS, "not given;", "The date is not given."),
+        (7, STARS, "not given\n", "The date is not given."),
+        (8, STARS, '"not given"', "The date is not given."),
+        (9, EMPTY, "Exam: Date: not given;Time: not given", "Neither is given."),
+    ],
+)
+def test_an_answer_that_only_repeats_a_blank_becomes_the_fixed_message(
+    pool, settings, config, number, row, value, answer
+):
+    question = f"bilby star charts exam {number}"
+    seed(pool, f"{question} {question}\n\n{STARS}\n\n{EMPTY}", SEM5)
+    model = FakeAnswerModel([found_in_row(row, value, answer, 1)] * 2)
+    asker = make_asker(pool, settings, config, model)
+    for count in (1, 2):
+        (event,) = run(asker, question, CS5)
+        assert event.data == {
+            "kind": "not_given",
+            "message": NOT_GIVEN_MESSAGE,
+            "path": "fallback",
+        }
+        assert wanted(pool, question) == count
+        assert len(model.calls) == count
+    assert log_rows(pool, question) == [("fallback", 1, None)] * 2
+
+
+@pytest.mark.parametrize(
+    ("number", "value", "answer", "shown"),
+    [
+        (1, "not given; 9.30 am", "It is at 9.30 am.", f"It is at 9.30 am. {ASK_SECTION}"),
+        (2, "Time: 9.30 am; Date: not given", "At 9.30 am.", f"At 9.30 am. {ASK_SECTION}"),
+        (3, "not given; 9.30 am", "At 9.30 am. Ask the Exam Section.", None),
+        (4, "9.30 am", "It is at 9.30 am.", None),
+        (5, "", "It is at 9.30 am.", None),
+        (6, "9.30 am, calculators not given", "It is at 9.30 am.", None),
+    ],
+)
+def test_the_exam_section_is_named_once_when_a_part_is_blank(
+    pool, settings, config, number, value, answer, shown
+):
+    question = f"numbat star charts exam {number}"
+    seed(pool, f"{question} {question}\n\n{STARS}", SEM5)
+    model = FakeAnswerModel([found_in_row(STARS, value, answer, 1)])
+    asker = make_asker(pool, settings, config, model)
+    shown = shown or answer
+    for path in ("new", "exact"):
+        events = run(asker, question, CS5)
+        assert tokens(events) == shown
+        assert last(events).data["answer"] == shown
+        assert last(events).data["path"] == path
+    assert wanted(pool, question) == 0
+
+
+@pytest.mark.parametrize(
+    ("number", "row"),
+    [(1, "Date: not given; Code: BXX599."), (2, ""), (3, "Forms are not given on Sunday.")],
+)
+def test_a_blank_that_is_not_in_the_document_changes_no_answer(pool, settings, config, number, row):
+    question = f"wallaby star charts exam {number}"
+    seed(pool, f"{question} {question}\n\n{STARS}\n\nForms are not given on Sunday.", SEM5)
+    model = FakeAnswerModel([found_in_row(row, "not given", "It is at 9.30 am.", 1)])
+    events = run(make_asker(pool, settings, config, model), question, CS5)
+    assert last(events).data["answer"] == "It is at 9.30 am."
+
+
+@pytest.mark.parametrize(("number", "value"), [(1, ""), (2, "9.30 am"), (3, "not given; 9.30 am")])
+def test_a_real_row_without_a_blank_value_is_a_missing_document(
+    pool, settings, config, number, value
+):
+    question = f"quokka star charts exam {number}"
+    seed(pool, f"{question} {question}\n\n{STARS}", SEM5)
+    asker = make_asker(pool, settings, config, FakeAnswerModel([blank(STARS, value)]))
+    (event,) = run(asker, question, CS5)
+    assert event.data["kind"] == "not_found"
+    assert wanted(pool, question) == 1
+
+
+@pytest.mark.parametrize(
+    ("question", "line", "blanks"),
+    [
+        ("echidna kiln glazing exam slot", STARS, True),
+        ("pangolin harp tuning viva room", "At 9 am.", False),
+    ],
+)
+def test_the_format_asks_for_the_row_only_with_a_blank(
+    pool, settings, config, question, line, blanks
+):
+    seed(pool, f"{question} {question}\n\n{line}", SEM5)
+    model = FakeAnswerModel([MISSING])
+    run(make_asker(pool, settings, config, model), question, CS5)
+    (call,) = model.calls
+    count = call["user"].count("<piece ")
+    assert call["schema"] == reply_schema(count, blanks)
+    assert ("Pottery" in call["system"]) is blanks
+
+
+def test_a_copy_of_two_rows_counts_when_one_of_them_has_the_blank(pool, settings, config):
+    question = "wombat star charts exam pair"
+    other = "Date: Monday; Time: 2.00 pm; Code: BXX512."
+    seed(pool, f"{question} {question}\n\n{STARS}\n\n{other}", SEM5)
+    rows = f"{other}\n{STARS}"
+    model = FakeAnswerModel([found_in_row(rows, "Monday; not given", "BXX512 is on Monday.", 1)])
+    events = run(make_asker(pool, settings, config, model), question, CS5)
+    assert last(events).data["answer"] == f"BXX512 is on Monday. {ASK_SECTION}"

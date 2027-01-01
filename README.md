@@ -94,7 +94,7 @@ SGD is by Rastogi, Zang, Sunkara, Gupta and Khaitan ([Towards Scalable Multi-dom
 | Server | Python 3.13, FastAPI, psycopg 3, plain SQL |
 | Database and search | PostgreSQL with pgvector |
 | Embeddings | bge-small-en-v1.5, run on the laptop with FastEmbed |
-| Answers | Nemotron 3 Ultra on the NVIDIA API, with Nemotron 3.5 Super VL as the backup |
+| Answers | Two Nemotron models on the NVIDIA API, a main one and a backup |
 | Page reader, for scans and PDFs with text | PaddleOCR-VL-1.8 on Apple chips, RapidOCR elsewhere |
 | Pages | React, Vite, TypeScript, plain CSS |
 | Tests | pytest, Vitest, Playwright |

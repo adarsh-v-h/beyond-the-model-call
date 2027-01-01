@@ -22,7 +22,7 @@ It is a prototype for a college project, with clean, swappable parts.
 | Nemotron calls | As few as possible: one for a new question, none for a repeat |
 | Student profile | Scheme, semester and branch, from dropdowns. No USN |
 | Embedding model | `bge-small-en-v1.5`, runs locally |
-| Answer model | Nemotron 3 Ultra through the NVIDIA API, reasoning off; Nemotron 3.5 Super VL if it fails or is silent for 4 seconds |
+| Answer model | Nemotron through the NVIDIA API, reasoning off: a main model, and a backup if it fails or is silent for 4 seconds (section 13) |
 
 ## 2. Words used here
 
@@ -57,7 +57,7 @@ First, a message that only closes the chat ("thanks", "ok bye", "got it") gets a
 4. A message with any question mark (`?` and the Spanish, Arabic, Greek, full-width, small and emoji forms) is never a closing.
 5. Otherwise the closing judge (section 12) gives the share from 0 to 1 that it only closes the chat; at `closing_min` (0.6) or above, the student gets the thumbs-up.
 
-When the previous reply was "Sorry, I am not sure..." or "There are no documents...", a closing gets the short text "No problem. The exam section can help with that question." instead of the thumbs-up. **No search and no Nemotron call**, and nothing goes into `unanswered`.
+When the previous reply was "Sorry, I am not sure...", "The document does not give this detail..." or "There are no documents...", a closing gets the short text "No problem. The exam section can help with that question." instead of the thumbs-up. **No search and no Nemotron call**, and nothing goes into `unanswered`.
 
 Why: "thanks" used to get the greeting text. The owner wanted a thumbs-up instead, decided by a learned classifier and not a word list, with one hard rule: never a thumbs-up for a message that needs a reply. A closing that gets a normal text reply is fine. The extra rules come from edge cases found on 20 Dec (section 16). Apart from the emoji rule, they can only stop a thumbs-up, never give one, so the classifier decides every thumbs-up given to text.
 
@@ -70,17 +70,23 @@ The closing judge is High Five, five small networks that must all agree. It deci
 5. Otherwise make **one** Nemotron call with the question and the pieces. The reply has a fixed JSON format (section 13). The source line names each page once, even when the answer uses two pieces of that page.
 6. The whole reply is checked first. Then the answer is shown at once and saved. Nothing of an unchecked reply is ever shown.
 
-### Two kinds of "no answer"
+### Three kinds of "no answer"
 
 | Kind | When | The student sees | Recorded in `unanswered` |
 |---|---|---|---|
 | Missing document (`not_found`) | The question is about exams, but no approved document answers it | "Sorry, I am not sure about this. Please ask the exam section." | Yes, with a topic. The list tells the college which document to upload |
+| Blank value (`not_given`) | A document has the row, but leaves exactly this value blank | "The document does not give this detail. Please ask the exam section." | Yes, with a topic. The list tells the college which value is missing |
 | Not about exams (`off_topic`) | Cricket, the weather | "This assistant only answers questions about college exams." | No |
 
 A question names exams when its cleaned text holds one of the `exam_words` in `config.yaml` as a whole word or phrase.
 
 - No piece is good enough: a question that names exams is a missing document, any other is off topic.
 - Nemotron says that no piece states the answer: a missing document.
+- Nemotron copies the table row and then the exact value the student wants. When that value is "not given", it is a blank value, whether Nemotron says that it found an answer or not. The app decides this from the copied value, because the model often answers "the date is not given" as if it were an answer. Then the student would not be sent to the exam section, and the question would not reach the list for the admin.
+- The app first checks that a copied row really is a line of a piece it sent, and that this line has a blank. The model cannot be trusted to copy a row that is there. If the check fails, the copied value does not count.
+- The student asks for two details and only one is blank: the student gets the answer with the known detail. The app adds "Please ask the exam section for the missing detail.", unless the answer already names the exam section. So the sentence is always there, and never twice. This answer is saved like any other.
+- Known limit: the app cannot check that the copied value comes from the right column. It also cannot use a value when the model changed a word of the row.
+- When all the student asked for is blank, nothing is saved as an answer, so the next student who asks gets a fresh check.
 - Nemotron says that the question is not about exams: off topic, unless the question names exams. The word list wins, because a lost exam question costs the college more than one extra row in the list.
 
 ### How calls stay low
@@ -91,7 +97,7 @@ A question names exams when its cleaned text holds one of the `exam_words` in `c
 | Nothing relevant in the documents | 0 |
 | Many students ask the same new question at once | 1 for all |
 | New wording or new question | 1 |
-| Nemotron 3 Ultra fails or is silent for 4 seconds | 1 more, to Super VL |
+| The main model fails or is silent for 4 seconds | 1 more, to the backup model |
 | Document approved, answers become invalid | 0. Each is rewritten only when a student asks again |
 | Labelling an uploaded document | 0 |
 
@@ -107,7 +113,7 @@ Tests use a fake answer model. Real calls are made only for the final check, wit
 
 ## 5. When an admin uploads a document
 
-1. Extract the text. pypdfium2 gives a picture of each page, and the text with the place of each word when the PDF has text. A scan or photo is first made straight. Then PaddleOCR-VL-1.8 reads the headings, texts, tables and charts of every page in page order, also of a page with text. Plain text loses the rows and blank cells of a table, and answers then gave wrong dates and fees. On a page with text, the exact letters of the PDF then correct the spelling of the reader. A table cell is marked as unsure when the PDF does not have its word there, or when the reader saw other digits than the PDF has. Words that the reader left out are added as a last text block. Two values that the reader swaps between rows are not noticed. On a machine without an Apple chip RapidOCR reads the scans, and OpenCV finds the cells of tables with printed lines; a page with text then uses its plain text. Everything found on a page is kept as a block, in page order, with its place on the page when the reader gives it. A table keeps its rows, merged cells and blank cells, because a blank cell means something too. A merge that is not a rectangle becomes single cells marked as unsure. Tables, charts and pictures with a known place also get a cropped picture. For the search, a timetable keeps each code under its semester. Any other table gives one sentence per row with the column names in it. Each table and chart has pieces of its own, so the reviewer can skip it alone and each piece points to its block. Pictures are not read; their captions are. A scanned PDF with a hidden text layer counts as a page with text, so its hidden text corrects the reader; this is a known limit. The exact rules are in `backend.md`, "Reading a text page".
+1. Extract the text. pypdfium2 gives a picture of each page, and the text with the place of each word when the PDF has text. A scan or photo is first made straight. Then PaddleOCR-VL-1.8 reads the headings, texts, tables and charts of every page in page order, also of a page with text. Plain text loses the rows and blank cells of a table, and answers then gave wrong dates and fees. On a page with text, the exact letters of the PDF then correct the spelling of the reader. A table cell is marked as unsure when the PDF does not have its word there, or when the reader saw other digits than the PDF has. Words that the reader left out are added as a last text block. Two values that the reader swaps between rows are not noticed. On a machine without an Apple chip RapidOCR reads the scans, and OpenCV finds the cells of tables with printed lines; a page with text then uses its plain text. Everything found on a page is kept as a block, in page order, with its place on the page when the reader gives it. A table keeps its rows, merged cells and blank cells, because a blank cell means something too. A merge that is not a rectangle becomes single cells marked as unsure. Tables, charts and pictures with a known place also get a cropped picture. For the search, a timetable keeps each code under its semester. A table counts as a timetable grid when it has dates in its first column and a scheme or one semester in the header of a later column. A row of subject codes above the first date belongs to the timetable too, so a blank first date does not turn codes into the exam time. Any other table gives one sentence per row with every named column in it. A blank is written as "not given", so the model knows that the value is missing and does not fill it from another row. In a timetable a blank date is written so, and every line of that column then names its values: `Date: not given; Time: 9.30 am to 12.30 pm; Exam: BCS503`. A line that names every value lets the model see which one is missing. A blank time is written as "not given" in these lines too. A blank cell under a semester means "no exam". Each table and chart has pieces of its own, so the reviewer can skip it alone and each piece points to its block. Pictures are not read; their captions are. A scanned PDF with a hidden text layer counts as a page with text, so its hidden text corrects the reader; this is a known limit. The exact rules are in `backend.md`, "Reading a text page".
 2. Split it into pieces. Each piece keeps the title, section heading and table header. A table or chart has its caption as the heading, or the section heading when it has no caption. A piece holds at most 400 tokens, counted with the tokenizer of `bge-small`, title and heading included. A longer section is cut at sentence ends. A long timetable column becomes several pieces, each with the same top lines. A heading has at most 8 words, does not start with a lower-case letter or a list mark such as "•", and does not end with ".", "?", "!", ":", "," or ";". A line with that shape, alone between blank lines, is a heading. These rules for lines are for plain text. PaddleOCR-VL marks the headings itself; a caption with that shape also counts as one when text follows it and no table, chart or picture is right before it. The plain text of a PDF has no blank lines, so a whole page arrives as one paragraph. Inside a paragraph, a line with that shape is also a heading when more lines follow it, the next line does not start with a lower-case letter, and it is the first line of the paragraph or the line before it ends with ".", "?" or "!". Without this, a whole circular became one long piece and a single rule in it scored too low to be found: "I forgot my ID card, what can I show instead?" found the right circular only at 0.51, under the 0.55 cut-off. When the text before the first heading of a page has fewer than 20 words in all, it joins the front of that heading's section, because a few words alone make a useless piece.
 3. Suggest labels (section 6).
 4. The reviewer sees the page beside the text, corrects the labels and picks Replace, Update (merge) or Add. Nothing is live before approval.
@@ -239,13 +245,13 @@ An unneeded block costs one extra Nemotron call. A missed block is the real risk
 |---|---|---|
 | `documents` | Uploaded files | id, title, file_path, uploaded_by, uploaded_at, issued_on, status, is_sample (set at upload; answers show "Sample") |
 | `chunks` | Pieces of a file | id, document_id, scheme, semester, branch, category, text, page_no, block_id (the table or chart it was made from; null for other text), embedding, embedding_model, valid_until, status (pending / approved / replaced / withdrawn) |
-| `blocks` | What was found on a page | id, document_id, page_no, position (from 1 on each page), kind (heading / text / caption / table / chart / image), title (tables, charts and images only), area (left, top, right, bottom in thousandths of the page), text, content (the table as JSON), image_key (file key of the crop), to_check; unique on (document_id, page_no, position) |
+| `blocks` | What was found on a page | id, document_id, page_no, position (from 1 on each page), kind (heading / text / caption / table / chart / image), title (tables, charts and images only), area (left, top, right, bottom in thousandths of the page), text, content (the table as JSON, with a mark `grid` for a timetable grid), image_key (file key of the crop), to_check; unique on (document_id, page_no, position) |
 | `answers` | One row per answer | id, scheme, semester, branch, category, answer_text, is_valid, expires_at, hit_count, is_manual, created_at |
 | `question_variants` | Ways to ask | id, answer_id, scheme, semester, branch, question_text, cleaned_text, embedding, embedding_model, status (original / reviewed) |
 | `answer_sources` | Pieces behind an answer | answer_id, chunk_id |
 | `answer_blocks` | Who must not get an answer | answer_id, chunk_id |
 | `chunk_overrides` | A narrower piece that hides a wider one | old_chunk_id, new_chunk_id |
-| `unanswered` | Exam questions that no document answers | id, question_text (first wording typed), cleaned_text, scheme, semester, branch, category (suggested when it is first asked), asked_count; unique on (cleaned_text, scheme, semester, branch) |
+| `unanswered` | Exam questions that no document answers, also when the document leaves the value blank | id, question_text (first wording typed), cleaned_text, scheme, semester, branch, category (suggested when it is first asked), asked_count; unique on (cleaned_text, scheme, semester, branch) |
 | `answer_reports` | Wrong-answer reports | answer_id, session_id, reported_at; unique on (answer_id, session_id) |
 | `query_log` | One row per question | id, asked_at, question_text, scheme, semester, branch, path, kind (which message the student got; null for an answer), model_calls, best_score, answer_id, ms |
 | `events` | One row per admin action, report and model call | id, occurred_at, event_name, outcome (success / failure), actor_type (admin / student / system), target_type, target_id, data |
@@ -260,7 +266,7 @@ Each sits behind one small interface and is chosen in one place: embedder, answe
 
 | Part | Rough tokens |
 |---|---|
-| Instructions: answer only from the data, say what the question is about, name the sources | 300 |
+| Instructions: answer only from the data, say what the question is about, name the sources | 300, or 650 when a piece has a blank |
 | Top 10 pieces with scheme, semester, branch, source and date | 4,000 |
 | Question | 50 |
 | Room for the answer | 1,024 |
@@ -270,16 +276,18 @@ Each sits behind one small interface and is chosen in one place: embedder, answe
 | Reply | Meaning |
 |---|---|
 | `{"about_exams": false}` | Not about exams |
-| `{"about_exams": true, "found": false}` | About exams, but no piece states the answer |
-| `{"about_exams": true, "found": true, "sources": [1, 3], "answer": "..."}` | An answer. The sources come first, so the model picks the pieces before it writes |
+| `{"about_exams": true, "row": "Date: not given; Fee: 500.", "value": "not given", "found": false}` | About exams, but no piece states the answer. `row` is the table line about the thing asked about, copied word for word, or empty. `value` is only the detail the student wants. When it is "not given", the document leaves it blank (section 4) |
+| `{"about_exams": true, "row": "", "value": "", "found": true, "sources": [1, 3], "answer": "..."}` | An answer. The row, the value and the sources come first, so the model picks the line, the detail and the pieces before it writes |
 
-- The reply is checked again on our side: the types, an answer that is not blank, and at least one source among the numbers that were sent.
-- Reasoning is off. The reply is streamed to the server, only so that silence is noticed. The student gets it whole.
+- `row`, `value` and the rules about tables are sent only when a piece has a blank. Other questions do not need them, so they get the shorter instructions and a reply without these two fields.
+- The reply is checked again on our side: the types, an answer that is not blank, and at least one source among the numbers that were sent. A copied value counts only when a copied row is a line with a blank in a piece that was sent.
+- The model copies the row and the value before it decides `found`. So a blank in another row of the same piece is not taken for the value the student wants. On the 20 questions of `eval/blanks.csv` no value was wrong (`results.md`, "Blank cells").
+- Reasoning is off. The temperature is 0, so the same question gets the same reply as far as possible. The reply is streamed to the server, only so that silence is noticed. The student gets it whole.
 - If two pieces disagree, follow the narrower one, then the newer one.
 - Whole documents, chat history and other students' questions are not sent.
 - The free key is for prototypes and testing, not for real users. About 40 requests a minute is reported by users; NVIDIA publishes no number.
 - Main model: `nvidia/nemotron-3-ultra-550b-a55b`. If it fails, or sends nothing for 4 seconds at the start or halfway, its text is dropped and the fallback model `nvidia/nemotron-3.5-super-vl-120b-a12b` gets the same request once, with 20 seconds.
-- `.env` holds both IDs (`NVIDIA_MODEL`, `NVIDIA_FALLBACK_MODEL`) and the key (`NVIDIA_API_KEY`), and stays out of Git.
+- `.env` holds both IDs (`NVIDIA_MODEL`, `NVIDIA_FALLBACK_MODEL`) and the key (`NVIDIA_API_KEY`), and stays out of Git. To swap the two models, exchange the two IDs in `.env` and restart the backend. No code changes, and saved answers stay. In the repository, only this section and `.env.example` have to change with them.
 
 Links: [bge-small](https://huggingface.co/BAAI/bge-small-en-v1.5), [NVIDIA key and models](https://build.nvidia.com).
 
@@ -289,6 +297,7 @@ All thresholds live in `config.yaml`. `retrieve_min` comes from a test. `similar
 
 | File | Holds | Sets |
 |---|---|---|
+| `eval/blanks.csv` | 20 questions on three tables of `eval/tables/`: 8 about a value the table leaves blank, 12 about a value next to it | The mark "not given" and the rules of the prompt about a blank |
 | `eval/retrieval.csv` | 60 questions: 50 on topic with the piece that should be found, 10 off topic | `retrieve_min` |
 | `eval/audience.csv` | The same five questions from two branches | `similar_question_min`; it also informs the hand-set `match_min` |
 | `eval/answers.csv` | 40 questions with the fact the answer must hold, or `NOT_FOUND`; run against the real model | Whether the answers are right |

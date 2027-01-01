@@ -8,7 +8,7 @@ from app.adapters.ports import ModelCall, ModelError
 
 MAIN_SILENCE_SECONDS = 4.0
 BACKUP_SILENCE_SECONDS = 20.0
-TEMPERATURE = 0.2
+TEMPERATURE = 0
 MAX_ANSWER_TOKENS = 1024
 
 

@@ -640,7 +640,10 @@ def test_a_closing_after_a_plain_reply_gets_the_reaction(pool, settings, config)
     assert ask_after(asker, "ok thanks", "") == [("fallback", CLOSING)]
 
 
-@pytest.mark.parametrize("previous", [SORRY, NO_DOCUMENTS, f"  {SORRY}\n"])
+NOT_GIVEN = "The document does not give this detail. Please ask the exam section."
+
+
+@pytest.mark.parametrize("previous", [SORRY, NO_DOCUMENTS, NOT_GIVEN, f"  {SORRY}\n"])
 def test_a_closing_after_no_answer_gets_a_short_text(pool, settings, config, previous):
     asker = make_asker(pool, settings, config, Always())
     question = "ok thanks anyway"

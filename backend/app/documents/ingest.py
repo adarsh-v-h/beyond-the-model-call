@@ -9,7 +9,7 @@ from app.config import Config
 from app.documents.blocks import crop, crop_key, save_blocks, to_png
 from app.documents.categories import suggest_category
 from app.documents.letters import with_letters
-from app.documents.pieces import PieceDraft, text_blocks
+from app.documents.pieces import PieceDraft, is_grid, text_blocks
 from app.documents.scan_pieces import scan_pieces
 from app.documents.straighten import straighten
 from app.documents.subjects import load_subjects
@@ -32,6 +32,13 @@ def _read_blocks(reader: ScanReader, page: Page) -> list[Block]:
     if not blocks or any(block.area is None for block in blocks):
         return text_blocks(page.text)
     return with_letters(blocks, page)
+
+
+def _mark_grid(block: Block, schemes: list[str]) -> Block:
+    if block.table is None:
+        return block
+    grid = block.kind == "table" and is_grid(block.table.filled(), schemes)
+    return replace(block, table=replace(block.table, grid=grid))
 
 
 def _crop_files(document_id: int, page: Page, blocks: list[Block]) -> list[tuple[str, bytes]]:
@@ -72,7 +79,9 @@ def ingest(
         block_ids: dict[tuple[int, int], int] = {}
         for page in pages:
             files.append((f"documents/{document_id}/page-{page.number}.png", to_png(page.image)))
-            blocks = _read_blocks(parts.scan_reader, page)
+            blocks = [
+                _mark_grid(block, config.schemes) for block in _read_blocks(parts.scan_reader, page)
+            ]
             saved = save_blocks(conn, document_id, page.number, blocks)
             for position, block_id in enumerate(saved, start=1):
                 block_ids[page.number, position] = block_id

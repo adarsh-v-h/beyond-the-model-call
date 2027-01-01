@@ -253,3 +253,30 @@ def test_text_then_timetables_then_charts_each_with_its_own_labels():
 def test_a_few_words_before_the_first_heading_join_its_piece():
     found = texts(Block("text", "Short note."), Block("heading", "Fees"), Block("text", "Pay now."))
     assert found == ["Notice\nFees\n\nShort note.\n\nPay now."]
+
+
+def test_a_list_with_the_date_first_keeps_every_column():
+    rows = [
+        ["Date", "Code", "Subject", "Fee"],
+        ["12-01-2027", "BXX501", "Kite Theory", "500"],
+        ["", "BXX503", "Lamp Systems", ""],
+    ]
+    (piece,) = read(Block("heading", "Dates"), Block("table", "", table(rows)))
+    assert piece.text == (
+        "Notice\nDates\n\n"
+        "Date: 12-01-2027; Code: BXX501; Subject: Kite Theory; Fee: 500.\n\n"
+        "Date: not given; Code: BXX503; Subject: Lamp Systems; Fee: not given."
+    )
+    assert (piece.scheme, piece.semester, piece.block) == ("2022", "5", 2)
+
+
+def test_a_grid_without_a_subject_code_becomes_sentences():
+    rows = [["Date", "V Semester fee"], ["Date", "Late"], ["12-01-2027", "500"]]
+    assert texts(Block("table", "", table(rows, 2))) == [
+        "Notice\n\nDate: 12-01-2027; V Semester fee, Late: 500."
+    ]
+
+
+def test_a_blank_value_of_a_chart_is_not_given():
+    chart = Block("chart", "", table([["Year", "Passed"], ["2024", ""]]))
+    assert texts(chart) == ["Notice\n\nYear: 2024; Passed: not given."]

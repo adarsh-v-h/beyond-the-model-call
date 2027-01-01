@@ -5,7 +5,10 @@ from dataclasses import dataclass
 from app.adapters.ports import Block
 from app.audience import ALL
 
+BLANK = "not given"
+WRITTEN_BLANK = re.compile(rf": {BLANK}(?=[;.]|$)", re.MULTILINE)
 DATE = re.compile(r"\d{2}-\d{2}-\d{4}")
+SUBJECT_CODE = re.compile(r"[A-Z][A-Z*]+\d{3}")
 ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8}
 ROMAN_WORD = re.compile(rf"\b({'|'.join(sorted(ROMAN, key=len, reverse=True))})\b")
 LONE_STAR = re.compile(r"(?<!\*)\*(?!\*)")
@@ -138,7 +141,7 @@ def split_sections(
 
 
 def _column_name(header: list[list[str]], col: int) -> str:
-    cells = [row[col].strip() for row in header]
+    cells = [" ".join(row[col].split()) for row in header]
     return ", ".join(dict.fromkeys(cell for cell in cells if cell))
 
 
@@ -148,14 +151,21 @@ def row_sentences(rows: list[list[str]], header_rows: int) -> list[str]:
         header, data = [], rows
     sentences = []
     for row in data:
+        values = [" ".join(cell.split()) for cell in row]
+        if not any(values):
+            continue
         parts = []
-        for col, cell in enumerate(row):
-            if value := cell.strip():
-                name = _column_name(header, col)
-                parts.append(f"{name}: {value}" if name else value)
-        if parts:
-            sentences.append("; ".join(parts).rstrip(".") + ".")
+        for col, value in enumerate(values):
+            if name := _column_name(header, col):
+                parts.append(f"{name}: {value or BLANK}")
+            elif value:
+                parts.append(value)
+        sentences.append("; ".join(parts).rstrip(".") + ".")
     return sentences
+
+
+def has_blank(text: str) -> bool:
+    return WRITTEN_BLANK.search(text) is not None
 
 
 def label_pieces(
@@ -187,9 +197,36 @@ def _scheme(header: str, schemes: list[str]) -> str | None:
     return match.group(1) if match else None
 
 
-def _line(date: str, items: list[str], names: dict[str, str]) -> str:
-    named = [f"{item} {names[item]}" if names.get(item) else item for item in items]
-    return f"{date}: {'; '.join(named)}"
+def _first_data_row(rows: list[list[str]]) -> int | None:
+    first = next((i for i, row in enumerate(rows) if DATE.search(row[0])), None)
+    while first and any(SUBJECT_CODE.search(cell) for cell in rows[first - 1][1:]):
+        first -= 1
+    return first
+
+
+def _header_rows(rows: list[list[str]], first_data_row: int) -> list[list[str]]:
+    return rows[: max(first_data_row - 1, 0)]
+
+
+def is_grid(rows: list[list[str]], schemes: list[str]) -> bool:
+    first = _first_data_row(rows)
+    if first is None:
+        return False
+    header_rows = _header_rows(rows, first)
+    headers = (
+        " ".join(row[col] for row in header_rows if row[col] != row[0])
+        for col in range(1, len(rows[0]))
+    )
+    return any(_scheme(header, schemes) or _semester(header) for header in headers)
+
+
+def _named(items: list[str], names: dict[str, str]) -> list[str]:
+    return [f"{item} {names[item]}" if names.get(item) else item for item in items]
+
+
+def _full_line(date: str, time: str, exams: list[str]) -> str:
+    line = f"Date: {date}; Time: {time if time.strip() else BLANK}; Exam: {', '.join(exams)}"
+    return " ".join(line.split())
 
 
 def table_pieces(
@@ -202,21 +239,22 @@ def table_pieces(
     count: Callable[[str], int],
     max_tokens: int = MAX_PIECE_TOKENS,
 ) -> list[PieceDraft]:
-    first = next((i for i, row in enumerate(rows) if DATE.search(row[0])), None)
+    first = _first_data_row(rows)
     if first is None:
         return []
     data = rows[first:]
     time_row = rows[first - 1] if first else [""] * len(rows[0])
     pieces = []
     for col in range(1, len(rows[0])):
-        header = " ".join(row[col] for row in rows[: max(first - 1, 0)])
+        header = " ".join(row[col] for row in _header_rows(rows, first))
         scheme = _scheme(header, schemes)
         names = {code: name for (key, code), name in subjects.items() if key == scheme}
         semester = _semester(header)
-        dated = [(row[0], _items(row[col])) for row in data]
+        dated = [(row[0] if row[0].strip() else BLANK, _items(row[col])) for row in data]
         dated = [(date, items) for date, items in dated if items]
         if not dated:
             continue
+        blank_date = any(date == BLANK for date, _ in dated)
         shared = any("**" in item for _, items in dated for item in items)
         for branch in branches if shared else [ALL]:
             label = "all branches" if branch == ALL else branch
@@ -227,7 +265,12 @@ def table_pieces(
             lines = []
             for date, items in dated:
                 codes = [item.replace("**", branch) for item in items] if shared else items
-                lines.append(_line(date, codes, names))
+                exams = _named(codes, names)
+                lines.append(
+                    _full_line(date, time_row[col], exams)
+                    if blank_date
+                    else f"{date}: {'; '.join(exams)}"
+                )
             pieces += [
                 PieceDraft(top + body, page_no, scheme, semester, branch, TIMETABLE_CATEGORY)
                 for body in _pack(lines, "\n", _within(top, count, max_tokens))

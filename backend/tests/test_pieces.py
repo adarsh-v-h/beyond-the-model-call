@@ -2,6 +2,9 @@ import pytest
 
 from app.documents.pieces import (
     PieceDraft,
+    has_blank,
+    is_grid,
+    row_sentences,
     split_sections,
     suggest_branch,
     table_pieces,
@@ -444,3 +447,141 @@ def test_short_leading_paragraphs_are_counted_together():
         f"Notice\n\n{first}\n\n{second}",
         "Notice\nLate fee\n\nPay Rs 500.",
     ]
+
+
+GRID = [
+    ["Date, Day", "2022 Scheme", "2022 Scheme"],
+    ["Date, Day", "III Semester", "V Semester"],
+    ["Date, Day", "9.30 am to 12.30 pm", "2.00 pm to 5.00 pm"],
+    ["12-01-2027", "BXX301", "BXX501"],
+    ["", "BXX302", ""],
+    ["15-01-2027", "", "BXX503"],
+]
+
+
+def test_a_grid_has_dates_first_and_a_scheme_or_semester_above_a_column():
+    assert is_grid(GRID, SCHEMES)
+    times = ["Date", "2.00 pm"]
+    dates = ["12-01-2027", "BXX501"]
+    assert is_grid([["Date", "V Semester"], times, dates], SCHEMES)
+    assert is_grid([["Date", "2022 Scheme"], times, dates], SCHEMES)
+    assert is_grid([["Date", "Exam"], ["Date", "V Semester"], times, dates], SCHEMES)
+    assert is_grid([["", "V Semester"], ["", "2.00 pm"], dates], SCHEMES)
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [["Date", "Code"], ["12-01-2027", "BXX501"]],
+        [["Date", "V Semester"], ["12-01-2027", "BXX501"]],
+        [["Date", "2022 Scheme"], ["12-01-2027", "BXX501"]],
+        [["Code", "V Semester"], ["Code", "2.00 pm"], ["BXX501", "12-01-2027"]],
+        [["V Semester", "Code"], ["Date", "2.00 pm"], ["12-01-2027", "BXX501"]],
+        [["Date", "Code"], ["Date", "2.00 pm"], ["12-01-2027", "V Semester"]],
+        [["Date", "III and V Semester"], ["Date", "2.00 pm"], ["12-01-2027", "BXX501"]],
+        [["Date", "III Sem"], ["Date", "V Sem"], ["Date", "2.00 pm"], ["12-01-2027", "BXX501"]],
+        [["Date", "2019 Scheme"], ["Date", "2.00 pm"], ["12-01-2027", "BXX501"]],
+        [["V Semester fees"] * 3, ["Date", "Code", "Fee"], ["12-01-2027", "BXX501", "500"]],
+        [["12-01-2027", "V Semester"]],
+        [["Date", "V Semester"]],
+        [],
+    ],
+)
+def test_a_list_is_no_grid(rows):
+    assert not is_grid(rows, SCHEMES)
+
+
+@pytest.mark.parametrize("empty", ["", "  "])
+def test_an_empty_date_of_a_grid_is_not_given_and_other_empty_cells_stay_out(empty):
+    rows = [*GRID[:4], [empty, "BXX302", empty], GRID[5]]
+    third, fifth = table_pieces("T", rows, 1, ["CS"], {}, SCHEMES, words)
+    time = "Time: 9.30 am to 12.30 pm"
+    assert third.text.splitlines()[1:] == [
+        "B.E. 2022 scheme, semester 3, all branches. Exam time: 9.30 am to 12.30 pm.",
+        f"Date: 12-01-2027; {time}; Exam: BXX301",
+        f"Date: not given; {time}; Exam: BXX302",
+    ]
+    assert fifth.text.splitlines()[2:] == ["12-01-2027: BXX501", "15-01-2027: BXX503"]
+
+
+def test_a_grid_line_with_a_blank_names_every_exam_and_a_blank_time():
+    rows = [*GRID[:2], ["Date, Day", "", "2.00 pm"], ["", "BXX301/BXX302", ""], *GRID[5:]]
+    names = {("2022", "BXX301"): "Bridge Design"}
+    third, fifth = table_pieces("T", rows, 1, ["CS"], names, SCHEMES, words)
+    line = "Date: not given; Time: not given; Exam: BXX301 Bridge Design, BXX302"
+    assert third.text.splitlines()[2:] == [line]
+    assert fifth.text.splitlines()[2:] == ["15-01-2027: BXX503"]
+    assert has_blank(third.text)
+    assert not has_blank(fifth.text)
+
+
+@pytest.mark.parametrize(
+    ("first", "third_line", "fifth_line"),
+    [
+        (
+            "",
+            "Date: not given; Time: 9.30 am to 12.30 pm; Exam: BXX301",
+            "Date: not given; Time: 2.00 pm to 5.00 pm; Exam: BXX501",
+        ),
+        (
+            "12 Jan 2027",
+            "Date: 12 Jan 2027; Time: 9.30 am to 12.30 pm; Exam: BXX301",
+            "12 Jan 2027: BXX501",
+        ),
+    ],
+)
+def test_a_row_of_codes_above_the_first_date_is_no_time_row(first, third_line, fifth_line):
+    rows = [*GRID[:3], [first, "BXX301", "BXX501"], *GRID[4:]]
+    assert is_grid(rows, SCHEMES)
+    third, fifth = table_pieces("T", rows, 1, ["CS"], {}, SCHEMES, words)
+    assert third.text.splitlines()[1:] == [
+        "B.E. 2022 scheme, semester 3, all branches. Exam time: 9.30 am to 12.30 pm.",
+        third_line,
+        "Date: not given; Time: 9.30 am to 12.30 pm; Exam: BXX302",
+    ]
+    last = (
+        "15-01-2027: BXX503"
+        if first
+        else ("Date: 15-01-2027; Time: 2.00 pm to 5.00 pm; Exam: BXX503")
+    )
+    assert fifth.text.splitlines()[2:] == [fifth_line, last]
+
+
+def test_two_rows_of_codes_above_the_first_date_are_both_kept():
+    rows = [*GRID[:3], ["", "1BXPA103", ""], ["", "B**302*", ""], *GRID[3:]]
+    third = table_pieces("T", rows, 1, ["CS"], {}, SCHEMES, words)[0]
+    assert third.text.splitlines()[2:4] == [
+        "Date: not given; Time: 9.30 am to 12.30 pm; Exam: 1BXPA103",
+        "Date: not given; Time: 9.30 am to 12.30 pm; Exam: BCS302",
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Notice\n\nDate: not given; Code: BXX503.",
+        "Notice\n\nCode: BXX503; Date: not given.",
+        "Notice\n\nCode: BXX503; Date: not given",
+        "Notice\nB.E. 2022 scheme.\nDate: not given; Time: 2.00 pm; Exam: BXX502",
+        row_sentences([["Date", "Code"], ["", "BXX503"]], 1)[0],
+    ],
+)
+def test_a_blank_is_found_in_a_piece(text):
+    assert has_blank(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hall tickets are not given on Sunday.",
+        "Note: not given on Sunday.",
+        "A mark that is not given: ask the office.",
+        "Late forms are not given.",
+        "not given: BXX502",
+        "Date: 12-01-2027; Code: BXX503.",
+        "Date: Not given; Code: BXX503.",
+        "",
+    ],
+)
+def test_normal_prose_holds_no_blank(text):
+    assert not has_blank(text)
